@@ -1,0 +1,8 @@
+# Dépendances npm (réinstallées avec « npm ci »)
+node_modules/
+
+# Copie des fichiers web pour Capacitor (régénérée par « npm run build:web »)
+www/
+
+# APK construits (la CI les publie dans la release « apk-latest »)
+*.apk

@@ -1,0 +1,17 @@
+{
+  "name": "mini-bolides",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mini Bolides – jeu de course 3D (fichiers web statiques + coquille Android Capacitor)",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "sync:android": "npm run build:web && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}

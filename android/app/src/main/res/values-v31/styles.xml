@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Android 12+ : couleur de fond de l'écran de démarrage du système (icône de l'application au centre). -->
+    <style name="AppTheme.NoActionBarLaunch" parent="AppTheme.NoActionBar">
+        <item name="android:windowBackground">@color/game_background</item>
+        <item name="android:windowSplashScreenBackground">@color/game_background</item>
+    </style>
+</resources>

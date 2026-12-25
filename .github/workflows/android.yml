@@ -1,0 +1,95 @@
+# Construit l'APK Android de Mini Bolides (coquille Capacitor autour des fichiers web
+# de la racine du dépôt) et le publie dans la release « apk-latest ».
+name: APK Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ccr-0fd87fdf-dkck3h
+
+# Nécessaire pour créer la release et y déposer l'APK.
+permissions:
+  contents: write
+
+# Une seule construction à la fois : la plus récente remplace celle en cours.
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Construire et publier l'APK
+    runs-on: ubuntu-latest
+    env:
+      # Désactive la télémétrie de la CLI Capacitor.
+      CAP_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v5
+
+      # La CLI Capacitor 9 exige Node 24 ou plus récent.
+      - name: Installer Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      # Capacitor 9 se compile en Java 21 (JDK 21 requis).
+      - name: Installer le JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Installer les dépendances npm
+        run: npm ci
+
+      - name: Copier les fichiers web dans www/
+        run: npm run build:web
+
+      - name: Synchroniser le projet Android
+        run: npx cap sync android
+
+      # Le SDK Android est préinstallé sur les machines GitHub ; le plugin Gradle Android
+      # télécharge lui-même la plateforme et les outils manquants, à condition que les
+      # licences soient acceptées (c'est déjà le cas en principe : simple précaution).
+      - name: Accepter les licences du SDK Android
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      # Le numéro d'exécution du workflow sert de versionCode : chaque APK peut ainsi
+      # s'installer par-dessus le précédent.
+      - name: Construire l'APK de débogage
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -PappVersionCode=${{ github.run_number }}
+
+      - name: Renommer l'APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk mini-bolides.apk
+
+      - name: Conserver l'APK comme artefact du workflow
+        uses: actions/upload-artifact@v5
+        with:
+          name: mini-bolides-apk
+          path: mini-bolides.apk
+          if-no-files-found: error
+
+      # Release permanente « apk-latest » : créée la première fois, puis son APK est remplacé
+      # à chaque construction (le lien de téléchargement ne change donc jamais).
+      - name: Publier l'APK dans la release « apk-latest »
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="Mini Bolides – APK Android"
+          notes="APK Android de Mini Bolides, reconstruit automatiquement à chaque mise à jour du jeu.
+          Version 1.0.${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7}).
+          Pour l'installer : téléchargez mini-bolides.apk sur le téléphone, ouvrez-le et autorisez l'installation."
+          if gh release view apk-latest > /dev/null 2>&1; then
+            gh release edit apk-latest --title "$title" --notes "$notes"
+          else
+            gh release create apk-latest --title "$title" --notes "$notes" --target "$GITHUB_SHA"
+          fi
+          gh release upload apk-latest mini-bolides.apk --clobber

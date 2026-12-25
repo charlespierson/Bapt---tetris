@@ -1,0 +1,12 @@
+{
+  "appId": "com.minibolides.app",
+  "appName": "Mini Bolides",
+  "webDir": "www",
+  "backgroundColor": "#20242c",
+  "plugins": {
+    "SystemBars": {
+      "hidden": true,
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

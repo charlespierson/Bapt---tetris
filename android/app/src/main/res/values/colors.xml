@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fond du jeu (même couleur que le fond de la page web) : fenêtre et écran de démarrage. -->
+    <color name="game_background">#20242C</color>
+</resources>

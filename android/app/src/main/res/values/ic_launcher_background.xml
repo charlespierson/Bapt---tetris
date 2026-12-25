@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bleu du ciel de l'icône. Le calque de premier plan étant opaque, cette couleur ne sert que de secours. -->
+    <color name="ic_launcher_background">#3B9AF8</color>
+</resources>
