@@ -14,17 +14,17 @@ const VIEW = { m: newView(), 0: newView(), 1: newView() }, miniCache = {};
 /* ---------- langue ---------- */
 const I18N = {
   fr: { sub: 'Buggies télécommandés : 4 voitures, 7 tours, tous les coups sont permis', players: 'Joueurs', p1: '1 joueur', p2: '2 joueurs, face à face', decor: 'Décor', language: 'Langue', next: 'Continuer',
-    help: 'La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Jauge pleine, tu peux prendre un raccourci : il coûte 50 %, 75 % ou 100 % de la jauge. Sans jauge pleine, le raccourci te freine. Les caisses « ? » donnent un objet, la croix verte répare la voiture.',
+    help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Jauge pleine, tu peux prendre un raccourci : il coûte 50 %, 75 % ou 100 % de la jauge. Sans jauge pleine, le raccourci te freine. Les caisses « ? » donnent un objet, la croix verte répare la voiture.',
     keys: 'Clavier : J1 ← → tourner, ↑ boost, Espace objet, ↓ marche arrière · J2 A D, W, E, S (positions d\'un clavier QWERTY).',
-    player: 'Joueur', cpu: 'Ordi', ctrl: 'Commandes', arrows: 'Flèches ◀ ▶', arrowsSub: 'débutant', stick: 'Joystick', stickSub: 'expert', side: 'Direction', left: 'À gauche', right: 'À droite', size: 'Taille', cam: 'Caméra', near: 'Proche', far: 'Lointaine', top: 'Dessus',
+    player: 'Joueur', cpu: 'Ordi', ctrl: 'Commandes', arrows: 'Flèches ◀ ▶', arrowsSub: 'débutant', stick: 'Volant', stickSub: 'expert', side: 'Boost', left: 'À droite', right: 'À gauche', assist: 'Aide', aOn: 'Oui', aOnSub: 'garde l\'axe', aOff: 'Non', size: 'Taille', cam: 'Caméra', near: 'Proche', far: 'Lointaine', top: 'Dessus',
     ready: 'Prêt', readyOk: 'Prêt ✓', waiting: 'En attente de l\'autre joueur…', tall: 'Astuce : à deux, tiens le téléphone à la verticale pour avoir plus de place.', menu: 'Menu', lap: 'Tour', finished: 'Arrivé', start: 'Partez !',
     m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Boost insuffisant !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !',
     i_recharge: 'Recharge', i_missile: 'Missile', i_oil: 'Huile', i_mine: 'Mine', i_shield: 'Bouclier', i_shock: 'Onde de choc',
     win: 'Victoire !', again: 'Rejouer', settings: 'Réglages', racing: 'en course', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
   en: { sub: 'Radio-controlled buggies: 4 cars, 7 laps, anything goes', players: 'Players', p1: '1 player', p2: '2 players, face to face', decor: 'Scenery', language: 'Language', next: 'Continue',
-    help: 'The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. With a full gauge you can take a shortcut: it costs 50%, 75% or 100% of the gauge. Without a full gauge, the shortcut slows you down. "?" crates give an item, the green cross repairs the car.',
+    help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. With a full gauge you can take a shortcut: it costs 50%, 75% or 100% of the gauge. Without a full gauge, the shortcut slows you down. "?" crates give an item, the green cross repairs the car.',
     keys: 'Keyboard: P1 ← → steer, ↑ boost, Space item, ↓ reverse · P2 A D, W, E, S.',
-    player: 'Player', cpu: 'CPU', ctrl: 'Controls', arrows: 'Arrows ◀ ▶', arrowsSub: 'beginner', stick: 'Joystick', stickSub: 'expert', side: 'Steering', left: 'Left side', right: 'Right side', size: 'Size', cam: 'Camera', near: 'Close', far: 'Far', top: 'Top',
+    player: 'Player', cpu: 'CPU', ctrl: 'Controls', arrows: 'Arrows ◀ ▶', arrowsSub: 'beginner', stick: 'Wheel', stickSub: 'expert', side: 'Boost', left: 'On the right', right: 'On the left', assist: 'Assist', aOn: 'On', aOnSub: 'keeps you on track', aOff: 'Off', size: 'Size', cam: 'Camera', near: 'Close', far: 'Far', top: 'Top',
     ready: 'Ready', readyOk: 'Ready ✓', waiting: 'Waiting for the other player…', tall: 'Tip: for two players, hold the phone upright to get more room.', menu: 'Menu', lap: 'Lap', finished: 'Finished', start: 'Go!',
     m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Not enough boost!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!',
     i_recharge: 'Refill', i_missile: 'Missile', i_oil: 'Oil', i_mine: 'Mine', i_shield: 'Shield', i_shock: 'Shockwave',
@@ -36,7 +36,7 @@ function carName(c) { return c.human ? T('player') + ' ' + (c.id + 1) : T('cpu')
 try { const l = localStorage.getItem('mb-lang'); lang = l === 'fr' || l === 'en' ? l : ((navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en'); } catch (e) {}
 
 /* ---------- réglages de chaque joueur (mémorisés sur l'appareil) ---------- */
-const DEF_SET = { ctrl: 'arrows', side: 'left', size: 1, cam: 'near' };
+const DEF_SET = { ctrl: 'arrows', side: 'left', size: 1, cam: 'near', assist: 'on' };
 function loadSet(p) { let s = null; try { s = JSON.parse(localStorage.getItem('mb-set' + p)); } catch (e) {} return Object.assign({}, DEF_SET, s || {}); }
 const PSET = [loadSet(0), loadSet(1)], READY = [false, false];
 function saveSet(p) { try { localStorage.setItem('mb-set' + p, JSON.stringify(PSET[p])); } catch (e) {} }
@@ -65,15 +65,23 @@ function resize() {
 
 /* ---------- boutons : placés dans le repère de l'écran du joueur (origine en haut à gauche de son point de vue) ---------- */
 function layoutButtons(V) {
-  V.buttons = []; if (V.p < 0) return;
-  const s = PSET[V.p], ins = V.ins, k = s.size, r = clamp(Math.min(V.w, V.h * 1.8) * .072, 23, 44) * k, m = 10, g = 9, L = ins.l + m, R = V.w - ins.r - m, by = V.h - ins.b - m - r;
-  const left = s.side === 'left', add = (act, x, y, rad) => V.buttons.push({ act, x, y, r: rad });
-  if (s.ctrl === 'stick') { const rs = r * 1.5; add('stick', left ? L + rs : R - rs, V.h - ins.b - m - rs, rs); V.zone = { x0: left ? 0 : V.w * .5, x1: left ? V.w * .5 : V.w, y0: V.h * .3 }; }
-  else if (left) { add('left', L + r, by, r); add('right', L + 3 * r + g, by, r); } else { add('left', R - 3 * r - g, by, r); add('right', R - r, by, r); }
-  // actions du côté opposé à la direction : le boost dans le coin, l'objet et la marche arrière à côté
-  const rb = r * 1.18, dir = left ? -1 : 1, bx = (left ? R : L) + dir * rb, byb = by - (rb - r); add('boost', bx, byb, rb);
-  if (V.w < 600 * k) { add('item', bx, byb - rb - g - r, r); add('back', bx + dir * (rb + g + r * .78), by + r * .22, r * .78); }
-  else { add('item', bx + dir * (rb + g + r), by, r); add('back', bx + dir * (rb + 2 * g + 2 * r + r * .78), by + r * .22, r * .78); }
+  V.buttons = []; V.zone = null; if (V.p < 0) return;
+  const s = PSET[V.p], ins = V.ins, k = s.size, r = clamp(Math.min(V.w, V.h * 1.8) * .072, 23, 44) * k, m = 10, g = 9, L = ins.l + m, R = V.w - ins.r - m, bot = V.h - ins.b - m;
+  const left = s.side === 'left', add = (act, x, y, rad) => V.buttons.push({ act, x, y, r: rad }), rb = r * 1.18;
+  if (s.ctrl === 'stick') {
+    // volant d'un côté ; de l'autre, le boost dans le coin, l'objet et la marche arrière à côté
+    const rs = r * 1.5, dir = left ? -1 : 1, bx = (left ? R : L) + dir * rb;
+    add('stick', left ? L + rs : R - rs, bot - rs, rs); V.zone = { x0: left ? 0 : V.w * .5, x1: left ? V.w * .5 : V.w, y0: V.h * .3 };
+    add('boost', bx, bot - rb, rb);
+    if (V.w < 600 * k) { add('item', bx, bot - 2 * rb - g - r, r); add('back', bx + dir * (rb + g + r * .78), bot - r * .78, r * .78); }
+    else { add('item', bx + dir * (rb + g + r), bot - r, r); add('back', bx + dir * (rb + 2 * g + 2 * r + r * .78), bot - r * .78, r * .78); }
+  } else {
+    // une flèche sous chaque pouce : gauche dans le coin gauche, droite dans le coin droit. Tout le côté de l'écran compte comme la flèche.
+    const ra = r * 1.3, bSide = left ? 1 : -1, xb = left ? R - rb : L + rb, xi = left ? L + r : R - r;
+    add('left', L + ra, bot - ra, ra); add('right', R - ra, bot - ra, ra);
+    add('boost', xb, bot - 2 * ra - g - rb, rb); add('item', xi, bot - 2 * ra - g - r, r);
+    add('back', left ? L + 2 * ra + g + r * .78 : R - 2 * ra - g - r * .78, bot - r * .78, r * .78);
+  }
 }
 const pointers = new Map();                      // doigt -> { V, b } (bouton) ou { V, stick: true }
 function findView(X, Y) { return views.find(V => V.p >= 0 && X >= V.x && X < V.x + V.w && Y >= V.y && Y < V.y + V.h); }
@@ -81,7 +89,7 @@ function toLocal(V, e) { const b = hud.getBoundingClientRect(), X = e.clientX - 
 function hitButton(V, x, y) { let best = null, bd = 1e9; for (const b of V.buttons) { if (b.act === 'stick') continue; const d = Math.hypot(b.x - x, b.y - y); if (d < b.r * 1.4 && d < bd) { bd = d; best = b; } } return best; }
 function syncTouch() {
   for (const i of input) { i.tl = false; i.tr = false; i.tb = false; }
-  for (const q of pointers.values()) { if (!q.b) continue; const i = input[q.V.p]; if (q.b.act === 'left') i.tl = true; if (q.b.act === 'right') i.tr = true; if (q.b.act === 'back') i.tb = true; }
+  for (const q of pointers.values()) { const i = input[q.V.p]; if (q.side) { if (q.side < 0) i.tl = true; else i.tr = true; continue; } if (!q.b) continue; if (q.b.act === 'left') i.tl = true; if (q.b.act === 'right') i.tr = true; if (q.b.act === 'back') i.tb = true; }
 }
 function moveStick(V, x, y) {
   const s = V.stick, inp = input[V.p]; let dx = x - s.bx, dy = y - s.by, d = Math.hypot(dx, dy);
@@ -96,15 +104,16 @@ hud.addEventListener('pointerdown', e => {
   if (gstate === 'menu' || gstate === 'done') return; e.preventDefault();
   const r = hud.getBoundingClientRect(), V = findView(e.clientX - r.left, e.clientY - r.top); if (!V) return;
   const [x, y] = toLocal(V, e), b = hitButton(V, x, y);
-  if (b) { pointers.set(e.pointerId, { V, b }); if (b.act === 'boost') input[V.p].boost = true; if (b.act === 'item') input[V.p].fire = true; syncTouch(); return; }
+  if (b && b.act !== 'left' && b.act !== 'right') { pointers.set(e.pointerId, { V, b }); if (b.act === 'boost') input[V.p].boost = true; if (b.act === 'item') input[V.p].fire = true; syncTouch(); return; }
   const sb = V.buttons.find(q => q.act === 'stick');
-  if (sb && !V.stick && x >= V.zone.x0 && x <= V.zone.x1 && y >= V.zone.y0) { V.stick = { r: sb.r, bx: x, by: y, kx: x, ky: y }; pointers.set(e.pointerId, { V, stick: true }); try { hud.setPointerCapture(e.pointerId); } catch (er) {} }
+  if (sb) { if (!V.stick && x >= V.zone.x0 && x <= V.zone.x1 && y >= V.zone.y0) { V.stick = { r: sb.r, bx: x, by: y, kx: x, ky: y }; pointers.set(e.pointerId, { V, stick: true }); try { hud.setPointerCapture(e.pointerId); } catch (er) {} } return; }
+  // flèches : toucher n'importe où à gauche ou à droite de son écran fait tourner
+  pointers.set(e.pointerId, { V, side: x < V.w / 2 ? -1 : 1 }); try { hud.setPointerCapture(e.pointerId); } catch (er) {} syncTouch();
 });
 hud.addEventListener('pointermove', e => {
   const q = pointers.get(e.pointerId); if (!q) return; const [x, y] = toLocal(q.V, e);
   if (q.stick) { if (q.V.stick) moveStick(q.V, x, y); return; }
-  if (q.b.act !== 'left' && q.b.act !== 'right') return;
-  const b = hitButton(q.V, x, y); if (b && (b.act === 'left' || b.act === 'right')) { q.b = b; syncTouch(); }
+  if (q.side) { const sd = x < q.V.w * .47 ? -1 : x > q.V.w * .53 ? 1 : q.side; if (sd !== q.side) { q.side = sd; syncTouch(); } }
 });
 const releasePointer = e => { const q = pointers.get(e.pointerId); if (!q) return; pointers.delete(e.pointerId); if (q.stick) { q.V.stick = null; const i = input[q.V.p]; i.sm = 0; i.rel = false; i.sx = 0; } syncTouch(); };
 hud.addEventListener('pointerup', releasePointer); hud.addEventListener('pointercancel', releasePointer);
@@ -136,11 +145,11 @@ function outlined(c, txt, x, y, size, col) { c.font = `800 ${Math.round(size)}px
 function paintMini(x, tr, flat) {
   const th = tr.def.theme, line = (sx, sz, n, closed) => { x.beginPath(); x.moveTo(sx[0], sz[0]); for (let i = 1; i < n; i++) x.lineTo(sx[i], sz[i]); if (closed) x.closePath(); x.stroke(); };
   x.lineJoin = 'round'; x.lineCap = 'butt';
-  if (flat) { x.fillStyle = 'rgba(15,18,30,.55)'; rr(x, 0, 0, WW, WH, 150); x.fill(); x.strokeStyle = '#ffb21f'; x.lineWidth = 60; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 90; line(tr.sx, tr.sz, tr.N, true); return; }
-  x.fillStyle = th.ground; x.fillRect(0, 0, WW, WH); const gi = IMG.ground[tr.index]; if (gi) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) x.drawImage(gi, a * WW / 2, b * WH / 2, WW / 2, WH / 2);
-  x.strokeStyle = '#ffb21f'; x.lineWidth = 150; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false);
-  x.strokeStyle = th.kerbDark; x.lineWidth = 236; line(tr.sx, tr.sz, tr.N, true); x.strokeStyle = th.road; x.lineWidth = 200; line(tr.sx, tr.sz, tr.N, true);
-  x.fillStyle = '#fff'; x.fillRect(tr.sx[0] - 16, tr.sz[0] - 100, 32, 200);
+  if (flat) { x.fillStyle = 'rgba(15,18,30,.55)'; rr(x, 0, 0, WW, WH, 150); x.fill(); x.strokeStyle = '#ffb21f'; x.lineWidth = 80; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 120; line(tr.sx, tr.sz, tr.N, true); return; }
+  x.fillStyle = th.ground; x.fillRect(0, 0, WW, WH); const gi = IMG.ground[tr.index]; if (gi) { const q = WW / 5; for (let a = 0; a < 5; a++) for (let b = 0; b * q < WH; b++) x.drawImage(gi, a * q, b * q, q, q); }
+  x.strokeStyle = '#ffb21f'; x.lineWidth = 184; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false);
+  x.strokeStyle = th.kerbDark; x.lineWidth = 320; line(tr.sx, tr.sz, tr.N, true); x.strokeStyle = th.road; x.lineWidth = 280; line(tr.sx, tr.sz, tr.N, true);
+  x.fillStyle = '#fff'; x.fillRect(tr.sx[0] - 18, tr.sz[0] - 140, 36, 280);
 }
 function drawMini(c, V) {
   const w = clamp(V.w * .27, 84, 168), h = w * WH / WW, x0 = V.w - V.ins.r - 10 - w, y0 = V.ins.t + 10, k = w / WW, key = Math.round(w * dpr);
@@ -208,6 +217,7 @@ function setupCard(p) {
   return `<div class="card"><div class="chead"><span class="dot" style="background:${CAR_COLORS[p].css}"></span><b>${T('player')} ${p + 1}</b><button type="button" class="link" data-act="menu">‹ ${T('menu')}</button></div>
     <div class="fields">
       <div class="field"><div class="label">${T('ctrl')}</div>${seg('ctrl', [['arrows', T('arrows'), T('arrowsSub')], ['stick', T('stick'), T('stickSub')]])}</div>
+      <div class="field"><div class="label">${T('assist')}</div>${seg('assist', [['on', T('aOn'), T('aOnSub')], ['off', T('aOff')]])}</div>
       <div class="field"><div class="label">${T('side')}</div>${seg('side', [['left', T('left')], ['right', T('right')]])}</div>
       <div class="field"><div class="label">${T('size')}</div><div class="seg"><button type="button" data-p="${p}" data-act="size-">−</button><span class="val">${Math.round(s.size * 100)} %</span><button type="button" data-p="${p}" data-act="size+">+</button></div></div>
       <div class="field"><div class="label">${T('cam')}</div>${seg('cam', [['near', T('near')], ['far', T('far')], ['top', T('top')]])}</div>
@@ -276,7 +286,7 @@ function frame(ts) {
   hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH);
   for (const V of views) {
     const car = V.p >= 0 ? cars[V.p] : null;
-    if (car) { placeCamera(V, car, PSET[V.p].cam, dt, V.snap); V.snap = false; if (shake > 0) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else overviewCamera(V, simTime);
+    if (car) { input[V.p].assist = PSET[V.p].assist !== 'off'; placeCamera(V, car, PSET[V.p].cam, dt, V.snap); V.snap = false; if (shake > 0) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else overviewCamera(V, simTime);
     renderView(V, CH, !!car && car.gauge >= .995);
     if (car) drawViewHud(V);
   }

@@ -5,11 +5,11 @@ let LAPS = 7, humanKey = null, lastBeep = 0, wrenchT = 6, onRaceEnd = null;
 let missiles = [], mines = [], oils = [], boxes = [], wrenches = [], props = [], booms = [];
 /* Commandes d'un joueur : kl/kr/kb = clavier, tl/tr/tb = boutons tactiles, fire = objet, boost = boost,
    sm/sa = joystick en direction absolue (vue de dessus), rel/sx = joystick en volant (vue poursuite). */
-const input = [0, 1].map(() => ({ kl: false, kr: false, kb: false, tl: false, tr: false, tb: false, fire: false, boost: false, sa: 0, sm: 0, rel: false, sx: 0 }));
+const input = [0, 1].map(() => ({ kl: false, kr: false, kb: false, tl: false, tr: false, tb: false, fire: false, boost: false, sa: 0, sm: 0, rel: false, sx: 0, assist: true }));
 const carVis = [];
 const stats = { wrecks: 0, items: 0, jumps: 0, loops: 0, booms: 0, parts: 0, cuts: 0, boosts: 0 };
 const ITEMS = ['recharge', 'missile', 'oil', 'mine', 'shield', 'shock'];
-const ITEM_W = [[2, 1, 3, 3, 2, 1], [3, 3, 2, 2, 1, 2], [3, 4, 2, 2, 1, 2], [4, 4, 1, 1, 1, 3]];   // selon la place : les derniers reçoivent les objets les plus forts
+const ITEM_W = [[3, 1, 2, 2, 2, 1], [3, 3, 2, 2, 1, 2], [3, 4, 2, 2, 1, 2], [4, 4, 1, 1, 1, 3]];   // selon la place : les derniers reçoivent les objets les plus forts
 const PROP = { cone: { r: 11, slow: .02 }, tyre: { r: 19, slow: .12 }, crate: { r: 19, slow: .18 }, barrel: { r: 15, slow: .14 } };
 const AIO = { steer: 0, throttle: 0, fire: false, boost: false };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -188,6 +188,16 @@ function aiControl(c, dt, go) {
   AIO.steer = steer; AIO.throttle = throttle; AIO.fire = fire; AIO.boost = boost; return AIO;
 }
 
+/* Aide au pilotage : un braquage (-1..1) qui remet la voiture dans l'axe de la piste et l'écarte doucement des bords.
+   Le joueur garde la main : dès qu'il tourne, l'aide ne compte plus que pour une petite part. */
+function assistSteer(c) {
+  const tr = track; let tx, tz, lat, half;
+  if (c.cut) { const cu = tr.cuts[c.cut.k], i = c.cut.j, j = Math.min(cu.M - 1, i + 8); tx = cu.tx[j]; tz = cu.tz[j]; lat = -(c.x - cu.sx[i]) * cu.tz[i] + (c.z - cu.sz[i]) * cu.tx[i]; half = cu.half; }
+  else { const i = c.prog, j = (i + 10) % tr.N; tx = tr.tx[j]; tz = tr.tz[j]; lat = -(c.x - tr.sx[i]) * tr.tz[i] + (c.z - tr.sz[i]) * tr.tx[i]; half = tr.half[i]; }
+  const e = clamp(lat / (half - 34), -1.3, 1.3);
+  return clamp(wrapPi(Math.atan2(tz, tx) - c.a) * 1.9 - e * e * e * 1.2, -1, 1);
+}
+
 /* ---------- une voiture, un pas de simulation ---------- */
 function stepLoop(c, dt) {
   const l = c.loop, L = l.L; l.th += l.v / L.R * dt;
@@ -208,15 +218,15 @@ function wallCollide(c) {
     const nx = (px - h.x) / h.d, nz = (pz - h.z) / h.d, over = h.m + CAR_R, vn = c.vx * nx + c.vz * nz;
     c.x -= nx * over; c.z -= nz * over;
     if (vn > 0) {
-      c.vx -= nx * vn * 1.35; c.vz -= nz * vn * 1.35; c.vx *= .97; c.vz *= .97;
-      c.spin += (off > 0 ? -1 : 1) * (fx * nz - fz * nx) * Math.min(vn, 320) * .012;
+      c.vx -= nx * vn * 1.2; c.vz -= nz * vn * 1.2; c.vx *= .985; c.vz *= .985;
+      c.spin += (off > 0 ? -1 : 1) * (fx * nz - fz * nx) * Math.min(vn, 320) * .008;
       if (vn > hitV) { hitV = vn; hx = px + nx * CAR_R; hz = pz + nz * CAR_R; hnx = nx; hnz = nz; }
     }
   }
-  if (hitV > 150 && c.y < 30 && c.wallCd <= 0) {
+  if (hitV > 170 && c.y < 30 && c.wallCd <= 0) {
     c.wallCd = .18; c.cleanT = 0;                // on a touché un mur : la jauge de boost repasse à sa vitesse de recharge normale
     puff(hx, 12, hz, 0xffffff, 4, 120, 3, .3, 100, 500);
-    if (hitV > 215) { damageCar(c, 1 + (hitV - 215) * .04); if (hitV > 285) knockBlocks(tr, hx, hz, 30, hnx, hnz, hitV); if (c.human) { sfx.crash(); shake = Math.max(shake, .16); } }
+    if (hitV > 250) { damageCar(c, 1 + (hitV - 250) * .035); if (hitV > 300) knockBlocks(tr, hx, hz, 30, hnx, hnz, hitV); if (c.human) { sfx.crash(); shake = Math.max(shake, .16); } }
     else if (c.human) sfx.bump();
   }
 }
@@ -262,11 +272,16 @@ function stepCar(c, dt, go) {
       steer = clamp(diff * 2.6, -1, 1) * i.sm; if (vf0 < -20) steer = -steer;
       if (Math.abs(diff) > 1.5 && vf0 > 260 && throttle > 0) throttle = .35;
       c.steerH = steer;
-    } else if (i.rel) { c.steerH += (i.sx - c.steerH) * Math.min(1, dt * 16); steer = c.steerH; }   // joystick en vue poursuite : un volant progressif
-    else {
-      // flèches et clavier : le braquage monte en 0,1 s environ, ce qui permet de petites corrections par petites touches
-      const raw = ((i.kr || i.tr) ? 1 : 0) - ((i.kl || i.tl) ? 1 : 0), up = raw !== 0 && raw * c.steerH >= 0;
-      c.steerH += (raw - c.steerH) * Math.min(1, dt * (up ? 10 : 20)); steer = c.steerH;
+    } else {
+      let active;
+      if (i.rel) { c.steerH += (i.sx - c.steerH) * Math.min(1, dt * 14); active = Math.abs(i.sx) > .12; }   // volant : braquage proportionnel au déplacement du pouce
+      else {
+        // flèches, zones tactiles et clavier : le braquage monte progressivement (petites touches = petites corrections) et revient vite au centre
+        const raw = ((i.kr || i.tr) ? 1 : 0) - ((i.kl || i.tl) ? 1 : 0), up = raw !== 0 && raw * c.steerH >= 0;
+        c.steerH += (raw - c.steerH) * Math.min(1, dt * (up ? 7 : 16)); active = raw !== 0;
+      }
+      steer = c.steerH;
+      if (i.assist && throttle > 0 && !c.air) { const as = assistSteer(c); steer = active ? clamp(steer + as * .3, -1, 1) : as * .8 + steer * .2; }
     }
   }
   if (c.spinOut > 0) steer = 0;
@@ -289,7 +304,7 @@ function stepCar(c, dt, go) {
     c.a += (c.spin + steer * .7) * dt; c.spin *= Math.exp(-.5 * dt); c.tumble += c.tumbleRate * dt; c.vx *= 1 - .12 * dt; c.vz *= 1 - .12 * dt; c.slip = 0;
   } else {
     if (c.tumble) { c.tumble = wrapPi(c.tumble) * Math.exp(-14 * dt); if (Math.abs(c.tumble) < .01) c.tumble = 0; }
-    let grip = tr.def.grip, drag = 1.1 + .4 * Math.abs(steer), accel = 500 * c.power * (1 - .05 * c.stage);
+    let grip = tr.def.grip, drag = 1.1 + .3 * Math.abs(steer), accel = 520 * c.power * (1 - .05 * c.stage);
     // raccourcis : il faut la jauge pleine pour les traverser à fond ; sinon le terrain freine fortement
     const hit = trackHit(tr, c.x, c.z), hc = hit.cut, hj = hit.j, mainM = hit.mainM, mi = hit.mi;
     if (hc >= 0 && mainM > 4) {
@@ -314,13 +329,13 @@ function stepCar(c, dt, go) {
     if (c.boost <= 0 && vf > 470) drag += 1.6;                                     // après un boost, la vitesse retombe vite à la normale
     vf += (accel * throttle - drag * vf) * dt; vl *= Math.exp(-grip * dt); c.slip = Math.abs(vl);
     let st = steer; if (c.wheelOff >= 0) st += (c.wheelOff % 2 ? .25 : -.25) * Math.min(1, Math.abs(vf) / 200);
-    const turn = 3 - 1.1 * clamp((Math.abs(vf) - 320) / 420, 0, 1);                 // direction un peu moins vive à pleine vitesse
+    const turn = 2.6 - .6 * clamp((Math.abs(vf) - 320) / 320, 0, 1);                 // direction plus douce qu'avant, et un peu moins vive à pleine vitesse
     c.a += (st * turn * clamp(vf / 120, -1, 1) + c.spin) * dt; c.spin *= Math.exp(-5 * dt);
     c.vx = fx * vf - fz * vl; c.vz = fz * vf + fx * vl;
     for (const p of tr.pads) { const dx = c.x - p.x, dz = c.z - p.z; if (Math.abs(dx * p.ca + dz * p.sa) < p.len / 2 && Math.abs(-dx * p.sa + dz * p.ca) < p.w / 2 + 10) { if (c.boost < .4 && c.human) sfx.pad(); c.boost = Math.max(c.boost, .95); c.boostPow = Math.max(c.boostPow, 1.9); } }
     for (const L of tr.loops) {
       const dx = c.x - L.x, dz = c.z - L.z, u = dx * L.ca + dz * L.sa, w = -dx * L.sa + dz * L.ca, va = c.vx * L.ca + c.vz * L.sa;
-      if (u >= 0 && u <= 30 && w > -100 && w < 200 && va > 20) { c.loop = { L, th: 0, v: Math.max(va, 430), w0: w }; c.spinOut = 0; c.spin = 0; stats.loops++; if (c.human) sfx.loop(); break; }
+      if (u >= 0 && u <= 30 && w > -50 && w < 150 && va > 20) { c.loop = { L, th: 0, v: Math.max(va, 430), w0: w }; c.spinOut = 0; c.spin = 0; stats.loops++; if (c.human) sfx.loop(); break; }
     }
     // poussière, traces de pneus, fumée et étincelles quand la voiture est abîmée
     if ((c.slip > 80 || c.boost > 0) && (c.dustT -= dt) <= 0) { c.dustT = .035; puff(c.x - fx * 38, 8, c.z - fz * 38, c.boost > 0 ? 0xffcf5a : th.dust, 1, 40, 8, .5, 30, -30); }

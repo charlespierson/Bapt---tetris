@@ -1,7 +1,7 @@
 'use strict';
-/* Le circuit : un grand tracé (lignes droites, virages, trois boucles), trois raccourcis, barrières et éléments de piste.
+/* Le circuit : un grand tracé large aux virages ouverts (lignes droites, S, trois boucles), trois raccourcis, barrières et éléments de piste.
    Le même tracé se joue dans quatre décors. */
-const WW = 3600, WH = 2000, STEP = 1 / 120, TAU = Math.PI * 2, GRAV = 1300;
+const WW = 4400, WH = 2500, STEP = 1 / 120, TAU = Math.PI * 2, GRAV = 1300;
 const CAR_R = 24, CAR_OFF = 19;                  // chaque voiture = 2 cercles de collision (avant / arrière)
 const CAR_COLORS = [
   { fr: 'rouge', en: 'red', hex: 0xe5383b, css: '#e5383b' }, { fr: 'bleu', en: 'blue', hex: 0x2f6fed, css: '#2f6fed' },
@@ -14,31 +14,31 @@ function seeded(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2
 /* Tracé principal, dans le sens des aiguilles d'une montre. Les éléments sont posés par coordonnées : ils s'accrochent
    au point le plus proche du tracé (lat = décalage vers la droite du pilote). */
 const LAYOUT = {
-  half: 100,
+  half: 140,
   pts: [
-    [800, 200], [1250, 200], [1700, 200], [2100, 200],                                                            // ligne droite du départ (looping)
-    [2420, 240], [2700, 430], [2980, 330], [3200, 300], [3340, 430],                                              // le S
-    [3350, 680], [3315, 765], [3230, 800], [3080, 800], [2995, 835], [2960, 920], [2960, 1030], [2995, 1115], [3080, 1150], [3230, 1150], [3315, 1185], [3350, 1270],   // boucle 1
-    [3350, 1450], [3350, 1620], [3297, 1747], [3170, 1800], [2950, 1800],                                         // virage, tremplin
-    [2620, 1800], [2535, 1765], [2500, 1680], [2500, 1460], [2500, 1240], [2459, 1141], [2360, 1100], [2225, 1100], [2090, 1100], [1991, 1141], [1950, 1240], [1950, 1460], [1950, 1680], [1915, 1765], [1830, 1800],   // boucle 2
-    [1500, 1800], [1100, 1800], [700, 1800], [430, 1800], [303, 1747], [250, 1620],                               // ligne droite du bas (bumpers), virage
-    [250, 1560], [285, 1475], [370, 1440], [650, 1440], [950, 1440], [1230, 1440], [1336, 1396], [1380, 1290], [1380, 1100], [1380, 900], [1336, 794], [1230, 750], [950, 750], [650, 750], [370, 750], [285, 715], [250, 630],   // boucle 3
-    [250, 480], [250, 380], [303, 253], [430, 200],
+    [1000, 260], [1500, 260], [2000, 260], [2500, 260],                                                            // ligne droite du départ (looping)
+    [2850, 300], [3180, 470], [3500, 520], [3800, 470], [3998, 552], [4080, 750],                                   // un S très ouvert, puis le virage vers le sud
+    [4004, 934], [3820, 1010], [3700, 1010], [3516, 1086], [3440, 1270], [3440, 1350], [3516, 1534], [3700, 1610], [3820, 1610], [4004, 1686], [4080, 1870],   // boucle 1
+    [3992, 2152], [3780, 2240], [3400, 2240],                                                                       // virage, tremplin
+    [3000, 2240], [2816, 2164], [2740, 1980], [2740, 1740], [2740, 1500], [2664, 1316], [2480, 1240], [2380, 1240], [2196, 1316], [2120, 1500], [2120, 1740], [2120, 1980], [2044, 2164], [1860, 2240],   // boucle 2
+    [1450, 2240], [1040, 2240], [620, 2240], [408, 2152],                                                           // ligne droite du bas, virage
+    [320, 1910], [396, 1696], [580, 1620], [1000, 1620], [1420, 1620], [1604, 1544], [1680, 1360], [1680, 1230], [1680, 1100], [1604, 916], [1420, 840], [1000, 840], [580, 840], [396, 764], [320, 570],   // boucle 3
+    [408, 348], [620, 260],
   ],
-  wide: [{ p: [1375, 200], len: 170, extra: 22 }, { p: [1100, 1800], len: 270, extra: 45 }],
-  loops: [{ p: [1300, 200] }],
-  pads: [{ p: [1060, 200], lat: -50 }, { p: [900, 750], lat: 0 }],
-  ramps: [{ p: [3020, 1800], w: 160 }],
-  bumpers: [{ p: [1250, 1800], lat: -58 }, { p: [1100, 1800], lat: 58 }, { p: [950, 1800], lat: -58 }],
-  boxes: [[2420, 240], [3350, 1400], [1620, 1800], [800, 1440]],
-  hazards: [{ p: [2960, 975], lat: 20, r: 46 }, { p: [2225, 1100], lat: -25, r: 46 }, { p: [1380, 1100], lat: 20, r: 44 }],
-  props: [{ p: [3340, 430], lat: -72, kind: 'tyre' }, { p: [3297, 1747], lat: -74, kind: 'tyre' }, { p: [2500, 1460], lat: -60, kind: 'crate' }, { p: [1950, 1460], lat: 58, kind: 'crate' },
-    { p: [2360, 1100], lat: -66, kind: 'barrel' }, { p: [1380, 1290], lat: -66, kind: 'barrel' }, { p: [950, 1440], lat: 10, kind: 'cone' }, { p: [650, 750], lat: -30, kind: 'cone' }, { p: [1700, 200], lat: 62, kind: 'crate' }],
+  wide: [{ p: [1640, 260], len: 200, extra: 22 }, { p: [1000, 2240], len: 320, extra: 40 }],
+  loops: [{ p: [1560, 260] }],
+  pads: [{ p: [1250, 260], lat: -70 }, { p: [1000, 840], lat: 0 }],
+  ramps: [{ p: [3560, 2240], w: 200 }],
+  /* Peu d'obstacles, et tous sur les côtés : le milieu de la piste reste libre. */
+  bumpers: [{ p: [1150, 2240], lat: -122 }, { p: [850, 2240], lat: 122 }],
+  boxes: [[2500, 260], [3760, 1610], [1500, 2240], [1000, 1620]],
+  hazards: [{ p: [3440, 1310], lat: 62, r: 48 }, { p: [2430, 1240], lat: -62, r: 48 }],
+  props: [{ p: [3998, 552], lat: -112, kind: 'tyre' }, { p: [2740, 1700], lat: 110, kind: 'crate' }, { p: [2120, 1700], lat: -110, kind: 'barrel' }, { p: [1680, 1230], lat: 110, kind: 'crate' }, { p: [1100, 1620], lat: -110, kind: 'cone' }],
   /* Raccourcis : ils coupent tout droit à travers l'intérieur d'une boucle. cost = part de la jauge de boost consommée. */
   cuts: [
-    { pts: [[3350, 640], [3350, 1310]], cost: .5 },
-    { pts: [[2670, 1800], [1780, 1800]], cost: .75 },
-    { pts: [[250, 1610], [250, 580]], cost: 1 },
+    { pts: [[4080, 720], [4080, 1920]], cost: .5 },
+    { pts: [[3040, 2240], [1820, 2240]], cost: .75 },
+    { pts: [[320, 1920], [320, 540]], cost: 1 },
   ],
 };
 
@@ -108,7 +108,7 @@ function buildTrack(def, index) {
   // raccourcis : une ligne brisée rééchantillonnée ; g0..g1 = la partie située hors de la piste principale
   tr.cuts = LAYOUT.cuts.map((c, k) => {
     const pts = []; for (let s = 0; s < c.pts.length - 1; s++) { const a = c.pts[s], b = c.pts[s + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]), q = Math.max(1, Math.round(len / 8)); for (let j = s ? 1 : 0; j <= q; j++) pts.push([a[0] + (b[0] - a[0]) * j / q, a[1] + (b[1] - a[1]) * j / q]); }
-    const M = pts.length, cu = { k, cost: c.cost, half: 70, M, sx: new Float32Array(M), sz: new Float32Array(M), tx: new Float32Array(M), tz: new Float32Array(M), g0: -1, g1: -1 };
+    const M = pts.length, cu = { k, cost: c.cost, half: 92, M, sx: new Float32Array(M), sz: new Float32Array(M), tx: new Float32Array(M), tz: new Float32Array(M), g0: -1, g1: -1 };
     for (let j = 0; j < M; j++) { cu.sx[j] = pts[j][0]; cu.sz[j] = pts[j][1]; }
     for (let j = 0; j < M; j++) { const p = Math.max(0, j - 1), q = Math.min(M - 1, j + 1), dx = cu.sx[q] - cu.sx[p], dz = cu.sz[q] - cu.sz[p], l = Math.hypot(dx, dz) || 1; cu.tx[j] = dx / l; cu.tz[j] = dz / l; }
     cu.iA = at(c.pts[0]).i; cu.iB = at(c.pts[c.pts.length - 1]).i;
@@ -120,12 +120,12 @@ function buildTrack(def, index) {
   tr.ramps = LAYOUT.ramps.map(r => Object.assign(at(r.p, r.lat), { w: r.w || 150, len: 72, h: 24 }));
   tr.pads = LAYOUT.pads.map(r => Object.assign(at(r.p, r.lat), { w: 70, len: 84 }));
   tr.bumpers = LAYOUT.bumpers.map(r => Object.assign(at(r.p, r.lat), { r: 24, pulse: 0 }));
-  tr.loops = LAYOUT.loops.map(r => Object.assign(at(r.p, -50), { R: 85, shift: 100, adv: 60 }));
+  tr.loops = LAYOUT.loops.map(r => Object.assign(at(r.p, -72), { R: 85, shift: 100, adv: 60 }));
   tr.hazards = LAYOUT.hazards.map((r, k) => Object.assign(at(r.p, r.lat), { r: r.r, kind: def.haz[k % def.haz.length] }));
   tr.propSpots = LAYOUT.props.map(r => Object.assign(at(r.p, r.lat), { kind: r.kind }));
-  tr.boxSpots = []; for (const p of LAYOUT.boxes) for (const lat of [-58, 0, 58]) tr.boxSpots.push(at(p, lat));
+  tr.boxSpots = []; for (const p of LAYOUT.boxes) for (const lat of [-80, 0, 80]) tr.boxSpots.push(at(p, lat));
   tr.obst = tr.bumpers.map(b => ({ i: b.i, lat: b.lat })).concat(tr.hazards.map(h => ({ i: h.i, lat: h.lat })));
-  tr.grid = slot => { const i = N - 9 - 13 * (slot >> 1), lat = (slot % 2 ? 1 : -1) * 46; return { i, x: sx[i] - tz[i] * lat, z: sz[i] + tx[i] * lat, a: Math.atan2(tz[i], tx[i]) }; };
+  tr.grid = slot => { const i = N - 9 - 13 * (slot >> 1), lat = (slot % 2 ? 1 : -1) * 58; return { i, x: sx[i] - tz[i] * lat, z: sz[i] + tx[i] * lat, a: Math.atan2(tz[i], tx[i]) }; };
 
   // barrières : des blocs le long des bords de la piste et des raccourcis, sauf là où deux portions se rejoignent
   tr.blocks = [];
