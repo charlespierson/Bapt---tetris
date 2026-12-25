@@ -1,12 +1,13 @@
 'use strict';
-/* Le circuit : un grand tracé large aux virages ouverts (lignes droites, S, trois boucles), trois raccourcis, barrières et éléments de piste.
-   Le même tracé se joue dans quatre décors. */
+/* Les circuits. LAYOUT : un grand tracé large et plat, joué dans quatre décors. PARK : l'aire de jeux, un tracé en relief
+   (spirale en bois, toboggan, bac à sable, tourniquet, pont, planche à bascule) avec ses propres obstacles. */
 const WW = 4400, WH = 2500, STEP = 1 / 120, TAU = Math.PI * 2, GRAV = 1300;
 const CAR_HL = 47, CAR_HW = 35, AXLE = 30.4;     // forme de choc d'une voiture : un rectangle aux mesures du modèle affiché (demi-longueur, demi-largeur) ; AXLE = distance du centre aux essieux
 const CAR_COLORS = [
   { fr: 'rouge', en: 'red', hex: 0xe5383b, css: '#e5383b' }, { fr: 'bleu', en: 'blue', hex: 0x2f6fed, css: '#2f6fed' },
   { fr: 'jaune', en: 'yellow', hex: 0xf6b40e, css: '#f6b40e' }, { fr: 'vert', en: 'green', hex: 0x2fb26a, css: '#2fb26a' },
 ];
+const SURF = { dirt: 0, wood: 1, slide: 2, sand: 3 };   // nature du sol, point par point (circuits en relief)
 const NEAR = { d: 0, i: 0 }, HIT = { m: 0, mainM: 0, mi: 0, d: 0, x: 0, z: 0, cut: -1, j: 0 };
 
 function seeded(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -43,6 +44,50 @@ const LAYOUT = {
   ],
 };
 
+/* L'aire de jeux. Chaque point : [x, z, hauteur, surface, demi-largeur] ; surface et demi-largeur valent jusqu'au prochain changement.
+   La piste passe au-dessus d'elle-même deux fois : dans la spirale et sur le pont. */
+const PARK = (() => {
+  const spiral = []; for (let d = 30; d <= 330; d += 30) { const a = d * Math.PI / 180; spiral.push([2200 + 330 * Math.sin(a), 700 - 330 * Math.cos(a), Math.max(0, 440 * (d - 14) / 336)]); }
+  return {
+    half: 150, grav: 850,
+    pts: [
+      [1000, 370, 0, 'dirt', 150], [1350, 370], [1700, 370], [1980, 370, 0], [2200, 370, 0, 'wood', 118], ...spiral, [2200, 370, 440], [2340, 370, 446], [2440, 370, 446, 'slide', 112],   // départ, spirale, plateforme
+      [2520, 370, 418], [2780, 370, 262], [3040, 370, 106], [3150, 370, 48], [3225, 370, 40], [3300, 370, 58, 'sand', 112],                                          // toboggan géant, petit tremplin au bout
+      [3420, 370, 0, 'sand', 150], [3700, 378, 0, 'sand', 175], [3950, 440, 0], [4105, 600, 0], [4150, 800, 0], [4090, 1000, 0], [3960, 1150, 0], [3895, 1290, 0, 'dirt', 150],                              // bac à sable
+      [3880, 1450], [3880, 1700], [3835, 1900], [3690, 2060], [3450, 2110], [3100, 2110], [2800, 2110], [2480, 2100], [2220, 2010], [1990, 1840], [1750, 1722], [1500, 1700],     // tourniquet, balançoire, S
+      [1100, 1700], [760, 1700], [560, 1700], [369, 1779], [290, 1970], [369, 2161], [560, 2240], [740, 2240, 0, 'wood', 124],                                       // sous le pont, boucle à gauche
+      [900, 2240, 40], [1020, 2240, 74], [1147, 2215, 110], [1253, 2143, 146], [1325, 2037, 182], [1350, 1910, 214], [1350, 1830, 230], [1350, 1580, 230],           // rampe du pont
+      [1350, 1400, 132], [1350, 1180, 12, 'dirt', 150], [1350, 1050, 0], [1274, 866, 0], [1090, 790, 0], [800, 790], [490, 790], [341.5, 728.5], [280, 580], [341.5, 431.5], [490, 370], [740, 370],
+    ],
+    lip: [[3300, 370, 58]],                      // la piste s'arrête net ici : on s'envole
+    bumps: [{ p: [4146, 740], h: 26, len: 118 }, { p: [4112, 965], h: 27, len: 118 }, { p: [3920, 1225], h: 28, len: 112 }],   // dunes, puis le rebord du bac
+    open: (x, z, y) => y > 92 && x > 1200 && x < 1500 && z > 1300 && z < 1870,             // le haut du pont n'a pas de garde-corps
+    bank: (x, z, y) => Math.abs(Math.hypot(x - 2200, z - 700) - 330) < 60 && y > 20 && y < 425 ? -.11 : 0,
+    wide: [{ p: [3880, 1700], len: 330, extra: 112 }],
+    loops: [], ramps: [], bumpers: [],
+    pads: [{ p: [1120, 370], lat: -70 }, { p: [2395, 370, 446], lat: 0, w: 120 }, { p: [700, 1700], lat: 0 }],
+    /* boîtes : [x, z, hauteur de la piste à cet endroit, hauteur au-dessus du sol] ; celles du saut se prennent en l'air */
+    boxes: [[1860, 370, 0, 0], [3600, 372, 0, 84], [3300, 2110, 0, 0], [2220, 2010, 0, 0], [640, 2240, 0, 0], [1090, 790, 0, 0]],
+    hazards: [{ p: [1330, 370], lat: 48, r: 92 }, { p: [1470, 1700], lat: 0, r: 112 }, { p: [330, 560], lat: 40, r: 70 }],
+    props: [{ p: [3700, 378], lat: 120, kind: 'ball' }, { p: [2560, 2100], lat: -90, kind: 'ball' }, { p: [1000, 1700], lat: 100, kind: 'ball' }, { p: [420, 1750], lat: -100, kind: 'cone' }, { p: [430, 2190], lat: -100, kind: 'crate' }, { p: [600, 790], lat: 110, kind: 'crate' }, { p: [600, 790], lat: 70, kind: 'cone' }],
+    cuts: [
+      { pts: [[1840, 370], [2020, 180], [2260, 106], [3000, 106], [3240, 104], [3450, 136], [3700, 310]], cost: .75 },          // tout droit, au pied du toboggan
+      { pts: [[4150, 780], [3720, 1180], [3520, 1500], [3330, 2090]], cost: .5 },                                    // à travers le bac à sable, sans passer par le tourniquet
+      { pts: [[1980, 1830], [1740, 1420], [1600, 1080], [1290, 868]], cost: 1 },                                     // par les herbes : il évite toute la boucle et le pont
+    ],
+    disc: { p: [3880, 1700], R: 236, h: 13, w: 1.05, hub: 31 },                             // tourniquet : il tourne toujours, dans le sens des aiguilles d'une montre
+    saws: [{ p: [800, 790], hl: 205, h: 44 }],                                             // planche à bascule, sur toute la largeur
+    swing: { p: [2800, 2110], L: 545, top: 590, amp: .84, T: 4.3, w: 92 },                 // balançoire : le siège traverse la piste
+    fall: { x: 1499, z: 1700, w: 164, y: 214 },                                             // cascade : l'eau tombe du bord du pont dans la flaque
+    walkers: [
+      { who: 'boy', x: 1560, z0: -260, z1: 860, v: 150, ph: .173 }, { who: 'dad', x: 1690, z0: -330, z1: 900, v: 168, ph: .238 },
+      { who: 'dad', x: 1010, z0: 1190, z1: 2010, v: 150, ph: .3 }, { who: 'boy', x: 2430, z0: 1560, z1: 2620, v: 160, ph: .75 },
+    ],
+    pigeons: [{ p: [3450, 2110], n: 9 }, { p: [560, 2240], n: 8 }],
+    sandbox: { x0: 3240, x1: 4372, z0: 76, z1: 1196 },
+  };
+})();
+
 const THEMES = [
   { key: 'sand', name: { fr: 'Bac à sable', en: 'Sandbox' }, deco: 'sand', grip: 9, style: 'dirt', haz: ['water', 'water', 'water'],
     theme: { outside: 0x8b6c47, frame: 0xa9773f, ground: '#ecd7a6', road: '#c9a56b', kerb: '#b98f55', kerbDark: '#8c6a3c', cut: '#a37f49', dust: 0xe6cf9c, blocks: [0xe5383b, 0x2f6fed, 0xf6b40e, 0x2fb26a], sky: 0x9fd4f5, skyG: .885 } },
@@ -52,24 +97,28 @@ const THEMES = [
     theme: { outside: 0x7a4f2e, frame: 0x4a2f1a, ground: '#c98a55', road: '#7a4f30', kerb: '#6f4829', kerbDark: '#3f2714', cut: '#5a3a22', dust: 0xb98660, blocks: [0xe23b3b, 0xf6f4ee], sky: 0xf1cfa5, skyG: .93, sun: 0xffc998, sunI: .66, hemi: 0xffe6d8, hemiG: 0xa97a5a, hemiI: .78, spriteTint: 0xfff0e2 } },
   { key: 'parking', name: { fr: 'Parking', en: 'Car park' }, deco: 'parking', grip: 11.5, style: 'asphalt', haz: ['oil', 'oil', 'oil'],
     theme: { outside: 0x33373f, frame: 0xf2c230, ground: '#4b5059', road: '#6a707a', kerb: '#d8d8d2', kerbDark: '#2a2c31', cut: '#3a3e47', dust: 0xc9ccd2, blocks: [0xff7a1a, 0xf6f4ee], sky: 0x9fb2c6, skyG: .925, sun: 0xffc4a0, sunI: .6, hemi: 0xf0e2ff, hemiG: 0x77698a, hemiI: .84, spriteTint: 0xf4e8f6 } },
+  { key: 'park', name: { fr: 'Aire de jeux', en: 'Playground' }, deco: 'park', grip: 9.5, style: 'park', haz: ['water', 'water', 'water'], layout: PARK, extra: ['sand', 'wood'],
+    theme: { outside: 0x4f8a35, frame: 0x8a5a2b, ground: '#5c9a3c', road: '#a57a4e', kerb: '#8d6a43', kerbDark: '#5d4529', cut: '#7d5c39', dust: 0xcfa878, blocks: [0xa9764a, 0x96663d, 0xb98656, 0x8a5c36], sky: 0x9fcdf2, skyG: .955, sun: 0xfff0d2, sunI: .72, hemi: 0xf4f8ff, hemiG: 0x86a060, hemiI: .74, groundTint: 0xe9dfd2 } },
 ];
+const TRACK_ORDER = [4, 0, 1, 2, 3];              // ordre d'affichage dans le menu : l'aire de jeux d'abord
 
-function nearestOn(tr, x, z) {
-  let b = 1e18, bi = 0; const sx = tr.sx, sz = tr.sz, n = tr.N;
-  for (let i = 0; i < n; i++) { const dx = sx[i] - x, dz = sz[i] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } }
-  NEAR.d = Math.sqrt(b); NEAR.i = bi; return NEAR;
+/* Le point du tracé le plus proche. Avec y, on tient compte de la hauteur : là où la piste passe au-dessus d'elle-même, on trouve le bon étage. NEAR.d est toujours la distance à plat. */
+function nearestOn(tr, x, z, y) {
+  let b = 1e18, bi = 0; const sx = tr.sx, sz = tr.sz, sy = tr.sy, n = tr.N, tall = y !== undefined && tr.relief;
+  for (let i = 0; i < n; i++) { const dx = sx[i] - x, dz = sz[i] - z, dy = tall ? sy[i] - y : 0, d = dx * dx + dz * dz + dy * dy; if (d < b) { b = d; bi = i; } }
+  NEAR.d = tall ? Math.hypot(sx[bi] - x, sz[bi] - z) : Math.sqrt(b); NEAR.i = bi; return NEAR;
 }
 /* Où est-on par rapport à la surface roulable (piste + raccourcis) ? m < 0 : dedans, à |m| du bord ; m > 0 : dehors.
    x, z = le point du tracé le plus proche ; cut = numéro du raccourci si c'est lui le plus proche, sinon -1 ;
-   mainM et mi = marge et point le plus proche pour la piste seule. */
-function trackHit(tr, x, z, near) {
-  if (near === undefined) nearestOn(tr, x, z);
+   mainM et mi = marge et point le plus proche pour la piste seule. near = point de piste déjà connu tout proche, y = hauteur (facultatifs). */
+function trackHit(tr, x, z, near, y) {
+  if (near === undefined) nearestOn(tr, x, z, y);
   else {                                         // on connaît déjà un point de piste tout proche : on ne cherche qu'autour de lui
     let b = 1e18, bi = near; const n = tr.N; for (let k = -14; k <= 14; k++) { const i = (near + k + n) % n, dx = tr.sx[i] - x, dz = tr.sz[i] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } }
     NEAR.d = Math.sqrt(b); NEAR.i = bi;
   }
   HIT.m = HIT.mainM = NEAR.d - tr.half[NEAR.i]; HIT.d = NEAR.d; HIT.x = tr.sx[NEAR.i]; HIT.z = tr.sz[NEAR.i]; HIT.cut = -1; HIT.j = HIT.mi = NEAR.i;
-  for (const c of tr.cuts) {
+  if (!(tr.relief && y > 70)) for (const c of tr.cuts) {      // les raccourcis sont tous au niveau du sol
     if (x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1) continue;
     let b = 1e18, bj = 0; for (let j = 0; j < c.M; j++) { const dx = c.sx[j] - x, dz = c.sz[j] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bj = j; } }
     const d = Math.sqrt(b), m = d - c.half;
@@ -77,6 +126,24 @@ function trackHit(tr, x, z, near) {
   }
   return HIT;
 }
+/* Hauteur du sol au point (x, z), en partant du point de piste i (on glisse jusqu'au plus proche : on ne change jamais d'étage). GP = { i, lat }.
+   Sans bord d'un côté (pont), on tombe à zéro ; le long d'un chemin de terre, le talus descend en pente. */
+const GP = { i: 0, lat: 0 };
+function groundY(tr, x, z, i) {
+  if (!tr.relief) return 0;
+  const n = tr.N, sx = tr.sx, sz = tr.sz, q = k => { const dx = sx[k] - x, dz = sz[k] - z; return dx * dx + dz * dz; };
+  let d = q(i), k; for (let g = 0; g < 60; g++) { if (q(k = (i + 1) % n) < d || q(k = (i - 1 + n) % n) < d) { i = k; d = q(k); } else break; }
+  const u = (x - sx[i]) * tr.tx[i] + (z - sz[i]) * tr.tz[i], j = (u >= 0 ? i + 1 : i - 1 + n) % n, uj = Math.abs((x - sx[j]) * tr.tx[j] + (z - sz[j]) * tr.tz[j]), f = tr.lip[u >= 0 ? i : j] ? (u >= 0 ? 0 : 1) : Math.abs(u) / (Math.abs(u) + uj || 1);
+  if (Math.abs(u) > 45) { GP.i = i; GP.lat = Math.sqrt(d) + 1e3; return 0; }      // ce point de piste est ailleurs (on est loin, sur un raccourci) : ici, c'est la pelouse
+  const lat = -(x - sx[i]) * tr.tz[i] + (z - sz[i]) * tr.tx[i], over = Math.abs(lat) - tr.half[i] - 8; GP.i = i; GP.lat = lat;
+  let y = tr.sy[i] + (tr.sy[j] - tr.sy[i]) * f; if (over > 0) return tr.surf[i] === SURF.dirt || tr.surf[i] === SURF.sand ? Math.max(0, y - over * .9) : 0;
+  y += (tr.bk[i] + (tr.bk[j] - tr.bk[i]) * f) * lat;
+  const D = tr.disc; if (D) { const r = D.R - Math.hypot(x - D.x, z - D.z); if (r > 0 && y < 30) y += Math.min(1, r / 26) * D.h; }
+  for (const w of tr.saws) { const a = (x - w.x) * w.ca + (z - w.z) * w.sa; if (Math.abs(a) < w.hl && Math.abs(lat) < w.w) y = Math.max(y, sawY(w, a)); }
+  return y;
+}
+/* Planche à bascule : hauteur à la distance a de l'axe (tilt = 1 : l'entrée touche le sol ; -1 : c'est la sortie). */
+function sawY(w, a) { return w.h * (1 + a / w.hl * w.tilt) + 2; }
 
 /* Point d'un looping : th de 0 à 2π ; la boucle monte devant l'entrée, redescend derrière, et se décale sur le côté.
    Avant 0 et après 2π, on est sur le sol, dans l'axe de l'entrée ou de la sortie. */
@@ -103,8 +170,24 @@ function loopPose(L, th, lat, o) {
   o.fx = fx; o.fy = fy; o.fz = fz; o.ux = ux; o.uy = uy; o.uz = uz; return o;
 }
 
+/* Relief d'un tracé : hauteurs, dévers, nature du sol et largeur, point par point. Les changements de pente sont arrondis, sauf au bord d'un saut. */
+function reliefOf(LY, P, cum, step, o) {
+  const { N, sx, sz, sy, bk, surf, open, lip, half } = o, n = P.length; let h = 0, sf = 'dirt', w = LY.half; const K = [];
+  for (let i = 0; i < n; i++) { const p = P[i]; if (p[2] !== undefined) h = p[2]; if (p[3]) sf = p[3]; if (p[4]) w = p[4]; K.push({ s: cum[i * 16], h, sf, w }); }
+  K.push({ s: cum[n * 16], h: K[0].h, sf: K[0].sf, w: K[0].w });
+  for (let i = 0, k = 0; i < N; i++) { const d = i * step; while (K[k + 1].s <= d) k++; const f = (d - K[k].s) / (K[k + 1].s - K[k].s); sy[i] = K[k].h + (K[k + 1].h - K[k].h) * f; surf[i] = SURF[K[k].sf]; half[i] = K[k].w; }
+  const near = p => { let b = 1e18, bi = 0; for (let i = 0; i < N; i++) { const dx = sx[i] - p[0], dz = sz[i] - p[1], dy = sy[i] - (p[2] || 0), d = dx * dx + dz * dz + dy * dy; if (d < b) { b = d; bi = i; } } return bi; };
+  for (const p of LY.lip) lip[near(p)] = 1;
+  const smooth = (A, r, cut) => { const B = A.slice(); for (let i = 0; i < N; i++) { let t = 0, c = 0; for (const s of [-1, 1]) for (let k = s < 0 ? 0 : 1; k <= r; k++) { const j = (i + s * k + N) % N; if (cut && k && lip[s > 0 ? (j - 1 + N) % N : j]) break; t += B[j]; c++; } A[i] = t / c; } };
+  smooth(sy, 6, true); smooth(sy, 4, true); smooth(half, 9);
+  for (let i = 0; i < N; i++) if (sy[i] < .4) sy[i] = 0;
+  for (let i = 0; i < N; i++) if (lip[i]) for (let k = 1; k < 26; k++) sy[(i + k) % N] = 0;                       // après le bord, le sol est à zéro
+  for (const b of LY.bumps) { const c = near(b.p), k = Math.round(b.len / step); for (let d = -k; d <= k; d++) sy[(c + d + N) % N] += b.h * .5 * (1 + Math.cos(Math.PI * d / k)); }
+  for (let i = 0; i < N; i++) { bk[i] = LY.bank(sx[i], sz[i], sy[i]); open[i] = LY.open(sx[i], sz[i], sy[i]) ? 1 : 0; }
+  smooth(bk, 12);
+}
 function buildTrack(def, index) {
-  const P = LAYOUT.pts, n = P.length, raw = [];
+  const LY = def.layout || LAYOUT, P = LY.pts, n = P.length, raw = [], relief = !!LY.grav;
   for (let i = 0; i < n; i++) {
     const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
     for (let k = 0; k < 16; k++) {
@@ -116,35 +199,37 @@ function buildTrack(def, index) {
   const m = raw.length, cum = [0];
   for (let i = 0; i < m; i++) { const a = raw[i], b = raw[(i + 1) % m]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
   const L = cum[m], N = Math.round(L / 8), step = L / N;
-  const sx = new Float32Array(N), sz = new Float32Array(N), tx = new Float32Array(N), tz = new Float32Array(N), half = new Float32Array(N).fill(LAYOUT.half);
+  const sx = new Float32Array(N), sz = new Float32Array(N), tx = new Float32Array(N), tz = new Float32Array(N), half = new Float32Array(N).fill(LY.half);
+  const sy = new Float32Array(N), bk = new Float32Array(N), surf = new Uint8Array(N), open = new Uint8Array(N), lip = new Uint8Array(N);
   let seg = 0;
   for (let i = 0; i < N; i++) {
     const d = i * step; while (cum[seg + 1] < d) seg++;
     const f = (d - cum[seg]) / (cum[seg + 1] - cum[seg] || 1), a = raw[seg], b = raw[(seg + 1) % m];
     sx[i] = a[0] + (b[0] - a[0]) * f; sz[i] = a[1] + (b[1] - a[1]) * f;
   }
+  if (relief) reliefOf(LY, P, cum, step, { N, sx, sz, sy, bk, surf, open, lip, half });
   for (let i = 0; i < N; i++) { const p = (i - 1 + N) % N, q = (i + 1) % N, dx = sx[q] - sx[p], dz = sz[q] - sz[p], l = Math.hypot(dx, dz) || 1; tx[i] = dx / l; tz[i] = dz / l; }
-  const tr = { def, index, N, L, sx, sz, tx, tz, half, cuts: [] };
-  const at = (p, lat) => { nearestOn(tr, p[0], p[1]); const i = NEAR.i, ca = tx[i], sa = tz[i]; lat = lat || 0; return { i, lat, x: sx[i] - sa * lat, z: sz[i] + ca * lat, a: Math.atan2(sa, ca), ca, sa }; };
+  const tr = { def, index, LY, N, L, sx, sz, tx, tz, half, sy, bk, surf, open, lip, relief, grav: LY.grav || GRAV, saws: [], cuts: [] };
+  const at = (p, lat) => { nearestOn(tr, p[0], p[1], p[2] || 0); const i = NEAR.i, ca = tx[i], sa = tz[i]; lat = lat || 0; const x = sx[i] - sa * lat, z = sz[i] + ca * lat; return { i, lat, x, z, y: groundY(tr, x, z, i), a: Math.atan2(sa, ca), ca, sa }; };
   tr.at = at;
-  for (const w of LAYOUT.wide) { const c = at(w.p).i, k = Math.round(w.len / 8); for (let d = -k; d <= k; d++) half[((c + d) % N + N) % N] += w.extra * .5 * (1 + Math.cos(Math.PI * d / k)); }
+  for (const w of LY.wide) { const c = at(w.p).i, k = Math.round(w.len / 8); for (let d = -k; d <= k; d++) half[((c + d) % N + N) % N] += w.extra * .5 * (1 + Math.cos(Math.PI * d / k)); }
 
   // raccourcis : une ligne brisée rééchantillonnée ; g0..g1 = la partie située hors de la piste principale
-  tr.cuts = LAYOUT.cuts.map((c, k) => {
+  tr.cuts = LY.cuts.map((c, k) => {
     const pts = []; for (let s = 0; s < c.pts.length - 1; s++) { const a = c.pts[s], b = c.pts[s + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]), q = Math.max(1, Math.round(len / 8)); for (let j = s ? 1 : 0; j <= q; j++) pts.push([a[0] + (b[0] - a[0]) * j / q, a[1] + (b[1] - a[1]) * j / q]); }
     const M = pts.length, cu = { k, cost: c.cost, half: 102, M, sx: new Float32Array(M), sz: new Float32Array(M), tx: new Float32Array(M), tz: new Float32Array(M), g0: -1, g1: -1 };
     for (let j = 0; j < M; j++) { cu.sx[j] = pts[j][0]; cu.sz[j] = pts[j][1]; }
     for (let j = 0; j < M; j++) { const p = Math.max(0, j - 1), q = Math.min(M - 1, j + 1), dx = cu.sx[q] - cu.sx[p], dz = cu.sz[q] - cu.sz[p], l = Math.hypot(dx, dz) || 1; cu.tx[j] = dx / l; cu.tz[j] = dz / l; }
     cu.iA = at(c.pts[0]).i; cu.iB = at(c.pts[c.pts.length - 1]).i;
-    for (let j = 0; j < M; j++) { nearestOn(tr, cu.sx[j], cu.sz[j]); if (NEAR.d > half[NEAR.i] + 6) { if (cu.g0 < 0) cu.g0 = j; cu.g1 = j; } }
-    cu.x0 = Math.min(cu.sx[0], cu.sx[M - 1]) - 160; cu.x1 = Math.max(cu.sx[0], cu.sx[M - 1]) + 160; cu.z0 = Math.min(cu.sz[0], cu.sz[M - 1]) - 160; cu.z1 = Math.max(cu.sz[0], cu.sz[M - 1]) + 160;
+    for (let j = 0; j < M; j++) { nearestOn(tr, cu.sx[j], cu.sz[j], 0); if (NEAR.d > half[NEAR.i] + 6) { if (cu.g0 < 0) cu.g0 = j; cu.g1 = j; } }
+    cu.x0 = Math.min(...cu.sx) - 160; cu.x1 = Math.max(...cu.sx) + 160; cu.z0 = Math.min(...cu.sz) - 160; cu.z1 = Math.max(...cu.sz) + 160;
     return cu;
   });
 
-  tr.ramps = LAYOUT.ramps.map(r => { const q = at(r.p, r.lat); return Object.assign(q, { w: 2 * half[q.i] + 4, len: 72, h: 24 }); });   // un tremplin occupe toute la largeur : on ne peut pas le prendre à moitié
-  tr.pads = LAYOUT.pads.map(r => Object.assign(at(r.p, r.lat), { w: 70, len: 84 }));
-  tr.bumpers = LAYOUT.bumpers.map(r => Object.assign(at(r.p, r.lat), { r: 29.5, pulse: 0 }));
-  tr.loops = LAYOUT.loops.map(r => Object.assign(at(r.p, r.lat), { R: 110, hw: 50, shift: -122, adv: 60, bypass: 114 }));
+  tr.ramps = LY.ramps.map(r => { const q = at(r.p, r.lat); return Object.assign(q, { w: 2 * half[q.i] + 4, len: 72, h: 24 }); });   // un tremplin occupe toute la largeur : on ne peut pas le prendre à moitié
+  tr.pads = LY.pads.map(r => Object.assign(at(r.p, r.lat), { w: r.w || 70, len: 84 }));
+  tr.bumpers = LY.bumpers.map(r => Object.assign(at(r.p, r.lat), { r: 29.5, pulse: 0 }));
+  tr.loops = LY.loops.map(r => Object.assign(at(r.p, r.lat), { R: 110, hw: 50, shift: -122, adv: 60, bypass: 114 }));
   // volumes solides (rectangles au sol) : le pied du looping, et le garde-corps qui mène à son entrée
   tr.solids = [];
   const solid = (L, u0, w0, u1, w1, hw, rail) => {
@@ -155,30 +240,38 @@ function buildTrack(def, index) {
     solid(L, 3, 0, L.R * .94, 0, L.hw + 3); solid(L, L.adv - L.R * .9, L.shift, L.adv - 3, L.shift, L.hw + 3);
     const left = -(half[(L.i - 42 + N) % N] + 6) - L.lat; solid(L, -340, left, -70, -L.hw - 10, 5.5, true); solid(L, -70, -L.hw - 10, L.adv, -L.hw - 10, 5.5, true);
   }
-  tr.hazards = LAYOUT.hazards.map((r, k) => Object.assign(at(r.p, r.lat), { r: r.r, kind: def.haz[k % def.haz.length] }));
-  tr.propSpots = LAYOUT.props.map(r => Object.assign(at(r.p, r.lat), { kind: r.kind }));
-  tr.boxSpots = []; for (const p of LAYOUT.boxes) for (const lat of [-80, 0, 80]) tr.boxSpots.push(at(p, lat));
+  tr.hazards = LY.hazards.map((r, k) => Object.assign(at(r.p, r.lat), { r: r.r, kind: def.haz[k % def.haz.length] }));
+  tr.propSpots = LY.props.map(r => Object.assign(at(r.p, r.lat), { kind: r.kind }));
+  tr.boxSpots = []; for (const p of LY.boxes) for (const lat of [-80, 0, 80]) tr.boxSpots.push(Object.assign(at(p, lat), { up: p[3] || 0 }));
+  // aire de jeux : tourniquet, planches à bascule, balançoire, passants, pigeons
+  if (LY.disc) { tr.disc = Object.assign(at(LY.disc.p), LY.disc); tr.disc.y = 0; }
+  tr.saws = (LY.saws || []).map(r => Object.assign(at(r.p), { hl: r.hl, h: r.h, w: half[at(r.p).i] + 4, tilt: 1 }));
+  if (LY.swing) tr.swing = Object.assign(at(LY.swing.p), LY.swing);
+  tr.walkers = (LY.walkers || []).map(r => Object.assign({ x: r.x, z0: r.z0, z1: r.z1 }, r)); tr.flocks = (LY.pigeons || []).map(r => Object.assign(at(r.p), { n: r.n }));
+  tr.noSpawn = new Uint8Array(N);                // là où l'on ne repose jamais une voiture : toboggan, saut, pont sans bord, tourniquet, bascule
+  if (relief) for (let i = 0; i < N; i++) { const near = (q, d) => q && Math.hypot(sx[i] - q.x, sz[i] - q.z) < d && sy[i] < 60; if (surf[i] === SURF.slide || open[i] || (surf[i] === SURF.sand && sx[i] < 3760) || near(tr.disc, 330) || near(tr.saws[0], 320) || near(tr.swing, 230) || tr.walkers.some(w => Math.abs(sx[i] - w.x) < 110 && sz[i] > w.z0 && sz[i] < w.z1 && sy[i] < 60)) tr.noSpawn[i] = 1; }
   tr.obst = tr.bumpers.map(b => ({ i: b.i, lat: b.lat })).concat(tr.hazards.map(h => ({ i: h.i, lat: h.lat })));
-  tr.grid = slot => { const i = N - 9 - 13 * (slot >> 1), lat = (slot % 2 ? 1 : -1) * 58; return { i, x: sx[i] - tz[i] * lat, z: sz[i] + tx[i] * lat, a: Math.atan2(tz[i], tx[i]) }; };
+  tr.grid = slot => { const i = N - 9 - 13 * (slot >> 1), lat = (slot % 2 ? 1 : -1) * 58; return { i, x: sx[i] - tz[i] * lat, z: sz[i] + tx[i] * lat, y: sy[i], a: Math.atan2(tz[i], tx[i]) }; };
 
   // barrières : des blocs le long des bords de la piste et des raccourcis, sauf là où deux portions se rejoignent
   tr.blocks = [];
-  const edge = (ex, ez, etx, etz, hw, cnt, closed) => {
+  const edge = (ex, ez, etx, etz, hw, cnt, closed, main) => {
     for (const s of [-1, 1]) {
       let last = null, first = false;
       for (let i = 0; i <= (closed ? cnt : cnt - 1); i++) {
         const j = i % cnt, w = (typeof hw === 'number' ? hw : hw[j]) + 8, px = ex[j] - etz[j] * s * w, pz = ez[j] + etx[j] * s * w;
-        if (trackHit(tr, px, pz).m < 6 || px < 12 || px > WW - 12 || pz < 12 || pz > WH - 12) { if (last && tr.blocks.length) tr.blocks[tr.blocks.length - 1].end = true; last = null; first = true; continue; }
-        if (!last) { last = [px, pz]; continue; }
+        const ey = main ? sy[j] : 0, bare = main && (open[j] || surf[j] === SURF.wood || surf[j] === SURF.slide);   // les parties en bois et le toboggan ont leurs propres bords
+        if (bare || trackHit(tr, px, pz, undefined, ey).m < 6 || px < 12 || px > WW - 12 || pz < 12 || pz > WH - 12) { if (last && tr.blocks.length) tr.blocks[tr.blocks.length - 1].end = true; last = null; first = true; continue; }
+        if (!last) { last = [px, pz, ey]; continue; }
         const dx = px - last[0], dz = pz - last[1], d = Math.hypot(dx, dz);
-        if (d >= 26) { tr.blocks.push({ x: (px + last[0]) / 2, z: (pz + last[1]) / 2, a: Math.atan2(dz, dx), len: d, alive: true, end: first }); last = [px, pz]; first = false; }
+        if (d >= 26) { tr.blocks.push({ x: (px + last[0]) / 2, z: (pz + last[1]) / 2, y: (ey + last[2]) / 2, p: Math.atan2(ey - last[2], d), a: Math.atan2(dz, dx), len: d, alive: true, end: first }); last = [px, pz, ey]; first = false; }
       }
     }
   };
-  edge(sx, sz, tx, tz, half, N, true);
+  edge(sx, sz, tx, tz, half, N, true, true);
   for (const cu of tr.cuts) edge(cu.sx, cu.sz, cu.tx, cu.tz, cu.half, cu.M, false);
   tr.ends = tr.blocks.filter(b => b.end);         // les bouts de barrière forment des coins : ils sont testés un par un
-  for (const s of tr.solids) if (s.rail) { const n = Math.max(1, Math.round(2 * s.hl / 28)), l = 2 * s.hl / n; for (let k = 0; k < n; k++) { const d = -s.hl + (k + .5) * l; tr.blocks.push({ x: s.x + s.c * d, z: s.z + s.s * d, a: s.a, len: l, alive: true, fixed: true }); } }
+  for (const s of tr.solids) if (s.rail) { const n = Math.max(1, Math.round(2 * s.hl / 28)), l = 2 * s.hl / n; for (let k = 0; k < n; k++) { const d = -s.hl + (k + .5) * l; tr.blocks.push({ x: s.x + s.c * d, z: s.z + s.s * d, y: 0, p: 0, a: s.a, len: l, alive: true, fixed: true }); } }
   return tr;
 }
 const TRACKS = THEMES.map(buildTrack);

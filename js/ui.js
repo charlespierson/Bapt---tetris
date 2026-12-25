@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const FONT = '"Outfit",system-ui,sans-serif';
 const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const ITEM_COL = { recharge: '#12b5f5', missile: '#e5383b', oil: '#30323c', mine: '#565c6b', shield: '#1fb7b0', shock: '#a04be0' };
-const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b' };
+const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', birds: '#dfe9ff', near: '#ffe08a', shower: '#9fe0ff', legs: '#7dffb0', ouch: '#ff8a5b', swing: '#ff8a5b', fall: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff' };
 let CW = 1, CH = 1, dpr = 1, dprCap = 2, safe = { t: 0, r: 0, b: 0, l: 0 };
 let lang = 'fr', humans = 1, online = false, lowShadow = false, liteCars = false, perfT = 0, perfN = 0, lastSorted = null, cardKind = null, setOpen = false;
 const cardHtml = ['', ''];
@@ -15,11 +15,11 @@ const VIEW = { m: newView(), 0: newView(), 1: newView() }, miniCache = {};
 /* ---------- langue ---------- */
 const I18N = {
   fr: { sub: 'Buggies télécommandés : 4 voitures, 7 tours, tous les coups sont permis', players: 'Joueurs', p1: '1 joueur', p2: '2 joueurs, face à face', decor: 'Décor', language: 'Langue', next: 'Continuer',
-    help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Jauge pleine, tu peux prendre un raccourci : il coûte 50 %, 75 % ou 100 % de la jauge. Sans jauge pleine, le raccourci te freine. Les caisses « ? » donnent un objet, la croix verte répare la voiture.',
+    help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Tiens un virage serré : la voiture dérape et charge un turbo, qui part quand tu redresses. Jauge pleine, tu peux prendre un raccourci : il coûte 50 %, 75 % ou 100 % de la jauge. Sans jauge pleine, le raccourci te freine. Les caisses « ? » donnent un objet, la croix verte répare la voiture.',
     keys: 'Clavier : J1 ← → tourner, ↑ boost, Espace objet, ↓ marche arrière · J2 A D, W, E, S (positions d\'un clavier QWERTY).',
     player: 'Joueur', cpu: 'Ordi', ctrl: 'Commandes', arrows: 'Flèches ◀ ▶', arrowsSub: 'débutant', stick: 'Volant', stickSub: 'expert', side: 'Boost', left: 'À droite', right: 'À gauche', assist: 'Aide', aOn: 'Oui', aOnSub: 'garde l\'axe', aOff: 'Non', size: 'Taille', cam: 'Caméra', near: 'Proche', far: 'Lointaine', top: 'Dessus',
     ready: 'Prêt', readyOk: 'Prêt ✓', waiting: 'En attente de l\'autre joueur…', tall: 'Astuce : à deux, tiens le téléphone à la verticale pour avoir plus de place.', menu: 'Menu', lap: 'Tour', finished: 'Arrivé', start: 'Partez !',
-    m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Boost insuffisant !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !',
+    m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Boost insuffisant !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !', m_birds: 'Pigeons ! +12 %', m_near: 'Frôlé ! +12 %', m_shower: 'Douche ! +12 %', m_legs: 'Entre les jambes !', m_ouch: 'Aïe !', m_swing: 'Attention à la balançoire !', m_fall: 'Tombé du pont !', m_drift1: 'Super dérapage !', m_drift2: 'Dérapage de fou !',
     i_recharge: 'Recharge', i_missile: 'Missile', i_oil: 'Huile', i_mine: 'Mine', i_shield: 'Bouclier', i_shock: 'Onde de choc',
     pOn: 'En ligne', onCreate: 'Créer une partie', onJoin: 'Rejoindre', onHint: 'Chacun joue sur son téléphone : un joueur crée la partie et donne son code aux autres.', onConnecting: 'Création de la partie…', onJoining: 'Connexion à la partie…',
     onTitle: 'Partie en ligne', onCode: 'Code', onShare: 'Donne ce code aux autres joueurs : dans leur menu, « En ligne », puis « Rejoindre ».', onCopy: 'Copier', onCopied: 'Copié ✓',
@@ -30,11 +30,11 @@ const I18N = {
     install: 'Installer l\'appli', iosHint: 'Pour installer le jeu sur iPhone ou iPad : dans Safari, touche le bouton Partager, puis « Sur l\'écran d\'accueil ».',
     win: 'Victoire !', again: 'Rejouer', settings: 'Réglages', racing: 'en course', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
   en: { sub: 'Radio-controlled buggies: 4 cars, 7 laps, anything goes', players: 'Players', p1: '1 player', p2: '2 players, face to face', decor: 'Scenery', language: 'Language', next: 'Continue',
-    help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. With a full gauge you can take a shortcut: it costs 50%, 75% or 100% of the gauge. Without a full gauge, the shortcut slows you down. "?" crates give an item, the green cross repairs the car.',
+    help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. With a full gauge you can take a shortcut: it costs 50%, 75% or 100% of the gauge. Without a full gauge, the shortcut slows you down. "?" crates give an item, the green cross repairs the car.',
     keys: 'Keyboard: P1 ← → steer, ↑ boost, Space item, ↓ reverse · P2 A D, W, E, S.',
     player: 'Player', cpu: 'CPU', ctrl: 'Controls', arrows: 'Arrows ◀ ▶', arrowsSub: 'beginner', stick: 'Wheel', stickSub: 'expert', side: 'Boost', left: 'On the right', right: 'On the left', assist: 'Assist', aOn: 'On', aOnSub: 'keeps you on track', aOff: 'Off', size: 'Size', cam: 'Camera', near: 'Close', far: 'Far', top: 'Top',
     ready: 'Ready', readyOk: 'Ready ✓', waiting: 'Waiting for the other player…', tall: 'Tip: for two players, hold the phone upright to get more room.', menu: 'Menu', lap: 'Lap', finished: 'Finished', start: 'Go!',
-    m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Not enough boost!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!',
+    m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Not enough boost!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!', m_birds: 'Pigeons! +12%', m_near: 'Close call! +12%', m_shower: 'Shower! +12%', m_legs: 'Between the legs!', m_ouch: 'Ouch!', m_swing: 'Watch the swing!', m_fall: 'Off the bridge!', m_drift1: 'Super drift!', m_drift2: 'Crazy drift!',
     i_recharge: 'Refill', i_missile: 'Missile', i_oil: 'Oil', i_mine: 'Mine', i_shield: 'Shield', i_shock: 'Shockwave',
     pOn: 'Online', onCreate: 'Create a game', onJoin: 'Join', onHint: 'Everyone plays on their own phone: one player creates the game and gives the code to the others.', onConnecting: 'Creating the game…', onJoining: 'Joining the game…',
     onTitle: 'Online game', onCode: 'Code', onShare: 'Give this code to the other players: in their menu, "Online", then "Join".', onCopy: 'Copy', onCopied: 'Copied ✓',
@@ -245,7 +245,7 @@ function setupCard(p) {
 function lobbyCard() {
   const me = NET.seat, rd = netIsReady(me);
   const rows = [0, 1, 2, 3].map(k => { const taken = netSeatTaken(k), col = CAR_COLORS[k]; return `<li${k === me ? ' class="me"' : ''}><span class="chip" style="background:${col.css}"></span><span class="who">${taken ? T('player') + ' ' + col[lang] + (k === me ? ' (' + T('you') + ')' : '') + (netSeatHost(k) ? ' · ' + T('hostTag') : '') : T('cpu') + ' ' + col[lang]}</span><span class="time">${taken ? (netIsReady(k) ? T('readyOk') : '…') : ''}</span></li>`; }).join('');
-  const decor = NET.host ? `<div class="seg">${TRACKS.map((tr, i) => `<button type="button" data-act="on-track" data-v="${i}" aria-pressed="${i === trackIdx}">${tr.def.name[lang]}</button>`).join('')}</div>` : `<b>${track.def.name[lang]}</b>`;
+  const decor = NET.host ? `<div class="seg">${TRACK_ORDER.map(i => `<button type="button" data-act="on-track" data-v="${i}" aria-pressed="${i === trackIdx}">${TRACKS[i].def.name[lang]}</button>`).join('')}</div>` : `<b>${track.def.name[lang]}</b>`;
   return `<div class="card lobbycard"><div class="chead"><span class="dot" style="background:${CAR_COLORS[me].css}"></span><b>${T('onTitle')}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div>
     <div class="lobby"><div class="lcol">
       <div class="codebox"><span class="label">${T('onCode')}</span><b class="code">${NET.code}</b><button type="button" class="ghost mini" data-act="on-copy">${T('onCopy')}</button></div>
@@ -288,12 +288,12 @@ function refreshPlayers() {
   $('row-next').hidden = online; $('row-online').hidden = !online; $('on-hint').hidden = !online; if (!online) onMsg('');
 }
 function onMsg(txt) { const el = $('on-msg'); el.textContent = txt; el.hidden = !txt; }
-function setTrack(i) { if (trackIdx === i || !TRACKS[i]) return; trackIdx = i; track = TRACKS[i]; [...$('tracks').children].forEach((el, k) => el.setAttribute('aria-pressed', k === i)); loadTheme(i); loadTrackWorld(track); }
+function setTrack(i) { if (trackIdx === i || !TRACKS[i]) return; trackIdx = i; track = TRACKS[i]; [...$('tracks').children].forEach(el => el.setAttribute('aria-pressed', el.id === 'track-' + i)); loadTheme(i); loadTrackWorld(track); }
 function paintThumb(tr) { if (!tr.thumb) return; const x = tr.thumb.getContext('2d'); x.setTransform(tr.thumb.width / WW, 0, 0, tr.thumb.height / WH, 0, 0); paintMini(x, tr, false); }
 function buildTrackButtons() {
   const box = $('tracks');
-  TRACKS.forEach((tr, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.id = 'track-' + i; b.setAttribute('aria-pressed', i === trackIdx);
+  TRACK_ORDER.forEach(i => {
+    const tr = TRACKS[i], b = document.createElement('button'); b.type = 'button'; b.id = 'track-' + i; b.setAttribute('aria-pressed', i === trackIdx);
     const cv = document.createElement('canvas'); cv.width = 324; cv.height = 180; tr.thumb = cv; paintThumb(tr);
     const s = document.createElement('span'); s.textContent = tr.def.name[lang]; tr.label = s; b.append(cv, s);
     b.onclick = () => { if (trackIdx === i) return; setTrack(i); startRace(0, 'menu'); };
@@ -373,7 +373,7 @@ function loadImg(kind, i, file, then) { const im = new Image(); im.onload = () =
 /* Charge les images d'un décor quand on en a besoin (le sol de tous les décors sert aussi aux vignettes du menu). */
 function loadTheme(i) {
   if (themeAsked[i]) return; themeAsked[i] = true; const tr = TRACKS[i], apply = () => { if (tr === track) refreshTextures(tr); };
-  for (const [kind, file] of [['road', 'road.jpg'], ['sky', 'sky.jpg'], ['props', 'props.webp']]) loadImg(kind, i, file, apply);
+  for (const [kind, file] of [['road', 'road.jpg'], ['sky', 'sky.jpg'], ['props', 'props.webp']].concat((tr.def.extra || []).map(k => [k, k + '.jpg']))) loadImg(kind, i, file, apply);
 }
 function loadImages() {
   TRACKS.forEach((tr, i) => loadImg('ground', i, 'ground.jpg', () => { paintThumb(tr); if (tr === track) refreshTextures(tr); }));

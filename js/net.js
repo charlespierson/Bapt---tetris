@@ -5,7 +5,7 @@
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
   off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0 };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-v2-';   // à changer quand le circuit change : deux versions différentes du jeu ne doivent pas se rejoindre
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-v3-';   // à changer quand le circuit change : deux versions différentes du jeu ne doivent pas se rejoindre
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 
@@ -118,7 +118,7 @@ function netDrop(id) {
   const hs = NET.hs, k = hs.seats[id]; delete hs.seats[id]; NET.peers.delete(id); NET.dirty = true; NET.sendT = 0;
   if (hs.ph === 'lobby') return; if (Array.isArray(hs.pl)) hs.pl = hs.pl.filter(q => q !== k);
   const c = netLive() ? cars[k] : null; if (!c || !c.net) return;
-  c.net = false; c.pl = false; c.human = false; c.auto = true; c.nt = null; c.loop = null; c.cut = null; c.dead = c.dead > 0 ? .5 : 0; c.boost = 0; c.shield = 0; c.inv = 1;
+  c.net = false; c.pl = false; c.human = false; c.auto = true; c.nt = null; c.loop = null; c.cut = null; c.carry = null; c.gy0 = null; c.dead = c.dead > 0 ? .5 : 0; c.boost = 0; c.shield = 0; c.inv = 1;
   c.spin = 0; c.tumble = 0; c.tumbleRate = 0; c.vy = 0; c.air = c.y > 1; c.spinOut = 0; c.stuckT = 0; c.offT = 0; c.aiPlan = -1;
 }
 function netHostTrack(i) { const hs = NET.hs; if (!NET.host || hs.ph !== 'lobby' || !TRACKS[i] || hs.tr === i) return; hs.tr = i; hs.lv++; netEnterLobby(); }
@@ -176,7 +176,7 @@ function netClock(g, now) {
 }
 /* État d'une voiture, en 17 nombres. */
 function netCarState(c) {
-  const f = (c.boost > 0 ? 1 : 0) | (c.shield > 0 ? 2 : 0) | (c.dead > 0 ? 4 : 0) | (c.finished ? 8 : 0) | (c.air ? 16 : 0) | (c.inv > 0 ? 32 : 0) | (c.slip > 75 && !c.air ? 64 : 0);
+  const f = (c.boost > 0 ? 1 : 0) | (c.shield > 0 ? 2 : 0) | (c.dead > 0 && !(c.carry && c.carry.wait <= 0) ? 4 : 0) | (c.finished ? 8 : 0) | (c.air ? 16 : 0) | (c.inv > 0 ? 32 : 0) | (c.slip > 75 && !c.air ? 64 : 0) | (c.carry && c.carry.wait <= 0 ? 128 : 0);
   return [c.id, r1(c.x), r1(c.z), r1(c.y), r3(wrapPi(c.a)), Math.round(c.vx), Math.round(c.vz), Math.round(c.vy), r2(c.steerV), f, Math.round(c.hp), c.wheelOff, c.lap, c.prog, r2(c.time), r2(c.tumble), c.loop ? r3(c.loop.th) : -9];                  // -9 : pas dans un looping
 }
 function netApplyCar(c, s, t) {
@@ -194,21 +194,21 @@ function netApplyCar(c, s, t) {
 function netEvent(e) {
   const t = e[1], ok = (a, b) => { for (let i = a; i <= b; i++) if (!fin(e[i])) return false; return true; };
   if (t === 'b') { const b = boxes[e[2]]; if (b && b.t <= 0) takeBox(b); }
-  else if (t === 'w') { if (ok(2, 4) && wrenches.length < 6) spawnWrench(e[3], e[4], e[2]); }
+  else if (t === 'w') { if (ok(2, 4) && wrenches.length < 6) spawnWrench(e[3], e[4], e[2], fin(e[5]) ? e[5] : 0); }
   else if (t === 'wp') { const k = wrenches.findIndex(w => w.id === e[2]); if (k >= 0) takeWrench(k); }
   else if (t === 'm') { const o = cars[e[8]]; if (o && ok(2, 7) && missiles.length < 12) spawnMissile(e[3], e[4], e[5], e[6], ((e[7] | 0) % track.N + track.N) % track.N, o, e[2]); }
-  else if (t === 'o') { if (ok(2, 4) && oils.length < 16) spawnOil(e[3], e[4], e[2]); }
-  else if (t === 'n') { if (ok(2, 4) && mines.length < 16) spawnMine(e[3], e[4], e[2]); }
-  else if (t === 'nx') { const m = mines.find(q => q.id === e[2]); if (m && !m.dead) { m.dead = true; booms.push({ x: m.x, z: m.z, t: 0 }); } }
-  else if (t === 's') { if (ok(2, 3)) shockAt(e[2], e[3], cars[e[4]] || null); }
+  else if (t === 'o') { if (ok(2, 4) && oils.length < 16) spawnOil(e[3], e[4], e[2], fin(e[5]) ? e[5] : 0); }
+  else if (t === 'n') { if (ok(2, 4) && mines.length < 16) spawnMine(e[3], e[4], e[2], fin(e[5]) ? e[5] : 0); }
+  else if (t === 'nx') { const m = mines.find(q => q.id === e[2]); if (m && !m.dead) { m.dead = true; booms.push({ x: m.x, z: m.z, y: m.y, i: m.i, t: 0 }); } }
+  else if (t === 's') { if (ok(2, 3)) shockAt(e[2], e[3], cars[e[4]] || null, fin(e[5]) ? e[5] : 0); }
 }
 /* Les accessoires (pneus, caisses...) suivent ceux de l'hôte quand ils sont au repos, pour que tout le monde voie les mêmes obstacles. */
 function netProps(pp) {
   for (let i = 0; i < props.length && i < pp.length; i++) {
     const p = props[i], q = pp[i]; if (!Array.isArray(q) || !p.alive) continue;
-    if (!q[2]) { p.alive = false; dynGroup.remove(p.vis); puff(p.x, 16, p.z, 0xc08a4c, 6, 140, 5, .4, 120, 500); continue; }
-    if (!fin(q[0]) || !fin(q[1]) || p.y > 0 || Math.hypot(p.vx, p.vz) > 30 || Math.hypot(q[0] - p.x, q[1] - p.z) < 24) continue;
-    p.x = q[0]; p.z = q[1]; p.vx = p.vz = 0; p.vis.position.set(p.x, p.y, p.z);
+    if (!q[2]) { p.alive = false; dynGroup.remove(p.vis); puff(p.x, p.y + 16, p.z, 0xc08a4c, 6, 140, 5, .4, 120, 500); continue; }
+    if (!fin(q[0]) || !fin(q[1]) || p.y > p.g + 1 || Math.hypot(p.vx, p.vz) > 30 || Math.hypot(q[0] - p.x, q[1] - p.z) < 24) continue;
+    p.x = q[0]; p.z = q[1]; p.vx = p.vz = 0; if (track.relief) { p.i = nearestOn(track, p.x, p.z, p.y).i; p.y = p.g = groundY(track, p.x, p.z, p.i); } p.vis.position.set(p.x, p.y + (p.kind === 'ball' ? p.r : 0), p.z);
   }
 }
 
@@ -225,12 +225,14 @@ function stepRemote(c, dt) {
     // dans le looping, la voiture reste posée sur la bande : on prolonge son avancée au lieu de lisser sa position dans l'espace
     const l = c.loop, w = n.lw === undefined ? 430 / l.L.R : n.lw, want = Math.min(TAU + (CAR_HL + 1) / l.L.R, n.th + w * age); l.v = w * l.L.R; l.th += w * dt * live + (want - l.th) * k; loopPose(l.L, l.th, 0, LPO); c.x = LPO.x; c.y = LPO.y; c.z = LPO.z; c.a = l.L.a;
   } else c.loop = null;
+  if (track.relief) { groundUnder(c); c.gy = GND.y; c.pitchG = GND.pitch; c.rollG = GND.roll; c.slope = c.air ? 0 : Math.sin(GND.pitch); if (!c.air && live && Math.abs(c.y - c.gy) < 40) c.y += (c.gy - c.y) * Math.min(1, dt * 30); }
+  c.held = !!(f & 128); if (c.held) c.hand = .001; else if (c.hand > 0 && (c.hand += dt) > .7) c.hand = 0;
   const ramp = c.air ? null : onRamp(c); if (ramp) c.rampA = RMP.pitch;
   c.ramp = ramp; if (c.dead > 0) return;
   const fx = Math.cos(c.a), fz = Math.sin(c.a);
   if (((f & 64) || c.boost > 0) && live && !c.air && (c.dustT -= dt) <= 0) {
-    c.dustT = .05; puff(c.x - fx * 38, 8, c.z - fz * 38, c.boost > 0 ? 0xffcf5a : track.def.theme.dust, 1, 40, 8, .5, 30, -30);
-    if (f & 64) { const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 9 + sv * .022); }
+    c.dustT = .05; puff(c.x - fx * 38, c.gy + 8, c.z - fz * 38, c.boost > 0 ? 0xffcf5a : dustOf(c), 1, 40, 8, .5, 30, -30);
+    if (f & 64) { const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 13 + sv * .036, c.gy - Math.sin(c.pitchG) * 30 - Math.sin(c.rollG) * 29 * s, c.pitchG, c.rollG); }
   }
   if (c.stage >= 1 && (c.smokeT -= dt) <= 0) { c.smokeT = .2 - .04 * c.stage; damageSmoke(c); }
 }

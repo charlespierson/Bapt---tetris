@@ -27,6 +27,9 @@ function noise(dur, f0, f1, vol, type, delay) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); n.connect(f); f.connect(g); g.connect(masterGain); n.start(t); n.stop(t + dur + .02);
 }
 const sfx = {
+  splash: () => { noise(.35, 2600, 700, .3); noise(.2, 900, 300, .25, 'lowpass', .05); }, flap: () => { for (let i = 0; i < 7; i++) noise(.05, 900, 500, .22, 'bandpass', i * .075); tone(420, 330, .16, 'sine', .08, .1); },
+  ouch: low => { const k = low ? .55 : 1; tone(620 * k, 880 * k, .09, 'triangle', .3); tone(880 * k, 480 * k, .22, 'triangle', .3, .09); tone(150, 50, .14, 'sine', .4); }, whoosh: () => noise(.6, 300, 1500, .22),
+  drift: l => tone(520 + 260 * l, 780 + 340 * l, .1, 'triangle', .2),
   beep: () => tone(440, 440, .14, 'square', .18), go: () => tone(880, 880, .4, 'square', .2),
   box: () => { tone(660, 990, .09, 'triangle', .25); tone(990, 1320, .09, 'triangle', .22, .08); },
   itemReady: () => { tone(880, 880, .07, 'square', .15); tone(1320, 1320, .12, 'square', .15, .07); },
