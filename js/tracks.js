@@ -118,7 +118,7 @@ function trackHit(tr, x, z, near, y) {
     NEAR.d = Math.sqrt(b); NEAR.i = bi;
   }
   HIT.m = HIT.mainM = NEAR.d - tr.half[NEAR.i]; HIT.d = NEAR.d; HIT.x = tr.sx[NEAR.i]; HIT.z = tr.sz[NEAR.i]; HIT.cut = -1; HIT.j = HIT.mi = NEAR.i;
-  if (!(tr.relief && y > 70)) for (const c of tr.cuts) {      // les raccourcis sont tous au niveau du sol
+  if (!(tr.relief && y > 70) && y !== 999) for (const c of tr.cuts) {      // les raccourcis sont tous au niveau du sol ; 999 : on ne regarde que la piste
     if (x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1) continue;
     let b = 1e18, bj = 0; for (let j = 0; j < c.M; j++) { const dx = c.sx[j] - x, dz = c.sz[j] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bj = j; } }
     const d = Math.sqrt(b), m = d - c.half;

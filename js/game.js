@@ -338,21 +338,27 @@ const RIM = [[44, 35], [44, -35], [-44, 35], [-44, -35], [0, 35], [0, -35], [47,
 function wallCollide(c) {
   const tr = track; let hitV = 0, hx = 0, hz = 0, hnx = 0, hnz = 0;
   const note = (v, px, pz, nx, nz) => { if (v > hitV) { hitV = v; hx = px; hz = pz; hnx = nx; hnz = nz; } };
-  const mid = trackHit(tr, c.x, c.z, tr.relief && !c.cut ? c.prog : undefined, c.gy), near = mid.mi, lost = tr.relief && mid.m > 0, bare = lost || (tr.open[near] === 1 && mid.cut < 0);   // lost : déjà passée par-dessus le bord
+  const mid = trackHit(tr, c.x, c.z, tr.relief && !c.cut ? c.prog : undefined, c.gy), near = mid.mi, m0 = mid.m, lost = tr.relief && mid.m > 0, bare = lost || (tr.open[near] === 1 && mid.cut < 0);   // lost : déjà passée par-dessus le bord
   if (lost && !c.air && c.y < 6) GND.off = true;   // bare : pas de bord ici, on peut tomber
-  const hy = tr.relief && !c.cut && (tr.surf[near] === SURF.wood || tr.surf[near] === SURF.slide) ? 99 : c.gy;     // sur le bois et le toboggan, la rambarde sépare toujours la piste du raccourci voisin
+  const wedge = m0 > -33 && mid.mainM < 30 && !bare && !c.air && Math.hypot(c.vx, c.vz) < 260;      // à cheval sur la pointe entre la piste et un raccourci (sinon le centre n'est jamais si près du bord) : seule la piste compte, on y glisse en douceur
+  const hy = wedge ? 999 : tr.relief && !c.cut && (tr.surf[near] === SURF.wood || tr.surf[near] === SURF.slide) ? 99 : c.gy;     // sur le bois et le toboggan, la rambarde sépare toujours la piste du raccourci voisin
   if (mid.m > -64 && !bare) for (let pass = 0; pass < 3; pass++) {      // on corrige d'abord le point le plus enfoncé, puis on revérifie
     const ca = Math.cos(c.a), sa = Math.sin(c.a); let over = .02, nx = 0, nz = 0, bx = 0, bz = 0;
     for (const q of RIM) {
       const px = c.x + ca * q[0] - sa * q[1], pz = c.z + sa * q[0] + ca * q[1], h = trackHit(tr, px, pz, near, hy); if (h.m - 1 <= over || h.d < .01) continue;
       over = h.m - 1; nx = (h.x - px) / h.d; nz = (h.z - pz) / h.d; bx = px; bz = pz;
     }
-    if (over <= .02) break; if (tr.relief && c.air && over > 10) { over = 10; pass = 3; }     // elle arrive en vol par-dessus un bord : poussée en douceur, jamais d'un coup
+    if (over <= .02) break; if (wedge) { over = Math.min(over, 3); pass = 3; } else if (tr.relief && c.air && over > 10) { over = 10; pass = 3; }     // elle arrive en vol par-dessus un bord : poussée en douceur, jamais d'un coup
     c.x += nx * over; c.z += nz * over; note(bounceOff(c, nx, nz, bx + nx * over, bz + nz * over), bx, bz, -nx, -nz);
   }
   carBox(c, BA);
-  const fixed = b => { if (Math.abs(b.x - c.x) + Math.abs(b.z - c.z) > 90 + b.hl * 1.5 || !boxHit(BA, b)) return; const nx = -OV.nx, nz = -OV.nz, d = Math.min(OV.d, 9), px = OV.px, pz = OV.pz; c.x += nx * d; c.z += nz * d; BA.x = c.x; BA.z = c.z; note(bounceOff(c, nx, nz, px, pz), px, pz, -nx, -nz); };
-  if (mid.m > -90 && !bare) for (const b of tr.ends) { if (Math.abs(b.y - c.gy) > 40) continue; BC.x = b.x; BC.z = b.z; BC.c = Math.cos(b.a); BC.s = Math.sin(b.a); BC.hl = b.len / 2 - 1; BC.hw = 5.5; fixed(BC); }
+  const fixed = b => { if (Math.abs(b.x - c.x) + Math.abs(b.z - c.z) > 90 + b.hl * 1.5 || !boxHit(BA, b)) return false; let nx = -OV.nx, nz = -OV.nz; const w = wedge ? (nx * lx + nz * lz) / ld : 0; if (w < 0) { nx -= lx / ld * w; nz -= lz / ld * w; }      // sur une pointe, on ne repousse jamais du côté opposé à la piste
+    const d = Math.min(OV.d, 9), px = OV.px, pz = OV.pz; c.x += nx * d; c.z += nz * d; BA.x = c.x; BA.z = c.z; note(bounceOff(c, nx, nz, px, pz), px, pz, -nx, -nz); return true; };
+  let tip = wedge; const lx = tr.sx[near] - c.x, lz = tr.sz[near] - c.z, ld = Math.hypot(lx, lz) || 1;
+  if (m0 > -90 && !bare) for (const b of tr.ends) { if (Math.abs(b.y - c.gy) > 40) continue; BC.x = b.x; BC.z = b.z; BC.c = Math.cos(b.a); BC.s = Math.sin(b.a); BC.hl = b.len / 2 - 1; BC.hw = 5.5; if (fixed(BC)) tip = true; }
+  if (tip && !bare && !c.air && Math.hypot(c.vx, c.vz) < 150) {     // coincée sur une pointe : elle glisse vers la piste et se remet dans l'axe, au lieu de rester bloquée
+    const t = Math.atan2(tr.tz[near], tr.tx[near]); c.x += lx / ld * 190 * STEP; c.z += lz / ld * 190 * STEP; c.a += clamp(wrapPi(t - c.a), -1, 1) * 3 * STEP; carBox(c, BA);
+  }
   for (const s of tr.solids) fixed(s);              // même en l'air : sinon une voiture soufflée par une explosion retombe coincée derrière le garde-corps
   for (const r of tr.ramps) {                     // l'arrière d'un tremplin est un mur
     const u = (c.x - r.x) * r.ca + (c.z - r.z) * r.sa; if (u < r.len + 12 || u > r.len + 80 || c.y > r.h * .6) continue;
