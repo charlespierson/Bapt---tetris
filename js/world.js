@@ -111,13 +111,14 @@ function makeCarVis(ci) {
 }
 /* Le buggy modélisé : une carrosserie blanche que l'on teinte à la couleur du joueur. */
 function loadCarModel(done) {
-  if (!THREE.GLTFLoader) return;
-  new THREE.GLTFLoader().load('assets/buggy.glb', g => {
+  if (!THREE.GLTFLoader || typeof BUGGY_GLB === 'undefined') return;
+  const bin = atob(BUGGY_GLB), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  new THREE.GLTFLoader().parse(buf.buffer, '', g => {
     let mesh = null; g.scene.traverse(o => { if (o.isMesh && !mesh) mesh = o; }); if (!mesh || !mesh.material.map) return;
     const geo = mesh.geometry.clone(); geo.rotateY(Math.PI); geo.scale(96, 96, 96); geo.translate(0, .376 * 96, 0);   // avant vers +x, roues posées au sol, 92 de long
     const tex = mesh.material.map; tex.encoding = THREE.LinearEncoding; tex.anisotropy = maxAniso; tex.needsUpdate = true;
     CARART.geo = geo; CARART.tex = tex; done();
-  }, undefined, () => {});
+  }, () => {});
 }
 function attachCarModel(v) {
   if (!CARART.geo || v.model) return;
