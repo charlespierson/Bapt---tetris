@@ -19,7 +19,7 @@ function netId() { return NET.on ? (NET.seat + 1) * 100000 + (++NET.idN) : 0; }
 function netEv() {
   if (!NET.on || NET.phase !== 'race') return; const e = [++NET.evSeq];
   for (let i = 0; i < arguments.length; i++) { const v = arguments[i]; e.push(typeof v === 'number' ? r2(v) : v); }
-  NET.ev.push(e); if (NET.ev.length > 16) NET.ev.shift();
+  e.at = performance.now(); NET.ev.push(e); if (NET.ev.length > 16) NET.ev.shift();
 }
 
 /* ---------- liaison entre appareils (PeerJS) : l'hôte porte un identifiant tiré du code, les autres se connectent à lui ---------- */
@@ -129,18 +129,18 @@ function netHostDone(sorted) { const hs = NET.hs; hs.ph = 'done'; hs.res = sorte
 
 /* ---------- un joueur : suit ce que l'hôte annonce ---------- */
 function netHostState(hs) {
-  if (!hs || typeof hs !== 'object' || !hs.seats || typeof hs.seats !== 'object' || !Array.isArray(hs.grid) || hs.grid.length !== 4 || !TRACKS[hs.tr]) return;
+  if (!hs || typeof hs !== 'object' || !hs.seats || typeof hs.seats !== 'object' || !Array.isArray(hs.grid) || hs.grid.slice().sort().join('') !== '0123' || !TRACKS[hs.tr] || !fin(hs.n) || !fin(hs.lv)) return;
   NET.hs = hs; const s = hs.seats[NET.me]; NET.seat = s === 0 || s === 1 || s === 2 || s === 3 ? s : -1;
   const roster = JSON.stringify(hs.seats) + hs.ph; if (roster !== NET.roster) { NET.roster = roster; NET.dirty = true; }
   if (hs.ph === 'lobby') {
     const scene = hs.n + '|' + hs.lv + '|' + hs.tr + '|' + hs.grid.join('') + '|' + NET.seat;
     if (NET.seat < 0) { if (NET.phase !== 'wait') netWait(); } else if (NET.phase !== 'lobby' || NET.scene !== scene) { NET.scene = scene; netEnterLobby(); }
   } else if (hs.ph === 'go') {
-    if (NET.raceN === hs.n && netLive()) { for (const c of cars) c.pl = Array.isArray(hs.pl) && hs.pl.includes(c.id); }   // un joueur parti en cours de route devient un ordinateur
+    if (NET.raceN === hs.n && netLive() && NET.seat >= 0) { for (const c of cars) c.pl = Array.isArray(hs.pl) && hs.pl.includes(c.id); }   // un joueur parti en cours de route devient un ordinateur
     else if (NET.seat >= 0 && Array.isArray(hs.pl) && hs.pl.includes(NET.seat) && fin(hs.T0)) netBeginRace();
     else if (NET.phase !== 'wait') netWait();
   } else if (hs.ph === 'done') {
-    if (NET.phase === 'race' && NET.raceN === hs.n) netResults(hs.res); else if (NET.phase !== 'done' && NET.phase !== 'wait') netWait();
+    if (NET.phase === 'race' && NET.raceN === hs.n && NET.seat >= 0) netResults(hs.res); else if (NET.phase !== 'done' && NET.phase !== 'wait') netWait();
   }
 }
 function netResults(res) {
@@ -237,6 +237,7 @@ function netSend() {
   const g = { v: 1, k: Math.round(now), t: Math.round(now + NET.off), s: NET.seat, rd: NET.ready, rn: netLive() ? NET.raceN : 0 };
   if (NET.host) { g.hs = NET.hs; const e = {}; for (const P of NET.peers.values()) e[P.id] = [P.k, Math.round(now - P.kAt)]; g.e = e; }
   if (netLive()) {
+    if (NET.ev.length && now - NET.ev[0].at > 4000) NET.ev = NET.ev.filter(e => now - e.at <= 4000);
     g.c = cars.filter(c => !c.net).map(netCarState); g.ev = NET.ev;
     if (NET.host && now - NET.propT > 500) { NET.propT = now; g.pp = props.map(p => [r1(p.x), r1(p.z), p.alive ? 1 : 0]); }
   }
