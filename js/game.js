@@ -48,6 +48,7 @@ function refreshVis(c) {
   if (c.stage >= 1) { v.shell.rotation.set(.07, 0, -.06); v.shellMat.color.setScalar(.68); }
   if (c.stage >= 2) v.shell.visible = false;
   if (c.stage >= 3 && c.wheelOff >= 0) v.wheels[c.wheelOff].g.visible = false; else c.wheelOff = -1;
+  if (v.model) { v.modelMat.color.copy(v.tint).multiplyScalar(c.stage >= 2 ? .5 : c.stage >= 1 ? .74 : 1); v.model.rotation.set(c.stage >= 2 ? .07 : 0, 0, c.stage >= 2 ? -.05 : 0); }   // le buggy modélisé s'assombrit et se déforme
 }
 function throwWheel(c, w, spd) {
   const fx = Math.cos(c.a), fz = Math.sin(c.a), lx = w < 2 ? 27 : -27, lz = w % 2 ? 25 : -25, sgn = w % 2 ? 1 : -1;
@@ -59,8 +60,8 @@ function applyStage(c, st) {
   const v = c.vis;
   if (st === 1) { puff(c.x, 26, c.z, 0xffd24a, 6, 150, 3, .35, 120, 600); if (c.human) sfx.part(); }
   else if (st === 2) {                           // la carrosserie s'envole
-    const sh = v.shell.clone(); sh.material = v.shellMat.clone(); sh.position.y = -26; sh.rotation.set(0, 0, 0);
-    const holder = grp(sh); holder.rotation.y = -c.a; addDebris(holder, c.x, c.y + 28, c.z, c.vx * .5 + rnd(160), 400 + Math.random() * 120, c.vz * .5 + rnd(160), 9); debris[debris.length - 1].flat = true;
+    if (v.model) for (let i = 0; i < 3; i++) { const pm = boxMesh(30 + Math.random() * 16, 3, 20 + Math.random() * 10, lam(c.color.hex), 0, 0, 0); pm.castShadow = true; pm.rotation.y = Math.random() * 3; addDebris(pm, c.x, c.y + 30, c.z, c.vx * .5 + rnd(260), 330 + Math.random() * 160, c.vz * .5 + rnd(260), 2.5); debris[debris.length - 1].flat = true; }
+    else { const sh = v.shell.clone(); sh.material = v.shellMat.clone(); sh.position.y = -26; sh.rotation.set(0, 0, 0); const holder = grp(sh); holder.rotation.y = -c.a; addDebris(holder, c.x, c.y + 28, c.z, c.vx * .5 + rnd(160), 400 + Math.random() * 120, c.vz * .5 + rnd(160), 9); debris[debris.length - 1].flat = true; }
     puff(c.x, 30, c.z, 0xffffff, 8, 170, 4, .4, 140, 600); sfx.part();
   } else if (st === 3) { c.wheelOff = Math.floor(Math.random() * 4); throwWheel(c, c.wheelOff, 170); puff(c.x, 14, c.z, 0xffd24a, 8, 190, 3, .4, 150, 700); sfx.part(); }
   stats.parts++; if (st < 4) refreshVis(c); else wreck(c);

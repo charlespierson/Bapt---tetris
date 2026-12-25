@@ -248,7 +248,7 @@ function buildTrackButtons() {
     const b = document.createElement('button'); b.type = 'button'; b.id = 'track-' + i; b.setAttribute('aria-pressed', i === trackIdx);
     const cv = document.createElement('canvas'); cv.width = 324; cv.height = 180; tr.thumb = cv; paintThumb(tr);
     const s = document.createElement('span'); s.textContent = tr.def.name[lang]; tr.label = s; b.append(cv, s);
-    b.onclick = () => { if (trackIdx === i) return; trackIdx = i; track = tr; [...box.children].forEach((el, k) => el.setAttribute('aria-pressed', k === i)); loadTrackWorld(tr); startRace(0, 'menu'); };
+    b.onclick = () => { if (trackIdx === i) return; trackIdx = i; track = tr; [...box.children].forEach((el, k) => el.setAttribute('aria-pressed', k === i)); loadTheme(i); loadTrackWorld(tr); startRace(0, 'menu'); };
     box.appendChild(b);
   });
 }
@@ -298,10 +298,17 @@ function frame(ts) {
 }
 
 /* ---------- démarrage ---------- */
+const themeAsked = [];
+function loadImg(kind, i, file, then) { const im = new Image(); im.onload = () => { IMG[kind][i] = im; then(); }; im.src = 'assets/t' + i + '/' + file; }
+/* Charge les images d'un décor quand on en a besoin (le sol de tous les décors sert aussi aux vignettes du menu). */
+function loadTheme(i) {
+  if (themeAsked[i]) return; themeAsked[i] = true; const tr = TRACKS[i], apply = () => { if (tr === track) refreshTextures(tr); };
+  for (const [kind, file] of [['road', 'road.jpg'], ['sky', 'sky.jpg'], ['props', 'props.webp']]) loadImg(kind, i, file, apply);
+}
 function loadImages() {
-  TRACKS.forEach((tr, i) => {
-    for (const kind of ['ground', 'road']) { const im = new Image(); im.onload = () => { IMG[kind][i] = im; if (IMG.ground[i] && IMG.road[i]) { paintThumb(tr); if (tr === track) refreshTextures(tr); } }; im.src = 'assets/' + kind + i + '.jpg'; }
-  });
+  TRACKS.forEach((tr, i) => loadImg('ground', i, 'ground.jpg', () => { paintThumb(tr); if (tr === track) refreshTextures(tr); }));
+  loadTheme(trackIdx);
+  loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); });
 }
 let webglOk = true;
 try { initWorld(glCanvas); } catch (e) { webglOk = false; }
