@@ -82,6 +82,28 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .card > .go{flex:none}
 .val{min-width:54px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .wait{font-size:12px;color:var(--muted);text-align:center}
+.wait.left{text-align:left} .wait.grow{flex:1 1 150px}
+#on-msg{font-size:13.5px;color:var(--ink);background:var(--panel-2);border-radius:11px;padding:8px 12px}
+/* partie en ligne : saisie du code dans le menu, puis salon */
+.join{display:flex;gap:8px;flex:1 1 230px}
+.join input{flex:1 1 90px;min-width:0;min-height:46px;box-sizing:border-box;border:2px solid var(--line);border-radius:14px;background:var(--panel-2);color:var(--ink);
+  font:800 20px var(--font);letter-spacing:.2em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text}
+.join input::placeholder{color:var(--muted);opacity:.6;letter-spacing:.12em;font-weight:600}
+.join input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.join .ghost{flex:0 0 auto}
+.codebox{display:flex;align-items:center;gap:10px;background:var(--panel-2);border-radius:12px;padding:6px 12px}
+.code{font-size:28px;font-weight:800;letter-spacing:.16em;flex:1;-webkit-user-select:text;user-select:text;font-variant-numeric:tabular-nums}
+.ghost.mini{min-height:34px;flex:none;padding:0 12px;font-size:13px;border-radius:10px}
+.field.wide{flex:none;flex-wrap:wrap}
+.card.lobbycard{width:min(100%,780px)}
+.lobby{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.lcol{display:flex;flex-direction:column;gap:7px;min-width:0}
+.lcol .go{flex:none}
+.lobbycard ol.rank li{padding:4px 12px}
+@media (min-width:600px){ .lobby{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:8px 16px} }
+details.more{border:2px solid var(--line);border-radius:12px;padding:0 10px}
+details.more summary{cursor:pointer;font-weight:600;font-size:14px;padding:8px 2px;list-style-position:inside}
+details.more .fields{padding:2px 0 10px}
 ol.rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
 ol.rank li{display:flex;align-items:center;gap:10px;background:var(--panel-2);border-radius:11px;padding:6px 12px;font-size:15px}
 ol.rank li.me{outline:2px solid var(--accent)}
@@ -109,11 +131,17 @@ ol.rank .time{color:var(--muted);font-variant-numeric:tabular-nums}
     <img class="key" src="assets/key.jpg" alt="" width="1200" height="514">
     <div class="head"><h1>Mini <span>Bolides</span></h1><div class="sub" data-t="sub">Buggies télécommandés : 4 voitures, 7 tours, tous les coups sont permis</div></div>
     <div class="row">
-      <div class="field"><div class="label" data-t="players">Joueurs</div><div class="seg"><button type="button" id="pl-1" data-t="p1">1 joueur</button><button type="button" id="pl-2" data-t="p2">2 joueurs, face à face</button></div></div>
+      <div class="field"><div class="label" data-t="players">Joueurs</div><div class="seg"><button type="button" id="pl-1" data-t="p1">1 joueur</button><button type="button" id="pl-2" data-t="p2">2 joueurs, face à face</button><button type="button" id="pl-on" data-t="pOn">En ligne</button></div></div>
       <div class="field"><div class="label" data-t="language">Langue</div><div class="seg"><button type="button" id="lang-fr">Français</button><button type="button" id="lang-en">English</button></div></div>
     </div>
     <div class="tracks" id="tracks"></div>
-    <div class="row"><button class="go" id="next" type="button" data-t="next">Continuer</button></div>
+    <div class="help" id="on-hint" data-t="onHint" hidden></div>
+    <div class="row" id="row-next"><button class="go" id="next" type="button" data-t="next">Continuer</button></div>
+    <div class="row" id="row-online" hidden>
+      <button class="go" id="on-create" type="button" data-t="onCreate">Créer une partie</button>
+      <div class="join"><input id="on-code" type="text" inputmode="text" maxlength="5" placeholder="CODE" aria-label="Code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button class="ghost" id="on-join" type="button" data-t="onJoin">Rejoindre</button></div>
+    </div>
+    <div class="wait" id="on-msg" role="status" hidden></div>
     <div class="help"><span data-t="help"></span><span class="keys" data-t="keys"></span></div>
   </div>
 </div>
@@ -125,7 +153,9 @@ ol.rank .time{color:var(--muted);font-variant-numeric:tabular-nums}
 <script src="js/tracks.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/world.js"></script>
+<script src="vendor/peerjs.min.js"></script>
 <script src="js/game.js"></script>
+<script src="js/net.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

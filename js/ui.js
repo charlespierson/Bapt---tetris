@@ -7,7 +7,8 @@ const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const ITEM_COL = { recharge: '#12b5f5', missile: '#e5383b', oil: '#30323c', mine: '#565c6b', shield: '#1fb7b0', shock: '#a04be0' };
 const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b' };
 let CW = 1, CH = 1, dpr = 1, dprCap = 2, safe = { t: 0, r: 0, b: 0, l: 0 };
-let lang = 'fr', humans = 1, lowShadow = false, perfT = 0, perfN = 0, lastSorted = null;
+let lang = 'fr', humans = 1, online = false, lowShadow = false, perfT = 0, perfN = 0, lastSorted = null, cardKind = null, setOpen = false;
+const cardHtml = ['', ''];
 let views = [];                                  // un écran par joueur, ou la vue d'ensemble derrière le menu
 const VIEW = { m: newView(), 0: newView(), 1: newView() }, miniCache = {};
 
@@ -20,6 +21,12 @@ const I18N = {
     ready: 'Prêt', readyOk: 'Prêt ✓', waiting: 'En attente de l\'autre joueur…', tall: 'Astuce : à deux, tiens le téléphone à la verticale pour avoir plus de place.', menu: 'Menu', lap: 'Tour', finished: 'Arrivé', start: 'Partez !',
     m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Boost insuffisant !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !',
     i_recharge: 'Recharge', i_missile: 'Missile', i_oil: 'Huile', i_mine: 'Mine', i_shield: 'Bouclier', i_shock: 'Onde de choc',
+    pOn: 'En ligne', onCreate: 'Créer une partie', onJoin: 'Rejoindre', onHint: 'Chacun joue sur son téléphone : un joueur crée la partie et donne son code aux autres.', onConnecting: 'Création de la partie…', onJoining: 'Connexion à la partie…',
+    onTitle: 'Partie en ligne', onCode: 'Code', onShare: 'Donne ce code aux autres joueurs : dans leur menu, « En ligne », puis « Rejoindre ».', onCopy: 'Copier', onCopied: 'Copié ✓',
+    you: 'toi', hostTag: 'hôte', leave: 'Quitter', mySet: 'Mes commandes', onStart: 'Départ dès que tous les joueurs sont prêts.', onWaitHost: 'L\'hôte va relancer une partie…',
+    onRacing: 'Une course est en cours. Tu joueras la prochaine.', onFull: 'La partie est complète (4 joueurs).',
+    e_code: 'Tape le code à 5 caractères donné par l\'hôte.', e_nohost: 'Aucune partie trouvée avec ce code. Vérifie le code, et que l\'hôte a bien créé la partie.', e_lost: 'La connexion avec l\'hôte est perdue.',
+    e_net: 'Connexion impossible. Vérifie ta connexion internet. Le jeu en ligne ne marche pas dans l\'aperçu sur claude.ai : utilise l\'adresse web du jeu ou l\'appli.',
     win: 'Victoire !', again: 'Rejouer', settings: 'Réglages', racing: 'en course', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
   en: { sub: 'Radio-controlled buggies: 4 cars, 7 laps, anything goes', players: 'Players', p1: '1 player', p2: '2 players, face to face', decor: 'Scenery', language: 'Language', next: 'Continue',
     help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. With a full gauge you can take a shortcut: it costs 50%, 75% or 100% of the gauge. Without a full gauge, the shortcut slows you down. "?" crates give an item, the green cross repairs the car.',
@@ -28,11 +35,17 @@ const I18N = {
     ready: 'Ready', readyOk: 'Ready ✓', waiting: 'Waiting for the other player…', tall: 'Tip: for two players, hold the phone upright to get more room.', menu: 'Menu', lap: 'Lap', finished: 'Finished', start: 'Go!',
     m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Not enough boost!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!',
     i_recharge: 'Refill', i_missile: 'Missile', i_oil: 'Oil', i_mine: 'Mine', i_shield: 'Shield', i_shock: 'Shockwave',
+    pOn: 'Online', onCreate: 'Create a game', onJoin: 'Join', onHint: 'Everyone plays on their own phone: one player creates the game and gives the code to the others.', onConnecting: 'Creating the game…', onJoining: 'Joining the game…',
+    onTitle: 'Online game', onCode: 'Code', onShare: 'Give this code to the other players: in their menu, "Online", then "Join".', onCopy: 'Copy', onCopied: 'Copied ✓',
+    you: 'you', hostTag: 'host', leave: 'Leave', mySet: 'My controls', onStart: 'The race starts as soon as every player is ready.', onWaitHost: 'The host is about to start a new game…',
+    onRacing: 'A race is in progress. You will play the next one.', onFull: 'The game is full (4 players).',
+    e_code: 'Type the 5-character code given by the host.', e_nohost: 'No game found with this code. Check the code, and that the host has created the game.', e_lost: 'The connection to the host was lost.',
+    e_net: 'Could not connect. Check your internet connection. Online play does not work in the claude.ai preview: use the game\'s web address or the app.',
     win: 'You win!', again: 'Play again', settings: 'Settings', racing: 'racing', sndOn: 'Sound: on', sndOff: 'Sound: off', nogl: 'This browser cannot display 3D (WebGL unavailable). Try a recent version of Chrome or Safari.' },
 };
 const T = k => I18N[lang][k] || k;
 function ord(n) { return lang === 'fr' ? (n === 1 ? '1er' : n + 'e') : n + (['th', 'st', 'nd', 'rd'][n] || 'th'); }
-function carName(c) { return c.human ? T('player') + ' ' + (c.id + 1) : T('cpu') + ' ' + c.color[lang]; }
+function carName(c) { return NET.on ? (c.pl ? T('player') + ' ' + c.color[lang] + (c.human ? ' (' + T('you') + ')' : '') : T('cpu') + ' ' + c.color[lang]) : c.human ? T('player') + ' ' + (c.id + 1) : T('cpu') + ' ' + c.color[lang]; }
 try { const l = localStorage.getItem('mb-lang'); lang = l === 'fr' || l === 'en' ? l : ((navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en'); } catch (e) {}
 
 /* ---------- réglages de chaque joueur (mémorisés sur l'appareil) ---------- */
@@ -45,15 +58,15 @@ function saveSet(p) { try { localStorage.setItem('mb-set' + p, JSON.stringify(PS
 function layoutViews() {
   views = [];
   if (gstate === 'menu') { const V = VIEW.m; V.p = -1; V.x = 0; V.y = 0; V.w = CW; V.h = CH; V.flip = false; views.push(V); }
-  else if (humans === 1) { const V = VIEW[0]; V.p = 0; V.x = 0; V.y = 0; V.w = CW; V.h = CH; V.flip = false; V.ins = { l: safe.l, r: safe.r, b: safe.b, t: safe.t }; views.push(V); }
+  else if (humans === 1) { const V = VIEW[0]; V.p = 0; V.ci = NET.on && NET.seat >= 0 ? NET.seat : 0; V.x = 0; V.y = 0; V.w = CW; V.h = CH; V.flip = false; V.ins = { l: safe.l, r: safe.r, b: safe.b, t: safe.t }; views.push(V); }
   else {                                         // deux joueurs face à face : l'écran du haut est retourné
     const h = Math.floor(CH / 2), A = VIEW[0], B = VIEW[1];
-    A.p = 0; A.x = 0; A.y = CH - h; A.w = CW; A.h = h; A.flip = false; A.ins = { l: safe.l, r: safe.r, b: safe.b, t: 0 };
-    B.p = 1; B.x = 0; B.y = 0; B.w = CW; B.h = h; B.flip = true; B.ins = { l: safe.r, r: safe.l, b: safe.t, t: 0 };
+    A.p = 0; A.ci = 0; A.x = 0; A.y = CH - h; A.w = CW; A.h = h; A.flip = false; A.ins = { l: safe.l, r: safe.r, b: safe.b, t: 0 };
+    B.p = 1; B.ci = 1; B.x = 0; B.y = 0; B.w = CW; B.h = h; B.flip = true; B.ins = { l: safe.r, r: safe.l, b: safe.t, t: 0 };
     views.push(A, B);
   }
   for (const V of views) layoutButtons(V);
-  for (const p of [0, 1]) { const el = $('card' + p), V = views.find(v => v.p === p); el.hidden = !V || !el.innerHTML; if (V) { el.style.left = V.x + 'px'; el.style.top = V.y + 'px'; el.style.width = V.w + 'px'; el.style.height = V.h + 'px'; el.classList.toggle('flip', V.flip); } }
+  for (const p of [0, 1]) { const el = $('card' + p), V = views.find(v => v.p === p) || (p === 0 && cardKind === 'wait' ? views[0] : null); el.hidden = !V || !el.innerHTML; if (V) { el.style.left = V.x + 'px'; el.style.top = V.y + 'px'; el.style.width = V.w + 'px'; el.style.height = V.h + 'px'; el.classList.toggle('flip', V.flip); } }
   $('topbar').classList.toggle('mid', humans === 2 && gstate !== 'menu');
 }
 function resize() {
@@ -155,10 +168,10 @@ function drawMini(c, V) {
   const w = clamp(V.w * .27, 84, 168), h = w * WH / WW, x0 = V.w - V.ins.r - 10 - w, y0 = V.ins.t + 10, k = w / WW, key = Math.round(w * dpr);
   let m = miniCache[key]; if (!m) { m = miniCache[key] = document.createElement('canvas'); m.width = key; m.height = Math.round(h * dpr); const x = m.getContext('2d'); x.scale(key / WW, key / WW); paintMini(x, track, true); }
   c.drawImage(m, x0, y0, w, h);
-  for (const q of cars) { if (q.dead > 0) continue; c.fillStyle = q.color.css; c.beginPath(); c.arc(x0 + q.x * k, y0 + q.z * k, q.id === V.p ? 5 : 3.4, 0, TAU); c.fill(); if (q.id === V.p) { c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.stroke(); } }
+  for (const q of cars) { if (q.dead > 0) continue; c.fillStyle = q.color.css; c.beginPath(); c.arc(x0 + q.x * k, y0 + q.z * k, q.id === V.ci ? 5 : 3.4, 0, TAU); c.fill(); if (q.id === V.ci) { c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.stroke(); } }
 }
 function drawButtons(c, V) {
-  const car = cars[V.p], inp = input[V.p], col = car.color.css;
+  const car = cars[V.ci], inp = input[V.p], col = car.color.css;
   for (const b of V.buttons) {
     if (b.act === 'stick') {
       const s = V.stick, bx = s ? s.bx : b.x, by = s ? s.by : b.y;
@@ -182,7 +195,7 @@ function drawButtons(c, V) {
   }
 }
 function drawViewHud(V) {
-  const c = hctx, car = cars[V.p]; if (!car) return;
+  const c = hctx, car = cars[V.ci]; if (!car) return;
   c.save(); if (V.flip) { c.translate(V.x + V.w, V.y + V.h); c.rotate(Math.PI); } else c.translate(V.x, V.y);
   c.beginPath(); c.rect(0, 0, V.w, V.h); c.clip();
   drawButtons(c, V);
@@ -211,36 +224,69 @@ function drawViewHud(V) {
 
 /* ---------- menu, réglages par joueur, résultats ---------- */
 const menu = $('menu'), topbar = $('topbar');
-function setupCard(p) {
+function settingsRows(p) {
   const s = PSET[p], seg = (key, opts) => `<div class="seg">${opts.map(o => `<button type="button" data-p="${p}" data-k="${key}" data-v="${o[0]}" aria-pressed="${s[key] === o[0]}">${o[1]}${o[2] ? `<small>${o[2]}</small>` : ''}</button>`).join('')}</div>`;
-  const small = humans === 2 && CH / 2 < 250;
-  return `<div class="card"><div class="chead"><span class="dot" style="background:${CAR_COLORS[p].css}"></span><b>${T('player')} ${p + 1}</b><button type="button" class="link" data-act="menu">‹ ${T('menu')}</button></div>
-    <div class="fields">
-      <div class="field"><div class="label">${T('ctrl')}</div>${seg('ctrl', [['arrows', T('arrows'), T('arrowsSub')], ['stick', T('stick'), T('stickSub')]])}</div>
+  return `<div class="field"><div class="label">${T('ctrl')}</div>${seg('ctrl', [['arrows', T('arrows'), T('arrowsSub')], ['stick', T('stick'), T('stickSub')]])}</div>
       <div class="field"><div class="label">${T('assist')}</div>${seg('assist', [['on', T('aOn'), T('aOnSub')], ['off', T('aOff')]])}</div>
       <div class="field"><div class="label">${T('side')}</div>${seg('side', [['left', T('left')], ['right', T('right')]])}</div>
       <div class="field"><div class="label">${T('size')}</div><div class="seg"><button type="button" data-p="${p}" data-act="size-">−</button><span class="val">${Math.round(s.size * 100)} %</span><button type="button" data-p="${p}" data-act="size+">+</button></div></div>
-      <div class="field"><div class="label">${T('cam')}</div>${seg('cam', [['near', T('near')], ['far', T('far')], ['top', T('top')]])}</div>
-    </div>
+      <div class="field"><div class="label">${T('cam')}</div>${seg('cam', [['near', T('near')], ['far', T('far')], ['top', T('top')]])}</div>`;
+}
+function setupCard(p) {
+  const small = humans === 2 && CH / 2 < 250;
+  return `<div class="card"><div class="chead"><span class="dot" style="background:${CAR_COLORS[p].css}"></span><b>${T('player')} ${p + 1}</b><button type="button" class="link" data-act="menu">‹ ${T('menu')}</button></div>
+    <div class="fields">${settingsRows(p)}</div>
     <button type="button" class="go${READY[p] ? ' on' : ''}" data-p="${p}" data-act="ready">${READY[p] ? T('readyOk') : T('ready')}</button>
     ${READY[p] && humans === 2 && !READY[1 - p] ? `<div class="wait">${T('waiting')}</div>` : small ? `<div class="wait">${T('tall')}</div>` : ''}</div>`;
 }
-function resultCard(p) {
-  const me = cars[p], rows = lastSorted.map((c, i) => `<li${c === me ? ' class="me"' : ''}><span class="pos">${ord(i + 1)}</span><span class="chip" style="background:${c.color.css}"></span><span class="who">${carName(c)}</span><span class="time">${c.finished ? fmt(c.time) : T('racing')}</span></li>`).join('');
-  return `<div class="card"><div class="chead"><span class="dot" style="background:${me.color.css}"></span><b>${me.rank === 1 ? T('win') : ord(me.rank)}</b></div><ol class="rank">${rows}</ol>
-    <div class="row"><button type="button" class="go" data-act="again">${T('again')}</button><button type="button" class="ghost" data-act="setup">${T('settings')}</button><button type="button" class="ghost" data-act="menu">${T('menu')}</button></div></div>`;
+/* Salon d'une partie en ligne : le code à donner, les quatre places, le décor (choisi par l'hôte), mes commandes, et le bouton Prêt. */
+function lobbyCard() {
+  const me = NET.seat, rd = netIsReady(me);
+  const rows = [0, 1, 2, 3].map(k => { const taken = netSeatTaken(k), col = CAR_COLORS[k]; return `<li${k === me ? ' class="me"' : ''}><span class="chip" style="background:${col.css}"></span><span class="who">${taken ? T('player') + ' ' + col[lang] + (k === me ? ' (' + T('you') + ')' : '') + (netSeatHost(k) ? ' · ' + T('hostTag') : '') : T('cpu') + ' ' + col[lang]}</span><span class="time">${taken ? (netIsReady(k) ? T('readyOk') : '…') : ''}</span></li>`; }).join('');
+  const decor = NET.host ? `<div class="seg">${TRACKS.map((tr, i) => `<button type="button" data-act="on-track" data-v="${i}" aria-pressed="${i === trackIdx}">${tr.def.name[lang]}</button>`).join('')}</div>` : `<b>${track.def.name[lang]}</b>`;
+  return `<div class="card lobbycard"><div class="chead"><span class="dot" style="background:${CAR_COLORS[me].css}"></span><b>${T('onTitle')}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div>
+    <div class="lobby"><div class="lcol">
+      <div class="codebox"><span class="label">${T('onCode')}</span><b class="code">${NET.code}</b><button type="button" class="ghost mini" data-act="on-copy">${T('onCopy')}</button></div>
+      <div class="wait left">${T('onShare')}</div>
+      <ol class="rank">${rows}</ol>
+    </div><div class="lcol">
+      <div class="field wide"><div class="label">${T('decor')}</div>${decor}</div>
+      <details class="more"${setOpen ? ' open' : ''}><summary>${T('mySet')}</summary><div class="fields">${settingsRows(0)}</div></details>
+      <button type="button" class="go${rd ? ' on' : ''}" data-p="0" data-act="ready">${rd ? T('readyOk') : T('ready')}</button>
+      <div class="wait">${T('onStart')}</div>
+    </div></div></div>`;
 }
+function waitCard() {
+  const hs = NET.hs, txt = !hs ? T('onJoining') : hs.ph === 'lobby' ? T('onFull') : T('onRacing');
+  return `<div class="card"><div class="chead"><b>${T('onTitle')} · ${NET.code}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div><div class="wait">${txt}</div></div>`;
+}
+function resultCard(p) {
+  const me = cars[VIEW[p].ci], pos = lastSorted.indexOf(me) + 1, rows = lastSorted.map((c, i) => `<li${c === me ? ' class="me"' : ''}><span class="pos">${ord(i + 1)}</span><span class="chip" style="background:${c.color.css}"></span><span class="who">${carName(c)}</span><span class="time">${c.finished ? fmt(c.time) : T('racing')}</span></li>`).join('');
+  const btns = NET.on ? (NET.host ? `<button type="button" class="go" data-act="again">${T('again')}</button>` : `<div class="wait grow">${T('onWaitHost')}</div>`) + `<button type="button" class="ghost" data-act="menu">${T('leave')}</button>`
+    : `<button type="button" class="go" data-act="again">${T('again')}</button><button type="button" class="ghost" data-act="setup">${T('settings')}</button><button type="button" class="ghost" data-act="menu">${T('menu')}</button>`;
+  return `<div class="card"><div class="chead"><span class="dot" style="background:${me.color.css}"></span><b>${pos === 1 ? T('win') : ord(pos)}</b></div><ol class="rank">${rows}</ol><div class="row">${btns}</div></div>`;
+}
+/* Ne réécrit une carte que si son contenu change : un bouton n'est jamais remplacé sous le doigt du joueur. */
 function renderCards(kind) {
-  for (const p of [0, 1]) $('card' + p).innerHTML = p < humans && kind ? (kind === 'setup' ? setupCard(p) : resultCard(p)) : '';
+  cardKind = kind;
+  for (const p of [0, 1]) {
+    const html = !kind || p >= humans ? '' : kind === 'setup' ? setupCard(p) : kind === 'lobby' ? lobbyCard() : kind === 'wait' ? waitCard() : resultCard(p);
+    if (html !== cardHtml[p]) { cardHtml[p] = html; $('card' + p).innerHTML = html; }
+  }
   layoutViews();
 }
 function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); }
 function applyLang() {
-  document.documentElement.lang = lang; document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T(el.dataset.t); });
+  document.documentElement.lang = lang; document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T(el.dataset.t); }); if (cardKind) renderCards(cardKind);
   $('lang-fr').setAttribute('aria-pressed', lang === 'fr'); $('lang-en').setAttribute('aria-pressed', lang === 'en');
   $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); TRACKS.forEach(tr => { if (tr.label) tr.label.textContent = tr.def.name[lang]; });
 }
-function refreshPlayers() { $('pl-1').setAttribute('aria-pressed', humans === 1); $('pl-2').setAttribute('aria-pressed', humans === 2); }
+function refreshPlayers() {
+  $('pl-1').setAttribute('aria-pressed', !online && humans === 1); $('pl-2').setAttribute('aria-pressed', !online && humans === 2); $('pl-on').setAttribute('aria-pressed', online);
+  $('row-next').hidden = online; $('row-online').hidden = !online; $('on-hint').hidden = !online; if (!online) onMsg('');
+}
+function onMsg(txt) { const el = $('on-msg'); el.textContent = txt; el.hidden = !txt; }
+function setTrack(i) { if (trackIdx === i || !TRACKS[i]) return; trackIdx = i; track = TRACKS[i]; [...$('tracks').children].forEach((el, k) => el.setAttribute('aria-pressed', k === i)); loadTheme(i); loadTrackWorld(track); }
 function paintThumb(tr) { if (!tr.thumb) return; const x = tr.thumb.getContext('2d'); x.setTransform(tr.thumb.width / WW, 0, 0, tr.thumb.height / WH, 0, 0); paintMini(x, tr, false); }
 function buildTrackButtons() {
   const box = $('tracks');
@@ -248,44 +294,66 @@ function buildTrackButtons() {
     const b = document.createElement('button'); b.type = 'button'; b.id = 'track-' + i; b.setAttribute('aria-pressed', i === trackIdx);
     const cv = document.createElement('canvas'); cv.width = 324; cv.height = 180; tr.thumb = cv; paintThumb(tr);
     const s = document.createElement('span'); s.textContent = tr.def.name[lang]; tr.label = s; b.append(cv, s);
-    b.onclick = () => { if (trackIdx === i) return; trackIdx = i; track = tr; [...box.children].forEach((el, k) => el.setAttribute('aria-pressed', k === i)); loadTheme(i); loadTrackWorld(tr); startRace(0, 'menu'); };
+    b.onclick = () => { if (trackIdx === i) return; setTrack(i); startRace(0, 'menu'); };
     box.appendChild(b);
   });
 }
-function toMenu() { clearTouches(); topbar.hidden = true; menu.hidden = false; startRace(0, 'menu'); renderCards(null); }
+function toMenu() { if (NET.tx) netLeave(); clearTouches(); topbar.hidden = true; menu.hidden = false; startRace(0, 'menu'); renderCards(null); }
 function toSetup() {
   clearTouches(); menu.hidden = true; topbar.hidden = true; READY[0] = READY[1] = false; setShadowSize(humans === 2 ? 1024 : 2048);
   startRace(humans, 'setup'); renderCards('setup'); for (const V of views) V.snap = true;
 }
-function go() {                                   // tous les joueurs sont prêts : compte à rebours
-  initAudio(); topbar.hidden = false; perfT = perfN = 0; gstate = 'countdown'; countT = 3; renderCards(null);
-  try { const el = document.documentElement; if (coarse && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); } catch (e) {}
+/* À faire sur un appui du joueur : débloquer le son, passer en plein écran, garder l'écran allumé. */
+function armDevice() {
+  initAudio();
+  try { const el = document.documentElement; if (coarse && !window.Capacitor && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); } catch (e) {}
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
 }
+function go() {                                   // tous les joueurs sont prêts : compte à rebours
+  armDevice(); topbar.hidden = false; perfT = perfN = 0; gstate = 'countdown'; countT = 3; renderCards(null);
+}
 function again() { clearTouches(); startRace(humans, 'setup'); for (const V of views) V.snap = true; go(); }
-onRaceEnd = sorted => { lastSorted = sorted; topbar.hidden = true; clearTouches(); renderCards('results'); };
+onRaceEnd = sorted => { lastSorted = sorted; topbar.hidden = true; clearTouches(); renderCards('results'); if (NET.on && NET.host) netHostDone(sorted); };
+
+/* ---------- partie en ligne : ce que le module réseau demande à l'interface ---------- */
+function onlineLobby() {                          // salon : les voitures sont sur la grille, chacun règle ses commandes
+  clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; onMsg(''); setTrack(NET.hs.tr); setShadowSize(2048);
+  startRace(1, 'setup', netScene()); renderCards('lobby'); for (const V of views) V.snap = true;
+}
+function onlineGo() { clearTouches(); startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
+function onlineWait() { clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; if (gstate !== 'menu') startRace(0, 'menu'); renderCards('wait'); }
+function onlineClosed(why) { toMenu(); online = true; refreshPlayers(); onMsg(T('e_' + why)); }
+
 for (const p of [0, 1]) $('card' + p).addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, q = +d.p;
-  if (d.k) { PSET[q][d.k] = d.v; saveSet(q); renderCards('setup'); }
-  else if (d.act === 'size-' || d.act === 'size+') { PSET[q].size = clamp(Math.round((PSET[q].size + (d.act === 'size+' ? .1 : -.1)) * 10) / 10, .7, 1.5); saveSet(q); renderCards('setup'); }
-  else if (d.act === 'ready') { READY[q] = !READY[q]; if (READY.slice(0, humans).every(Boolean)) go(); else renderCards('setup'); }
-  else if (d.act === 'menu') toMenu(); else if (d.act === 'setup') toSetup(); else if (d.act === 'again') again();
+  if (d.k) { PSET[q][d.k] = d.v; saveSet(q); renderCards(cardKind); }
+  else if (d.act === 'size-' || d.act === 'size+') { PSET[q].size = clamp(Math.round((PSET[q].size + (d.act === 'size+' ? .1 : -.1)) * 10) / 10, .7, 1.5); saveSet(q); renderCards(cardKind); }
+  else if (d.act === 'ready') { if (NET.on) { armDevice(); netToggleReady(); renderCards('lobby'); } else { READY[q] = !READY[q]; if (READY.slice(0, humans).every(Boolean)) go(); else renderCards('setup'); } }
+  else if (d.act === 'on-track') netHostTrack(+d.v);
+  else if (d.act === 'on-copy') { try { navigator.clipboard.writeText(NET.code).then(() => { b.textContent = T('onCopied'); }).catch(() => {}); } catch (er) {} }
+  else if (d.act === 'menu') toMenu(); else if (d.act === 'setup') toSetup(); else if (d.act === 'again') { if (NET.on) netHostLobby(); else again(); }
 });
+$('card0').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('more')) setOpen = e.target.open; }, true);
 $('next').onclick = toSetup; $('quit').onclick = toMenu;
 $('snd').onclick = () => { setSound(!soundOn); $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); };
-$('pl-1').onclick = () => { humans = 1; refreshPlayers(); }; $('pl-2').onclick = () => { humans = 2; refreshPlayers(); };
+$('pl-1').onclick = () => { humans = 1; online = false; refreshPlayers(); }; $('pl-2').onclick = () => { humans = 2; online = false; refreshPlayers(); };
+$('pl-on').onclick = () => { humans = 1; online = true; refreshPlayers(); };
+$('on-create').onclick = () => { initAudio(); onMsg(T('onConnecting')); netCreate(); };
+$('on-join').onclick = () => { const code = $('on-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 5) { onMsg(T('e_code')); return; } initAudio(); onMsg(T('onJoining')); netJoin(code); };
+$('on-code').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('on-join').click(); });
 for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { localStorage.setItem('mb-lang', l); } catch (e) {} applyLang(); };
 
 /* ---------- boucle principale ---------- */
 let lastTs = 0, simAcc = 0;
 function frame(ts) {
   const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; simAcc += dt;
+  netFrame(dt); if (NET.dirty) { NET.dirty = false; if (cardKind === 'lobby' || cardKind === 'wait') renderCards(cardKind); }
   let n = 0; while (simAcc >= STEP && n < 8) { update(STEP); simAcc -= STEP; n++; } if (n === 8) simAcc = 0;
   for (const c of cars) syncCar(c, dt, simTime);
   updateWorldFx(dt, simTime, track);
   hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH);
   for (const V of views) {
-    const car = V.p >= 0 ? cars[V.p] : null;
+    const car = V.p >= 0 ? cars[V.ci] : null;
     if (car) { input[V.p].assist = PSET[V.p].assist !== 'off'; placeCamera(V, car, PSET[V.p].cam, dt, V.snap); V.snap = false; if (shake > 0) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else overviewCamera(V, simTime);
     renderView(V, CH, !!car && car.gauge >= .995);
     if (car) drawViewHud(V);
@@ -316,4 +384,4 @@ if (webglOk) {
   buildTrackButtons(); loadTrackWorld(track); startRace(0, 'menu'); refreshPlayers(); applyLang(); resize(); loadImages();
   addEventListener('resize', resize); requestAnimationFrame(frame);
 } else { applyLang(); $('next').disabled = true; document.querySelector('#menu .help').textContent = T('nogl'); }
-window.__mb = { update, get cars() { return cars; }, get gstate() { return gstate; }, get debris() { return debris.length; }, get track() { return track; }, get views() { return views; }, stats, input, PSET, damageCar, explode, useItem, useBoost, TRACKS };
+window.__mb = { update, get cars() { return cars; }, get gstate() { return gstate; }, get debris() { return debris.length; }, get track() { return track; }, get views() { return views; }, stats, input, PSET, damageCar, explode, useItem, useBoost, TRACKS, NET };
