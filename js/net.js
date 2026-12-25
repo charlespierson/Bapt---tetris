@@ -5,7 +5,7 @@
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
   off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0 };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-v1-';
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-v2-';   // à changer quand le circuit change : deux versions différentes du jeu ne doivent pas se rejoindre
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 
@@ -177,11 +177,11 @@ function netClock(g, now) {
 /* État d'une voiture, en 17 nombres. */
 function netCarState(c) {
   const f = (c.boost > 0 ? 1 : 0) | (c.shield > 0 ? 2 : 0) | (c.dead > 0 ? 4 : 0) | (c.finished ? 8 : 0) | (c.air ? 16 : 0) | (c.inv > 0 ? 32 : 0) | (c.slip > 75 && !c.air ? 64 : 0);
-  return [c.id, r1(c.x), r1(c.z), r1(c.y), r3(wrapPi(c.a)), Math.round(c.vx), Math.round(c.vz), Math.round(c.vy), r2(c.steerV), f, Math.round(c.hp), c.wheelOff, c.lap, c.prog, r2(c.time), r2(c.tumble), c.loop ? r2(c.loop.th) : -1];
+  return [c.id, r1(c.x), r1(c.z), r1(c.y), r3(wrapPi(c.a)), Math.round(c.vx), Math.round(c.vz), Math.round(c.vy), r2(c.steerV), f, Math.round(c.hp), c.wheelOff, c.lap, c.prog, r2(c.time), r2(c.tumble), c.loop ? r3(c.loop.th) : -9];                  // -9 : pas dans un looping
 }
 function netApplyCar(c, s, t) {
   const p = c.nt, f = s[9], n = { t, x: s[1], z: s[2], y: s[3], a: s[4], vx: s[5], vz: s[6], vy: s[7], st: s[8], f, tu: s[15], th: s[16], w: 0, snap: !p };
-  if (p && t > p.t) n.w = clamp(wrapPi(n.a - p.a) / ((t - p.t) / 1000), -6, 6);
+  if (p && t > p.t) { n.w = clamp(wrapPi(n.a - p.a) / ((t - p.t) / 1000), -6, 6); if (n.th > -5 && p.th > -5) n.lw = clamp((n.th - p.th) / ((t - p.t) / 1000), 0, 9); }
   c.nt = n; c.lap = s[12] | 0; c.prog = ((s[13] | 0) % track.N + track.N) % track.N; c.finished = !!(f & 8); c.time = s[14];
   const hp = s[10], wasDead = c.dead > 0;
   if (f & 4) { if (!wasDead) { c.hp = 0; c.stage = 4; wreck(c); } c.dead = 1; return; }
@@ -220,8 +220,12 @@ function stepRemote(c, dt) {
   else { c.x += n.vx * dt * live + (tx - c.x) * k; c.z += n.vz * dt * live + (tz - c.z) * k; c.a += wrapPi(n.a + n.w * age - c.a) * k; c.y += (n.y - c.y) * Math.min(1, dt * 18); }
   c.vx = n.vx * live; c.vz = n.vz * live; c.vy = n.vy; c.steerV += (n.st - c.steerV) * Math.min(1, dt * 12);
   const f = n.f; c.boost = f & 1 ? .2 : 0; c.boostPow = 1.9; c.shield = f & 2 ? 1 : 0; c.air = !!(f & 16); c.inv = f & 32 ? 1 : 0; c.tumble = n.tu;
-  if (n.th >= 0 && track.loops.length) { if (!c.loop) { let L = track.loops[0]; for (const q of track.loops) if (Math.hypot(q.x - c.x, q.z - c.z) < Math.hypot(L.x - c.x, L.z - c.z)) L = q; c.loop = { L, th: 0, v: 430, w0: 0 }; } c.loop.th = n.th; } else c.loop = null;
-  let ramp = null; if (!c.air) for (const r of track.ramps) { const dx = c.x - r.x, dz = c.z - r.z, u = dx * r.ca + dz * r.sa, w = -dx * r.sa + dz * r.ca; if (u >= 0 && u <= r.len && Math.abs(w) <= r.w / 2) ramp = r; }
+  if (n.th > -5 && track.loops.length) {
+    if (!c.loop) { let L = track.loops[0]; for (const q of track.loops) if (Math.hypot(q.x - c.x, q.z - c.z) < Math.hypot(L.x - c.x, L.z - c.z)) L = q; c.loop = { L, th: n.th, v: 430, w0: 0 }; }
+    // dans le looping, la voiture reste posée sur la bande : on prolonge son avancée au lieu de lisser sa position dans l'espace
+    const l = c.loop, w = n.lw === undefined ? 430 / l.L.R : n.lw, want = Math.min(TAU + (CAR_HL + 1) / l.L.R, n.th + w * age); l.v = w * l.L.R; l.th += w * dt * live + (want - l.th) * k; loopPose(l.L, l.th, 0, LPO); c.x = LPO.x; c.y = LPO.y; c.z = LPO.z; c.a = l.L.a;
+  } else c.loop = null;
+  const ramp = c.air ? null : onRamp(c); if (ramp) c.rampA = RMP.pitch;
   c.ramp = ramp; if (c.dead > 0) return;
   const fx = Math.cos(c.a), fz = Math.sin(c.a);
   if (((f & 64) || c.boost > 0) && live && !c.air && (c.dustT -= dt) <= 0) {

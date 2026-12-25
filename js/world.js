@@ -64,6 +64,8 @@ function initWorld(canvas) {
   // le sol : une seule grande surface, couverte par la texture du décor répétée
   groundMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), groundMat); ground.rotation.x = -Math.PI / 2; ground.position.set(WW / 2, 0, WH / 2); ground.receiveShadow = true; scene.add(ground);
+  // le sol est immense : sa profondeur est trop imprécise pour être comparée à celle de la route, 0,7 plus haut. Il est donc peint en premier, et tout le reste par-dessus.
+  groundMat.depthWrite = false; ground.renderOrder = -5;
   // le ciel : un grand cylindre peint qui suit la caméra ; sa ligne d'horizon reste à hauteur d'œil
   skyMesh = new THREE.Mesh(new THREE.CylinderGeometry(SKY_R, SKY_R, SKY_H, 48, 1, true), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false }));
   skyMesh.renderOrder = -10; skyMesh.frustumCulled = false; skyMesh.visible = false; skyMesh.userData.g = .9; scene.add(skyMesh);
@@ -88,7 +90,7 @@ function wheelGeo() {
   return geoCache.wheel = mergeGeo(grp(tyre));
 }
 function makeCarVis(ci) {
-  const colr = CAR_COLORS[ci], root = new THREE.Group(), proc = new THREE.Group(); root.rotation.order = 'YZX'; root.add(proc);
+  const colr = CAR_COLORS[ci], root = new THREE.Group(), proc = new THREE.Group(); const sprung = new THREE.Group(); root.rotation.order = 'YZX'; root.add(sprung); sprung.add(proc);
   const body = lam(colr.hex), dark = lam(0x23262e), glass = lam(0x161b28), white = lam(0xf4f4f0), metal = lam(0x9aa0aa);
   const motor = cylMesh(6, 6, 14, 10, metal, -25, 19, 0); motor.rotation.x = Math.PI / 2;
   proc.add(merged(grp(boxMesh(72, 6, 26, dark, 0, 13, 0), boxMesh(5, 7, 38, dark, 47, 12, 0),
@@ -109,7 +111,7 @@ function makeCarVis(ci) {
   const flame = grp(cylMesh(0, 9, 34, 8, basic(0xffcf5a, 1), 0, 0, 0), cylMesh(0, 5.5, 22, 8, basic(0xffffff, 1), 0, 4, 0)); flame.rotation.z = Math.PI / 2; flame.position.set(-62, 20, 0); flame.visible = false; root.add(flame);
   const ring = new THREE.Mesh(geoCache.ring || (geoCache.ring = new THREE.RingGeometry(44, 54, 30)), new THREE.MeshBasicMaterial({ color: colr.hex, transparent: true, opacity: .8, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.renderOrder = 4;
-  const v = { root, proc, shell, shellMat, wheels, shield, flame, ring, ci, hex: colr.hex, model: null, mshell: null, caster: null, modelMat: null, flameT: 0 };
+  const v = { root, sprung, proc, shell, shellMat, wheels, shield, flame, ring, ci, hex: colr.hex, model: null, mshell: null, caster: null, modelMat: null, flameT: 0 };
   attachCarModel(v); return v;
 }
 /* Le buggy modélisé : un châssis, une carrosserie qui peut s'envoler, et quatre roues séparées qui tournent et braquent.
@@ -146,13 +148,13 @@ const CASTER_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: 
 function attachCarModel(v) {
   if (!CARART.body || v.model) return;
   const own = !CARART.shadow;                     // sans silhouette dans le fichier, le modèle détaillé projette lui-même son ombre
-  v.modelMat = paintMat(v.ci); if (carLite) v.modelMat.normalMap = null; v.model = new THREE.Mesh(CARART.body, v.modelMat); v.mshell = new THREE.Mesh(CARART.shell, v.modelMat); v.model.castShadow = v.mshell.castShadow = own; v.root.add(v.model, v.mshell); v.proc.visible = false;
+  v.modelMat = paintMat(v.ci); if (carLite) v.modelMat.normalMap = null; v.model = new THREE.Mesh(CARART.body, v.modelMat); v.mshell = new THREE.Mesh(CARART.shell, v.modelMat); v.model.castShadow = v.mshell.castShadow = own; v.sprung.add(v.model, v.mshell); v.proc.visible = false;
   if (!own) { v.caster = new THREE.Mesh(CARART.shadow, CASTER_MAT); v.caster.castShadow = true; v.root.add(v.caster); }
   v.wheels.forEach((w, i) => { const q = CARART.wheels[i]; w.tyre.geometry = q.geo; w.tyre.material = v.modelMat; w.tyre.castShadow = own; w.g.position.copy(q.pos); w.y0 = q.pos.y; w.rad = CARART.rad; });
 }
 /* La carrosserie ou le châssis détaché, prêt à être lancé comme débris (le centre du débris est à mi-hauteur de la pièce). */
 function loosePart(v, shell) {
-  const g = shell ? CARART.shell : CARART.body, m = new THREE.Mesh(g, v.modelMat); m.position.y = shell ? -27 : -15; const h = grp(m); h.userData.rest = shell ? 17 : 7; h.userData.cost = g.index.count / 3; return h;
+  const g = shell ? CARART.shell : CARART.body, m = new THREE.Mesh(g, v.modelMat); m.position.y = shell ? -27 : -15; const h = grp(m); h.userData.rest = shell ? 17 : 7; h.userData.rad = shell ? 30 : 26; h.userData.cost = g.index.count / 3; return h;
 }
 /* Une roue détachée (dégâts, épave), prête à être lancée comme débris. */
 function looseWheel(v, i) {
@@ -180,23 +182,32 @@ function syncCar(c, dt, time) {
   const v = c.vis, dead = c.dead > 0;
   v.root.visible = !dead && !(c.inv > 0 && Math.floor(time * 14) % 2 === 0); v.ring.visible = !dead;
   v.root.position.set(c.x, c.y + c.sus, c.z); v.ring.position.set(c.x, 1.6, c.z); v.ring.scale.setScalar(c.human ? 1.12 : .92); v.ring.visible = !dead && !v.model;
-  const sp = Math.hypot(c.vx, c.vz); let pitch, roll = 0;
-  if (c.loop) pitch = c.loop.th;
-  else if (c.air) pitch = Math.max(-.6, Math.min(.6, Math.atan2(c.vy, sp + 140) * .9));
-  else if (c.ramp) pitch = Math.atan2(c.ramp.h, c.ramp.len);
-  else { pitch = c.boost > 0 ? .08 : 0; roll = -c.steerV * Math.min(1, sp / 380) * .16; }
-  if (c.wheelOff >= 0 && !c.air && !c.loop) { roll += c.wheelOff % 2 ? .17 : -.17; pitch += c.wheelOff < 2 ? -.1 : .1; }
-  if (c.loop) c.pitchV = pitch; else c.pitchV += (pitch - c.pitchV) * Math.min(1, dt * 12);
-  c.rollV += (roll - c.rollV) * Math.min(1, dt * 10);
-  v.root.rotation.set(c.rollV + c.tumble, -c.a, c.pitchV);
-  const run = (c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a)) * dt, grounded = !c.air && !c.loop;
-  for (let i = 0; i < 4; i++) { const w = v.wheels[i]; w.tyre.rotation.z -= run / w.rad; if (i < 2) w.g.rotation.y = -c.steerV * .5; w.g.position.y = w.y0 - (grounded ? Math.max(-3, Math.min(3, c.sus)) : -2.5); }
+  const sp = Math.hypot(c.vx, c.vz); let pitch = 0, roll = 0, lean = 0, squat = 0;
+  if (c.air) pitch = Math.max(-.6, Math.min(.6, Math.atan2(c.vy, sp + 140) * .9));
+  else if (c.ramp) pitch = c.rampA;
+  else { squat = c.boost > 0 ? .05 : 0; lean = -c.steerV * Math.min(1, sp / 380) * .11; }
+  if (c.wheelOff >= 0 && !c.air && !c.loop) { roll += c.wheelOff % 2 ? .09 : -.09; pitch += c.wheelOff < 2 ? -.07 : .07; }   // il manque une roue : la voiture s'affaisse de ce côté
+  c.pitchV += (pitch - c.pitchV) * Math.min(1, dt * (c.ramp ? 45 : 12)); c.rollV += (roll - c.rollV) * Math.min(1, dt * 10);
+  if (c.loop) {                                   // dans le looping : les quatre roues sont posées sur la bande
+    const l = c.loop; loopPose(l.L, l.th, (l.w0 || 0) * Math.max(0, 1 - Math.max(0, l.th) / 1.2), _lp); v.root.position.set(_lp.x, _lp.y, _lp.z);
+    _s.set(_lp.fx, _lp.fy, _lp.fz); _p.set(_lp.ux, _lp.uy, _lp.uz); _m.makeBasis(_s, _p, new THREE.Vector3().crossVectors(_s, _p)); v.root.quaternion.setFromRotationMatrix(_m);
+  } else {
+    v.root.rotation.set(c.rollV + c.tumble, -c.a, c.pitchV);
+    if (c.tumble) {                               // tonneau : la voiture tourne autour de son milieu, et jamais à travers le sol
+      const st = Math.sin(c.tumble), ct = Math.cos(c.tumble), low = Math.max(35 * Math.abs(st) + 16 * ct, 21 * Math.abs(st) - 24 * ct);
+      v.root.position.y = Math.max(c.y + 16, low) - 16 * ct; v.root.position.x += 16 * st * Math.sin(c.a); v.root.position.z -= 16 * st * Math.cos(c.a);
+    }
+  }
+  // la caisse penche dans les virages et se cabre au turbo, mais les roues restent au sol
+  c.leanV = (c.leanV || 0) + (lean - (c.leanV || 0)) * Math.min(1, dt * 10); c.squatV = (c.squatV || 0) + (squat - (c.squatV || 0)) * Math.min(1, dt * 10); v.sprung.rotation.set(c.leanV, 0, c.squatV);
+  const run = c.loop ? c.loop.v * dt : (c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a)) * dt;
+  for (let i = 0; i < 4; i++) { const w = v.wheels[i]; w.tyre.rotation.z -= run / w.rad; if (i < 2) w.g.rotation.y = -c.steerV * .5; w.g.position.y = w.y0 - (c.loop ? 0 : c.air ? 2.5 : Math.max(-3, Math.min(3, c.sus))); }
   v.shield.visible = c.shield > 0; if (c.shield > 0) v.shield.scale.setScalar(60 + Math.sin(time * 9) * 2.5);
   const fire = c.boost > 0 && !dead, pow = Math.min(1.5, .6 + (c.boostPow || 1.5) * .35);
   v.flame.visible = fire && !v.model; if (v.flame.visible) v.flame.scale.set(1, (.8 + Math.random() * .5) * pow, 1);
   if (fire && v.model) {                          // la flamme du turbo : une traînée de lueurs à la sortie de l'échappement, blanche au cœur puis dorée
-    const ca = Math.cos(c.a), sa = Math.sin(c.a); v.flameT -= dt;
-    for (let n = 0; v.flameT <= 0 && n < 3; n++) { v.flameT += .016; const d = 47 + Math.random() * 9; puff(c.x - ca * d, c.y + 17 + Math.random() * 3, c.z - sa * d, Math.random() < .35 ? 0xffffff : 0xffcf5a, 1, 16, 5.2 * pow, .15 + Math.random() * .1, 0, 0); }
+    v.flameT -= dt;
+    for (let n = 0; v.flameT <= 0 && n < 3; n++) { v.flameT += .016; _p.set(-47 - Math.random() * 9, 17 + Math.random() * 3, 0).applyQuaternion(v.root.quaternion).add(v.root.position); puff(_p.x, _p.y, _p.z, Math.random() < .35 ? 0xffffff : 0xffcf5a, 1, 16, 5.2 * pow, .15 + Math.random() * .1, 0, 0); }
     if (v.flameT < -.1) v.flameT = 0;
   }
 }
@@ -255,7 +266,7 @@ function puff(x, y, z, hex, n, spd, r, life, vy, grav, alpha) {
 /* ---------- débris (pièces de voiture, blocs de barrière...) qui restent sur la piste ---------- */
 function addDebris(o, x, y, z, vx, vy, vz, rest) {
   o.position.set(x, y, z); dynGroup.add(o);
-  debris.push({ o, vx, vy, vz, rx: (Math.random() - .5) * 16, ry: (Math.random() - .5) * 10, rz: (Math.random() - .5) * 16, h: rest || 5, live: true, cost: o.userData.cost || 0 });
+  debris.push({ o, vx, vy, vz, rx: (Math.random() - .5) * 16, ry: (Math.random() - .5) * 10, rz: (Math.random() - .5) * 16, h: rest || 5, live: true, cost: o.userData.cost || 0, rad: o.userData.rad || 13, age: 0, near: -1 });
   if (debris.length > 90) dynGroup.remove(debris.shift().o);
   // les pièces détaillées (carrosseries, châssis, roues) coûtent cher à dessiner : au-delà d'un certain total, les plus anciennes disparaissent
   let tot = 0; for (const d of debris) tot += d.cost;
@@ -270,14 +281,14 @@ function flash(x, y, z, r, hex, dur, ring) {
 /* ---------- barrières ---------- */
 function setBlockMatrix(tr, i) {
   const b = tr.blocks[i];
-  if (b.alive) { _e.set(0, -b.a, 0); _q.setFromEuler(_e); _p.set(b.x, 8.5, b.z); _s.set(b.len - 2, 17, 11); } else { _q.identity(); _p.set(0, -900, 0); _s.set(1, 1, 1); }
+  _e.set(0, -b.a, 0); _q.setFromEuler(_e); const h = b.alive ? 17 : 5; _p.set(b.x, h / 2, b.z); _s.set(b.len - 2, h, b.alive ? 11 : 9);   // un bloc arraché laisse son socle
   blockMesh.setMatrixAt(i, _m.compose(_p, _q, _s));
 }
 /* Arrache les blocs autour d'un point : ils deviennent des débris. Retourne le nombre de blocs arrachés. */
 function knockBlocks(tr, x, z, rad, nx, nz, spd) {
   let n = 0;
   for (let i = 0; i < tr.blocks.length; i++) {
-    const b = tr.blocks[i]; if (!b.alive) continue; const dx = b.x - x, dz = b.z - z; if (dx * dx + dz * dz > rad * rad) continue;
+    const b = tr.blocks[i]; if (!b.alive || b.fixed) continue; const dx = b.x - x, dz = b.z - z; if (dx * dx + dz * dz > rad * rad) continue;
     b.alive = false; setBlockMatrix(tr, i); n++;
     const m = boxMesh(b.len - 2, 17, 11, lam(b.col), 0, 0, 0); m.rotation.y = -b.a; m.castShadow = true;
     addDebris(m, b.x, 9, b.z, nx * spd * (.4 + Math.random() * .5) + (Math.random() - .5) * 120, 160 + Math.random() * 260, nz * spd * (.4 + Math.random() * .5) + (Math.random() - .5) * 120, 6);
@@ -321,8 +332,11 @@ function makeCutTex(tr) {
   });
   t.wrapT = THREE.RepeatWrapping; return t;
 }
-function makeGate(cu) {
-  const j = Math.min(cu.M - 1, cu.g0 + 2), a = Math.atan2(cu.tz[j], cu.tx[j]), W2 = cu.half + 6;
+function makeGate(tr, cu) {
+  // au premier endroit où les deux poteaux tombent dans les barrières : aucun ne doit se dresser sur la piste
+  const W2 = cu.half + 6, clear = k => [-W2, W2].every(w => trackHit(tr, cu.sx[k] - cu.tz[k] * w, cu.sz[k] + cu.tx[k] * w).m > 4);
+  let j = Math.min(cu.M - 1, cu.g0 + 2); while (j < cu.g1 && !clear(j)) j++;
+  const a = Math.atan2(cu.tz[j], cu.tx[j]); cu.gate = j;
   const lightMat = new THREE.MeshBasicMaterial({ color: 0xff4b4b }), post = lam(0x2b3040);
   const tex = canvasTex(256, 96, (c, W, H) => {
     c.fillStyle = '#141a2c'; c.fillRect(0, 0, W, H); c.strokeStyle = '#ffd24a'; c.lineWidth = 6; c.strokeRect(3, 3, W - 6, H - 6);
@@ -353,20 +367,30 @@ function makeRamp(r) {
   const tex = matCache.rampTex || (matCache.rampTex = canvasTex(128, 64, (c, W, Hh) => { c.fillStyle = '#f2a93b'; c.fillRect(0, 0, W, Hh); c.fillStyle = '#fff6df'; for (let x = 8; x < W; x += 30) { c.beginPath(); c.moveTo(x, 54); c.lineTo(x + 11, 14); c.lineTo(x + 22, 54); c.lineTo(x + 15, 54); c.lineTo(x + 11, 34); c.lineTo(x + 7, 54); c.closePath(); c.fill(); } c.fillStyle = '#c9781a'; c.fillRect(0, 0, W, 5); }));
   const m = new THREE.Mesh(g, [new THREE.MeshLambertMaterial({ map: tex }), lam(0xb96f1c)]); m.position.set(r.x, 0, r.z); m.rotation.y = -r.a; m.castShadow = true; m.receiveShadow = true; m.userData.own = true; return m;
 }
+let loopVis = [];
+/* Le looping : une bande épaisse (dessus rayé, dessous uni) entre deux tubes. Il devient translucide quand il se trouve entre la caméra et la voiture du joueur. */
 function makeLoop(L) {
-  const S = 64, hw = 34, pos = [], uv = [], idx = [], lp = [], rp = [];
+  const S = 80, hw = L.hw, top = [], bot = [], uv = [], idx = [], rdx = [], lp = [], rp = [];
   for (let k = 0; k <= S; k++) {
-    const th = k / S * TAU; loopPoint(L, th, -hw, _lp); pos.push(_lp.x, _lp.y, _lp.z); lp.push(new THREE.Vector3(_lp.x, _lp.y, _lp.z));
-    loopPoint(L, th, hw, _lp); pos.push(_lp.x, _lp.y, _lp.z); rp.push(new THREE.Vector3(_lp.x, _lp.y, _lp.z));
-    uv.push(0, k / 4, 1, k / 4); if (k < S) { const a = k * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+    const th = k / S * TAU; loopPose(L, th, 0, _lp); const ox = -_lp.ux * 5, oy = -_lp.uy * 5, oz = -_lp.uz * 5;
+    for (const w of [-hw, hw]) {
+      loopPoint(L, th, w, _lp); top.push(_lp.x, _lp.y, _lp.z); bot.push(_lp.x + ox, Math.max(.4, _lp.y + oy), _lp.z + oz);
+      loopPoint(L, th, w + Math.sign(w) * 2, _lp); (w < 0 ? lp : rp).push(new THREE.Vector3(_lp.x + ox * .4, Math.max(1.5, _lp.y + oy * .4), _lp.z + oz * .4));
+    }
+    uv.push(0, k / 5, 1, k / 5); if (k < S) { const q = k * 2; idx.push(q, q + 1, q + 3, q, q + 3, q + 2); rdx.push(q, q + 3, q + 1, q, q + 2, q + 3); }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const geo = (p, ix) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g; };
   const tex = matCache.loopTex || (matCache.loopTex = canvasTex(64, 64, (c, W, H) => { c.fillStyle = '#ff8a1f'; c.fillRect(0, 0, W, H); c.fillStyle = '#ffd24a'; c.fillRect(0, 0, W, H / 2); c.fillStyle = '#ffffff'; c.fillRect(W / 2 - 3, 0, 6, H); }));
   tex.wrapT = THREE.RepeatWrapping;
-  const strip = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide })); strip.castShadow = true; strip.userData.own = true;
-  const out = grp(strip);
-  for (const pts of [lp, rp]) { const t = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 3.2, 5, false), lam(0x2a4bd0)); t.castShadow = true; t.userData.own = true; out.add(t); }
-  return out;
+  const mats = [new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ color: 0xe8791a, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ color: 0x2a4bd0 })];
+  const out = grp(new THREE.Mesh(geo(top, idx), mats[0]), new THREE.Mesh(geo(bot, rdx), mats[1]));
+  for (const pts of [lp, rp]) out.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 4, 6, false), mats[2]));
+  out.traverse(o => { if (o.isMesh) { o.castShadow = true; o.userData.own = true; } }); loopVis.push({ L, mats, a: 1 }); return out;
+}
+/* Repères au sol devant le looping : des flèches dans la voie d'entrée. */
+function makeLoopLane(L) {
+  const t = matCache.laneTex || (matCache.laneTex = canvasTex(256, 64, (c, W, H) => { c.clearRect(0, 0, W, H); c.fillStyle = 'rgba(255,226,120,.95)'; for (let x = 8; x < W; x += 62) { c.beginPath(); c.moveTo(x, 8); c.lineTo(x + 26, H / 2); c.lineTo(x, H - 8); c.lineTo(x + 15, H - 8); c.lineTo(x + 41, H / 2); c.lineTo(x + 15, 8); c.closePath(); c.fill(); } }));
+  const u = -150, m = flatMesh(t, 170, 62, L.x + L.ca * u, L.z + L.sa * u, L.a, 1); m.material.transparent = true; m.material.depthWrite = false; return m;
 }
 function makeBumper(b) {
   const ring = new THREE.Mesh(geoCache.bring || (geoCache.bring = new THREE.TorusGeometry(24, 5.5, 8, 20)), lam(0xe5383b)); ring.rotation.x = Math.PI / 2; ring.position.y = 13;
@@ -474,7 +498,7 @@ function loadTrackWorld(tr) {
   gateVis = [];
   for (const cu of tr.cuts) {
     const m = new THREE.Mesh(stripGeo(cu.M, false, cu.sx, cu.sz, cu.tx, cu.tz, cu.half, .35, 8, 140), cutMat); m.receiveShadow = true; m.userData.own = true; worldGroup.add(m);
-    const g = makeGate(cu); gateVis.push(g); worldGroup.add(g.g);
+    const g = makeGate(tr, cu); gateVis.push(g); worldGroup.add(g.g);
   }
   const chk = matCache.chk || (matCache.chk = canvasTex(32, 160, (c, W, H) => { for (let r = 0; r < 10; r++) for (let k = 0; k < 2; k++) { c.fillStyle = (r + k) % 2 ? '#1c1c22' : '#f7f7f2'; c.fillRect(k * 16, r * 16, 16, 16); } }));
   chk.magFilter = THREE.NearestFilter;
@@ -488,7 +512,7 @@ function loadTrackWorld(tr) {
   tr.blocks.forEach((b, i) => { b.col = th.blocks[i % th.blocks.length]; b.alive = true; setBlockMatrix(tr, i); blockMesh.setColorAt(i, _c.set(b.col)); });
   worldGroup.add(blockMesh);
   for (const r of tr.ramps) worldGroup.add(makeRamp(r));
-  for (const L of tr.loops) worldGroup.add(makeLoop(L));
+  loopVis = []; for (const L of tr.loops) worldGroup.add(makeLoop(L), makeLoopLane(L));
   bumperVis = tr.bumpers.map(b => { const v = makeBumper(b); worldGroup.add(v.g); return v; });
   buildSprites(tr); refreshTextures(tr);
   resetTrackWorld(tr);
@@ -516,9 +540,20 @@ function updateWorldFx(dt, time, tr) {
   }
   for (const [m, k] of [[puffMesh, n], [glowMesh, ng]]) { const F = m.userData.fx; m.geometry.instanceCount = k; F.pos.needsUpdate = F.col.needsUpdate = F.rot.needsUpdate = true; }
   for (const d of debris) {
-    if (!d.live) continue; const o = d.o;
+    const o = d.o; d.age += dt;
+    // une voiture qui passe pousse les débris au lieu de les traverser (sauf ceux qu'elle vient juste de perdre)
+    if (d.age > .7 && o.position.y < 30) for (const c of cars) {
+      if (c.dead > 0 || c.loop || Math.abs(c.y - o.position.y) > 34 || Math.abs(o.position.x - c.x) + Math.abs(o.position.z - c.z) > 140 || carDist(c, o.position.x, o.position.z) > d.rad * .8) continue;
+      const s = Math.hypot(c.vx, c.vz); o.position.x = OV.px + OV.nx * d.rad * .82; o.position.z = OV.pz + OV.nz * d.rad * .82;
+      d.vx = c.vx * 1.08 + OV.nx * (50 + s * .25); d.vz = c.vz * 1.08 + OV.nz * (50 + s * .25); if (s > 120) { d.vy = Math.min(330, 60 + s * .4); d.rx = (Math.random() - .5) * 14; d.rz = (Math.random() - .5) * 14; } d.ry = (Math.random() - .5) * 12; d.live = true;
+    }
+    if (!d.live) continue;
     d.vy -= GRAV * dt; o.position.x += d.vx * dt; o.position.y += d.vy * dt; o.position.z += d.vz * dt;
     o.rotation.x += d.rx * dt; o.rotation.y += d.ry * dt; o.rotation.z += d.rz * dt;
+    if (o.position.y < 20) {                       // au ras du sol, la barrière arrête les débris
+      const h = d.near < 0 ? trackHit(tr, o.position.x, o.position.z) : trackHit(tr, o.position.x, o.position.z, d.near), side = h.m < 7 ? -1 : 1, r = d.rad * .75, over = side < 0 ? h.m + r - 1 : r + 15 - h.m; d.near = h.mi;
+      if (over > 0 && h.d > .01) { const nx = (o.position.x - h.x) / h.d * side, nz = (o.position.z - h.z) / h.d * side, vn = d.vx * nx + d.vz * nz, k = Math.min(over, 6); o.position.x += nx * k; o.position.z += nz * k; if (vn < 0) { d.vx -= nx * vn * 1.4; d.vz -= nz * vn * 1.4; } }
+    }
     if (o.position.y < d.h) {
       o.position.y = d.h;
       if (Math.abs(d.vy) > 130) { d.vy = -d.vy * .42; d.vx *= .7; d.vz *= .7; d.rx *= .6; d.rz *= .6; }
@@ -567,6 +602,20 @@ function overviewCamera(V, time) {
   cam.position.set(WW / 2 + Math.cos(a) * 2500, 1500, WH / 2 + Math.sin(a) * 1900); cam.up.set(0, 1, 0); cam.lookAt(WW / 2, 0, WH / 2);
   V.fx = WW / 2; V.fz = WH / 2; V.sb = 2300;
 }
+/* Un looping placé entre la caméra et la voiture du joueur s'efface à moitié : on ne perd jamais sa voiture de vue. */
+function fadeLoops(V) {
+  const c = V.p >= 0 ? cars[V.ci] : null;
+  for (const q of loopVis) {
+    const L = q.L, f = V.lf || (V.lf = {}); let hide = false;
+    if (c) {
+      const uw = o => { const dx = o.x - L.x, dz = o.z - L.z; return [dx * L.ca + dz * L.sa, -dx * L.sa + dz * L.ca]; }, [cu, cw] = uw(V.cam.position), [u, w] = uw(c);
+      if (c.loop && c.loop.L === L) hide = c.loop.th > 2.1;
+      else if (cu < L.adv + 40 && u > L.adv - 20 && u < L.adv + 500) { const at = Math.max(0, Math.min(1, (0 - cu) / (u - cu || 1))), wm = cw + (w - cw) * at; hide = wm < L.hw + 25 && wm > L.shift - L.hw - 25; }
+    }
+    f.a = f.a === undefined ? 1 : f.a + ((hide ? .22 : 1) - f.a) * .2; const a = f.a > .985 ? 1 : f.a;
+    for (const m of q.mats) { m.opacity = a; m.transparent = a < 1; m.depthWrite = a === 1; }
+  }
+}
 function renderView(V, CH, gaugeFull) {
   renderer.setViewport(V.x, CH - V.y - V.h, V.w, V.h); renderer.setScissor(V.x, CH - V.y - V.h, V.w, V.h);
   // les ombres sont calculées autour de ce que regarde cette caméra
@@ -577,5 +626,5 @@ function renderView(V, CH, gaugeFull) {
     if (!v || v.ci === V.ci || !v.root.visible) continue; const dx = v.root.position.x - V.cam.position.x, dz = v.root.position.z - V.cam.position.z;
     if (dx * dx + dz * dz < 150 * 150 && V.cam.position.y < 160) { v.root.visible = false; hid.push(v); }   // une voiture collée à la caméra ne doit pas boucher la vue
   }
-  setGates(gaugeFull); renderer.render(scene, V.cam); for (const v of hid) v.root.visible = true;
+  fadeLoops(V); setGates(gaugeFull); renderer.render(scene, V.cam); for (const v of hid) v.root.visible = true;
 }

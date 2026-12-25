@@ -2,7 +2,7 @@
 /* Le circuit : un grand tracé large aux virages ouverts (lignes droites, S, trois boucles), trois raccourcis, barrières et éléments de piste.
    Le même tracé se joue dans quatre décors. */
 const WW = 4400, WH = 2500, STEP = 1 / 120, TAU = Math.PI * 2, GRAV = 1300;
-const CAR_R = 24, CAR_OFF = 19;                  // chaque voiture = 2 cercles de collision (avant / arrière)
+const CAR_HL = 47, CAR_HW = 35, AXLE = 30.4;     // forme de choc d'une voiture : un rectangle aux mesures du modèle affiché (demi-longueur, demi-largeur) ; AXLE = distance du centre aux essieux
 const CAR_COLORS = [
   { fr: 'rouge', en: 'red', hex: 0xe5383b, css: '#e5383b' }, { fr: 'bleu', en: 'blue', hex: 0x2f6fed, css: '#2f6fed' },
   { fr: 'jaune', en: 'yellow', hex: 0xf6b40e, css: '#f6b40e' }, { fr: 'vert', en: 'green', hex: 0x2fb26a, css: '#2fb26a' },
@@ -14,7 +14,7 @@ function seeded(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2
 /* Tracé principal, dans le sens des aiguilles d'une montre. Les éléments sont posés par coordonnées : ils s'accrochent
    au point le plus proche du tracé (lat = décalage vers la droite du pilote). */
 const LAYOUT = {
-  half: 140,
+  half: 150,
   pts: [
     [1000, 260], [1500, 260], [2000, 260], [2500, 260],                                                            // ligne droite du départ (looping)
     [2850, 300], [3180, 470], [3500, 520], [3800, 470], [3998, 552], [4080, 750],                                   // un S très ouvert, puis le virage vers le sud
@@ -25,9 +25,10 @@ const LAYOUT = {
     [320, 1910], [396, 1696], [580, 1620], [1000, 1620], [1420, 1620], [1604, 1544], [1680, 1360], [1680, 1230], [1680, 1100], [1604, 916], [1420, 840], [1000, 840], [580, 840], [396, 764], [320, 570],   // boucle 3
     [408, 348], [620, 260],
   ],
-  wide: [{ p: [1640, 260], len: 200, extra: 22 }, { p: [1000, 2240], len: 320, extra: 40 }],
-  loops: [{ p: [1560, 260] }],
-  pads: [{ p: [1250, 260], lat: -70 }, { p: [1000, 840], lat: 0 }],
+  wide: [{ p: [1640, 260], len: 560, extra: 66 }, { p: [1000, 2240], len: 320, extra: 40 }],
+  /* Looping : on y entre par la voie de gauche, on en sort encore plus à gauche ; la voie de droite permet de passer à côté. */
+  loops: [{ p: [1560, 260], lat: -34 }],
+  pads: [{ p: [1250, 260], lat: -34 }, { p: [1000, 840], lat: 0 }],
   ramps: [{ p: [3560, 2240], w: 200 }],
   /* Peu d'obstacles, et tous sur les côtés : le milieu de la piste reste libre. */
   bumpers: [{ p: [1150, 2240], lat: -122 }, { p: [850, 2240], lat: 122 }],
@@ -61,8 +62,12 @@ function nearestOn(tr, x, z) {
 /* Où est-on par rapport à la surface roulable (piste + raccourcis) ? m < 0 : dedans, à |m| du bord ; m > 0 : dehors.
    x, z = le point du tracé le plus proche ; cut = numéro du raccourci si c'est lui le plus proche, sinon -1 ;
    mainM et mi = marge et point le plus proche pour la piste seule. */
-function trackHit(tr, x, z) {
-  nearestOn(tr, x, z);
+function trackHit(tr, x, z, near) {
+  if (near === undefined) nearestOn(tr, x, z);
+  else {                                         // on connaît déjà un point de piste tout proche : on ne cherche qu'autour de lui
+    let b = 1e18, bi = near; const n = tr.N; for (let k = -14; k <= 14; k++) { const i = (near + k + n) % n, dx = tr.sx[i] - x, dz = tr.sz[i] - z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } }
+    NEAR.d = Math.sqrt(b); NEAR.i = bi;
+  }
   HIT.m = HIT.mainM = NEAR.d - tr.half[NEAR.i]; HIT.d = NEAR.d; HIT.x = tr.sx[NEAR.i]; HIT.z = tr.sz[NEAR.i]; HIT.cut = -1; HIT.j = HIT.mi = NEAR.i;
   for (const c of tr.cuts) {
     if (x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1) continue;
@@ -73,10 +78,29 @@ function trackHit(tr, x, z) {
   return HIT;
 }
 
-/* Point d'un looping : th de 0 à 2π ; la boucle monte devant l'entrée, redescend derrière, et se décale sur le côté. */
+/* Point d'un looping : th de 0 à 2π ; la boucle monte devant l'entrée, redescend derrière, et se décale sur le côté.
+   Avant 0 et après 2π, on est sur le sol, dans l'axe de l'entrée ou de la sortie. */
 function loopPoint(L, th, lat, out) {
-  const al = L.R * Math.sin(th) + L.adv * th / TAU, la = L.shift * th / TAU + lat;
-  out.x = L.x + L.ca * al - L.sa * la; out.y = L.R * (1 - Math.cos(th)); out.z = L.z + L.sa * al + L.ca * la; return out;
+  const t = Math.max(0, Math.min(TAU, th)), e = (t - Math.sin(t)) / TAU, al = L.R * (Math.sin(t) + th - t) + L.adv * e, la = L.shift * e + lat;
+  out.x = L.x + L.ca * al - L.sa * la; out.y = L.R * (1 - Math.cos(t)); out.z = L.z + L.sa * al + L.ca * la; return out;
+}
+/* Longueur de bande parcourue pour une unité de th. */
+function loopPace(L, th) {
+  const c = Math.cos(Math.max(0, Math.min(TAU, th))), k = (1 - c) / TAU; return Math.hypot(L.R * c + L.adv * k, L.R * Math.sqrt(Math.max(0, 1 - c * c)), L.shift * k);
+}
+/* Posture d'une voiture dans le looping : ses deux essieux reposent sur la bande, le centre est au milieu des deux.
+   (x, y, z) = position ; f = vers l'avant ; u = vers le haut de la voiture. */
+const LPA = { x: 0, y: 0, z: 0 }, LPB = { x: 0, y: 0, z: 0 };
+function loopPose(L, th, lat, o) {
+  const d = AXLE / loopPace(L, th); loopPoint(L, th + d, lat, LPA); loopPoint(L, th - d, lat, LPB);
+  let fx = LPA.x - LPB.x, fy = LPA.y - LPB.y, fz = LPA.z - LPB.z;
+  // la bande se décale sur le côté : la voiture reste presque droite sur elle (sinon deux roues en diagonale s'y enfonceraient)
+  const side = (-fx * L.sa + fz * L.ca) * .85; fx += L.sa * side; fz -= L.ca * side; const l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
+  // le haut est perpendiculaire à l'avant et à la largeur de la bande (qui reste horizontale)
+  let ux = -fy * L.ca, uy = fx * L.ca + fz * L.sa, uz = -fy * L.sa; const m = Math.hypot(ux, uy, uz) || 1; ux /= m; uy /= m; uz /= m;
+  const up = 1.7 - Math.cos(th) * 1.1;           // au sommet, la courbe est plus serrée : il faut décoller un peu plus la caisse
+  o.x = (LPA.x + LPB.x) / 2 + ux * up; o.y = (LPA.y + LPB.y) / 2 + uy * up; o.z = (LPA.z + LPB.z) / 2 + uz * up;
+  o.fx = fx; o.fy = fy; o.fz = fz; o.ux = ux; o.uy = uy; o.uz = uz; return o;
 }
 
 function buildTrack(def, index) {
@@ -108,7 +132,7 @@ function buildTrack(def, index) {
   // raccourcis : une ligne brisée rééchantillonnée ; g0..g1 = la partie située hors de la piste principale
   tr.cuts = LAYOUT.cuts.map((c, k) => {
     const pts = []; for (let s = 0; s < c.pts.length - 1; s++) { const a = c.pts[s], b = c.pts[s + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]), q = Math.max(1, Math.round(len / 8)); for (let j = s ? 1 : 0; j <= q; j++) pts.push([a[0] + (b[0] - a[0]) * j / q, a[1] + (b[1] - a[1]) * j / q]); }
-    const M = pts.length, cu = { k, cost: c.cost, half: 92, M, sx: new Float32Array(M), sz: new Float32Array(M), tx: new Float32Array(M), tz: new Float32Array(M), g0: -1, g1: -1 };
+    const M = pts.length, cu = { k, cost: c.cost, half: 102, M, sx: new Float32Array(M), sz: new Float32Array(M), tx: new Float32Array(M), tz: new Float32Array(M), g0: -1, g1: -1 };
     for (let j = 0; j < M; j++) { cu.sx[j] = pts[j][0]; cu.sz[j] = pts[j][1]; }
     for (let j = 0; j < M; j++) { const p = Math.max(0, j - 1), q = Math.min(M - 1, j + 1), dx = cu.sx[q] - cu.sx[p], dz = cu.sz[q] - cu.sz[p], l = Math.hypot(dx, dz) || 1; cu.tx[j] = dx / l; cu.tz[j] = dz / l; }
     cu.iA = at(c.pts[0]).i; cu.iB = at(c.pts[c.pts.length - 1]).i;
@@ -117,10 +141,20 @@ function buildTrack(def, index) {
     return cu;
   });
 
-  tr.ramps = LAYOUT.ramps.map(r => Object.assign(at(r.p, r.lat), { w: r.w || 150, len: 72, h: 24 }));
+  tr.ramps = LAYOUT.ramps.map(r => { const q = at(r.p, r.lat); return Object.assign(q, { w: 2 * half[q.i] + 4, len: 72, h: 24 }); });   // un tremplin occupe toute la largeur : on ne peut pas le prendre à moitié
   tr.pads = LAYOUT.pads.map(r => Object.assign(at(r.p, r.lat), { w: 70, len: 84 }));
-  tr.bumpers = LAYOUT.bumpers.map(r => Object.assign(at(r.p, r.lat), { r: 24, pulse: 0 }));
-  tr.loops = LAYOUT.loops.map(r => Object.assign(at(r.p, -72), { R: 85, shift: 100, adv: 60 }));
+  tr.bumpers = LAYOUT.bumpers.map(r => Object.assign(at(r.p, r.lat), { r: 29.5, pulse: 0 }));
+  tr.loops = LAYOUT.loops.map(r => Object.assign(at(r.p, r.lat), { R: 110, hw: 50, shift: -122, adv: 60, bypass: 114 }));
+  // volumes solides (rectangles au sol) : le pied du looping, et le garde-corps qui mène à son entrée
+  tr.solids = [];
+  const solid = (L, u0, w0, u1, w1, hw, rail) => {
+    const du = u1 - u0, dw = w1 - w0, len = Math.hypot(du, dw), u = (u0 + u1) / 2, w = (w0 + w1) / 2, a = L.a + Math.atan2(dw, du);
+    const s = { x: L.x + L.ca * u - L.sa * w, z: L.z + L.sa * u + L.ca * w, a, c: Math.cos(a), s: Math.sin(a), hl: len / 2, hw, rail: !!rail }; tr.solids.push(s);
+  };
+  for (const L of tr.loops) {
+    solid(L, 3, 0, L.R * .94, 0, L.hw + 3); solid(L, L.adv - L.R * .9, L.shift, L.adv - 3, L.shift, L.hw + 3);
+    const left = -(half[(L.i - 42 + N) % N] + 6) - L.lat; solid(L, -340, left, -70, -L.hw - 10, 5.5, true); solid(L, -70, -L.hw - 10, L.adv, -L.hw - 10, 5.5, true);
+  }
   tr.hazards = LAYOUT.hazards.map((r, k) => Object.assign(at(r.p, r.lat), { r: r.r, kind: def.haz[k % def.haz.length] }));
   tr.propSpots = LAYOUT.props.map(r => Object.assign(at(r.p, r.lat), { kind: r.kind }));
   tr.boxSpots = []; for (const p of LAYOUT.boxes) for (const lat of [-80, 0, 80]) tr.boxSpots.push(at(p, lat));
@@ -131,18 +165,20 @@ function buildTrack(def, index) {
   tr.blocks = [];
   const edge = (ex, ez, etx, etz, hw, cnt, closed) => {
     for (const s of [-1, 1]) {
-      let last = null;
+      let last = null, first = false;
       for (let i = 0; i <= (closed ? cnt : cnt - 1); i++) {
         const j = i % cnt, w = (typeof hw === 'number' ? hw : hw[j]) + 8, px = ex[j] - etz[j] * s * w, pz = ez[j] + etx[j] * s * w;
-        if (trackHit(tr, px, pz).m < 6 || px < 12 || px > WW - 12 || pz < 12 || pz > WH - 12) { last = null; continue; }
+        if (trackHit(tr, px, pz).m < 6 || px < 12 || px > WW - 12 || pz < 12 || pz > WH - 12) { if (last && tr.blocks.length) tr.blocks[tr.blocks.length - 1].end = true; last = null; first = true; continue; }
         if (!last) { last = [px, pz]; continue; }
         const dx = px - last[0], dz = pz - last[1], d = Math.hypot(dx, dz);
-        if (d >= 26) { tr.blocks.push({ x: (px + last[0]) / 2, z: (pz + last[1]) / 2, a: Math.atan2(dz, dx), len: d, alive: true }); last = [px, pz]; }
+        if (d >= 26) { tr.blocks.push({ x: (px + last[0]) / 2, z: (pz + last[1]) / 2, a: Math.atan2(dz, dx), len: d, alive: true, end: first }); last = [px, pz]; first = false; }
       }
     }
   };
   edge(sx, sz, tx, tz, half, N, true);
   for (const cu of tr.cuts) edge(cu.sx, cu.sz, cu.tx, cu.tz, cu.half, cu.M, false);
+  tr.ends = tr.blocks.filter(b => b.end);         // les bouts de barrière forment des coins : ils sont testés un par un
+  for (const s of tr.solids) if (s.rail) { const n = Math.max(1, Math.round(2 * s.hl / 28)), l = 2 * s.hl / n; for (let k = 0; k < n; k++) { const d = -s.hl + (k + .5) * l; tr.blocks.push({ x: s.x + s.c * d, z: s.z + s.s * d, a: s.a, len: l, alive: true, fixed: true }); } }
   return tr;
 }
 const TRACKS = THEMES.map(buildTrack);
