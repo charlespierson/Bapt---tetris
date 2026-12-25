@@ -27,6 +27,7 @@ const I18N = {
     onRacing: 'Une course est en cours. Tu joueras la prochaine.', onFull: 'La partie est complète (4 joueurs).',
     e_code: 'Tape le code à 5 caractères donné par l\'hôte.', e_nohost: 'Aucune partie trouvée avec ce code. Vérifie le code, et que l\'hôte a bien créé la partie.', e_lost: 'La connexion avec l\'hôte est perdue.',
     e_net: 'Connexion impossible. Vérifie ta connexion internet. Le jeu en ligne ne marche pas dans l\'aperçu sur claude.ai : utilise l\'adresse web du jeu ou l\'appli.',
+    install: 'Installer l\'appli', iosHint: 'Pour installer le jeu sur iPhone ou iPad : dans Safari, touche le bouton Partager, puis « Sur l\'écran d\'accueil ».',
     win: 'Victoire !', again: 'Rejouer', settings: 'Réglages', racing: 'en course', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
   en: { sub: 'Radio-controlled buggies: 4 cars, 7 laps, anything goes', players: 'Players', p1: '1 player', p2: '2 players, face to face', decor: 'Scenery', language: 'Language', next: 'Continue',
     help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. With a full gauge you can take a shortcut: it costs 50%, 75% or 100% of the gauge. Without a full gauge, the shortcut slows you down. "?" crates give an item, the green cross repairs the car.',
@@ -41,6 +42,7 @@ const I18N = {
     onRacing: 'A race is in progress. You will play the next one.', onFull: 'The game is full (4 players).',
     e_code: 'Type the 5-character code given by the host.', e_nohost: 'No game found with this code. Check the code, and that the host has created the game.', e_lost: 'The connection to the host was lost.',
     e_net: 'Could not connect. Check your internet connection. Online play does not work in the claude.ai preview: use the game\'s web address or the app.',
+    install: 'Install the app', iosHint: 'To install the game on iPhone or iPad: in Safari, tap the Share button, then "Add to Home Screen".',
     win: 'You win!', again: 'Play again', settings: 'Settings', racing: 'racing', sndOn: 'Sound: on', sndOff: 'Sound: off', nogl: 'This browser cannot display 3D (WebGL unavailable). Try a recent version of Chrome or Safari.' },
 };
 const T = k => I18N[lang][k] || k;
@@ -384,4 +386,13 @@ if (webglOk) {
   buildTrackButtons(); loadTrackWorld(track); startRace(0, 'menu'); refreshPlayers(); applyLang(); resize(); loadImages();
   addEventListener('resize', resize); requestAnimationFrame(frame);
 } else { applyLang(); $('next').disabled = true; document.querySelector('#menu .help').textContent = T('nogl'); }
+
+/* ---------- appli installable : copie locale du jeu, bouton d'installation (Android), indication pour iPhone ---------- */
+let isTop = false, installEvt = null; try { isTop = window.top === window.self; } catch (e) {}
+const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
+if (isTop && !window.Capacitor && 'serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('row-install').hidden = false; });
+addEventListener('appinstalled', () => { installEvt = null; $('row-install').hidden = true; });
+$('install').onclick = () => { if (!installEvt) return; try { installEvt.prompt(); } catch (e) {} installEvt = null; $('row-install').hidden = true; };
+if (isTop && !standalone && !window.Capacitor && location.protocol === 'https:' && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) $('ios-hint').hidden = false;
 window.__mb = { update, get cars() { return cars; }, get gstate() { return gstate; }, get debris() { return debris.length; }, get track() { return track; }, get views() { return views; }, stats, input, PSET, damageCar, explode, useItem, useBoost, TRACKS, NET };

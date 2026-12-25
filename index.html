@@ -4,8 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mini Bolides</title>
-<meta name="claude:search" content="Mini Bolides est un jeu de course de buggies télécommandés en 3D, jouable au doigt ou au clavier, seul ou à deux face à face sur le même écran. On pilote en vue poursuite, on ramasse des objets, on gère une jauge de boost et on prend des raccourcis. Un jeu de kart d'arcade coloré avec quatre décors : bac à sable, jardin, piste de terre et parking.">
+<meta name="claude:search" content="Mini Bolides est un jeu de course de buggies télécommandés en 3D, jouable au doigt ou au clavier, seul, à deux face à face sur le même écran, ou en ligne avec un code. On pilote en vue poursuite, on ramasse des objets, on gère une jauge de boost et on prend des raccourcis. Un jeu de kart d'arcade coloré avec quatre décors : bac à sable, jardin, piste de terre et parking.">
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#20242c">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mini Bolides">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap">
 <style>
 /* Mise en page : la course en 3D occupe tout l'écran (un écran par joueur, celui du haut retourné à deux),
@@ -142,6 +150,8 @@ ol.rank .time{color:var(--muted);font-variant-numeric:tabular-nums}
       <div class="join"><input id="on-code" type="text" inputmode="text" maxlength="5" placeholder="CODE" aria-label="Code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button class="ghost" id="on-join" type="button" data-t="onJoin">Rejoindre</button></div>
     </div>
     <div class="wait" id="on-msg" role="status" hidden></div>
+    <div class="row" id="row-install" hidden><button class="ghost" id="install" type="button" data-t="install">Installer l'appli</button></div>
+    <div class="help" id="ios-hint" data-t="iosHint" hidden></div>
     <div class="help"><span data-t="help"></span><span class="keys" data-t="keys"></span></div>
   </div>
 </div>
