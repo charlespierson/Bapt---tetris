@@ -226,9 +226,9 @@ function stepRemote(c, dt) {
   const fx = Math.cos(c.a), fz = Math.sin(c.a);
   if (((f & 64) || c.boost > 0) && live && !c.air && (c.dustT -= dt) <= 0) {
     c.dustT = .05; puff(c.x - fx * 38, 8, c.z - fz * 38, c.boost > 0 ? 0xffcf5a : track.def.theme.dust, 1, 40, 8, .5, 30, -30);
-    if (f & 64) for (const s of [-1, 1]) skidMark(c.x - fx * 27 - fz * 25 * s, c.z - fz * 27 + fx * 25 * s, 5);
+    if (f & 64) { const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 9 + sv * .022); }
   }
-  if (c.stage >= 1 && (c.smokeT -= dt) <= 0) { c.smokeT = .26 - .05 * c.stage; puff(c.x, 30 + c.y, c.z, c.stage >= 2 ? 0x55565e : 0xa9a9b2, 1, 20, 5 + 2 * c.stage, .8, 60, -70); }
+  if (c.stage >= 1 && (c.smokeT -= dt) <= 0) { c.smokeT = .2 - .04 * c.stage; damageSmoke(c); }
 }
 
 /* ---------- envoi, et suivi à chaque image ---------- */

@@ -2,8 +2,9 @@
 /* Monde 3D (Three.js) : sol, route, raccourcis, barrières, ciel et décors peints, voitures, particules, débris, caméras (poursuite ou dessus). */
 let renderer = null, scene, sunLight, hemiLight, worldGroup = null, dynGroup = null, groundMat, roadMesh = null, skyMesh = null, spriteMesh = null, maxAniso = 4;
 let blockMesh = null, puffMesh = null, glowMesh = null, skidMesh = null, scorchMesh = null, bumperVis = [], gateVis = [], padTex = null, skidN = 0, scorchN = 0;
-const puffs = [], debris = [], flashes = [], MAXP = 420, MAXSKID = 700, MAXSCORCH = 90, TOP_TILT = .62;
-const IMG = { ground: [], road: [], sky: [], props: [] }, TEX = { ground: [], sky: [], props: [] }, FOGC = [], CARART = { geo: null, tex: null };
+const puffs = [], debris = [], flashes = [], MAXP = 420, MAXSKID = 700, MAXSCORCH = 90, DEBRIS_TRIS = 45000, TOP_TILT = .62;
+const IMG = { ground: [], road: [], sky: [], props: [] }, TEX = { ground: [], sky: [], props: [] }, FOGC = [], CARART = { body: null, shell: null, shadow: null, wheels: null, mat: null, rad: 14 };
+let pmrem = null, envI = 0, carLite = false; const ENVRT = [];
 const GROUND_SIZE = 90000, GROUND_TILE = 620, SKY_R = 15000, SKY_H = SKY_R * Math.PI / (2688 / 1152);
 const GLOW = new Set([0xff8a1f, 0xffd24a, 0xffcf5a, 0xff9a2a, 0xffffff, 0x9fe8ff, 0x35d873, 0xffc23d, 0x4fd8ff]);
 const geoCache = {}, matCache = {};
@@ -43,8 +44,12 @@ function vcMat() { return matCache.vc || (matCache.vc = new THREE.MeshLambertMat
 function merged(root, mat) { const m = new THREE.Mesh(mergeGeo(root), mat || vcMat()); m.castShadow = true; return m; }
 
 /* ---------- initialisation ---------- */
+/* Marques au sol (traces de pneus, brûlures) : des taches aux bords fondus, sans contour net. */
+function softDisc() {
+  return geoCache.soft || (geoCache.soft = canvasTex(64, 64, (c, w) => { const g = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); g.addColorStop(0, '#fff'); g.addColorStop(.55, '#d8d8d8'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, w, w); }));
+}
 function makeMarks(max, opacity) {
-  const m = new THREE.InstancedMesh(flatCircle(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), max);
+  const m = new THREE.InstancedMesh(flatCircle(), new THREE.MeshBasicMaterial({ color: 0xffffff, alphaMap: softDisc(), transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), max);
   m.frustumCulled = false; m.renderOrder = 3; m.setColorAt(0, _c.set(0x000000)); _m.makeScale(0, 0, 0); for (let i = 0; i < max; i++) m.setMatrixAt(i, _m); return m;
 }
 function initWorld(canvas) {
@@ -63,18 +68,16 @@ function initWorld(canvas) {
   skyMesh = new THREE.Mesh(new THREE.CylinderGeometry(SKY_R, SKY_R, SKY_H, 48, 1, true), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false }));
   skyMesh.renderOrder = -10; skyMesh.frustumCulled = false; skyMesh.visible = false; skyMesh.userData.g = .9; scene.add(skyMesh);
 
-  puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), MAXP);
-  puffMesh.frustumCulled = false; puffMesh.setColorAt(0, _c.set(0xffffff)); puffMesh.count = 0; scene.add(puffMesh);
-  glowMesh = new THREE.InstancedMesh(puffMesh.geometry, new THREE.MeshBasicMaterial({ color: 0xffffff }), MAXP);
-  glowMesh.frustumCulled = false; glowMesh.setColorAt(0, _c.set(0xffffff)); glowMesh.count = 0; scene.add(glowMesh);
-  skidMesh = makeMarks(MAXSKID, .3); scorchMesh = makeMarks(MAXSCORCH, .5); scene.add(skidMesh, scorchMesh);
+  puffMesh = makeFxMesh(FX_SMOKE_FS, THREE.NormalBlending, true); glowMesh = makeFxMesh(FX_GLOW_FS, THREE.AdditiveBlending, false); scene.add(puffMesh, glowMesh);
+  skidMesh = makeMarks(MAXSKID, .42); scorchMesh = makeMarks(MAXSCORCH, .62); scene.add(skidMesh, scorchMesh);
 }
 function setShadows(on) { sunLight.castShadow = on; }
 function setShadowSize(n) { const sh = sunLight.shadow; if (sh.mapSize.x === n) return; sh.mapSize.set(n, n); if (sh.map) { sh.map.dispose(); sh.map = null; } }
 function resizeWorld(CW, CH, dpr) { renderer.setPixelRatio(dpr); renderer.setSize(CW, CH, false); }
 
 /* ---------- traces au sol : dérapages (elles s'effacent en étant recyclées) et brûlures (elles restent) ---------- */
-function skidMark(x, z, r, hex) { const i = skidN++ % MAXSKID; skidMesh.setMatrixAt(i, _m.makeScale(r, 1, r).setPosition(x, 1.1, z)); skidMesh.setColorAt(i, _c.set(hex || 0x1e1610)); skidMesh.instanceMatrix.needsUpdate = true; skidMesh.instanceColor.needsUpdate = true; }
+/* Une trace de pneu : une tache allongée dans le sens de la marche (ang), longue de 2 × len. */
+function skidMark(x, z, r, hex, ang, len) { const i = skidN++ % MAXSKID; skidMesh.setMatrixAt(i, _m.makeRotationY(-(ang || 0)).scale(_s.set(len || r, 1, r)).setPosition(x, 1.1, z)); skidMesh.setColorAt(i, _c.set(hex || 0x1e1610)); skidMesh.instanceMatrix.needsUpdate = true; skidMesh.instanceColor.needsUpdate = true; }
 function scorchMark(x, z, r, hex) { const i = scorchN++ % MAXSCORCH; scorchMesh.setMatrixAt(i, _m.makeScale(r, 1, r).setPosition(x, 1.3, z)); scorchMesh.setColorAt(i, _c.set(hex || 0x0f0c0a)); scorchMesh.instanceMatrix.needsUpdate = true; scorchMesh.instanceColor.needsUpdate = true; }
 
 /* ---------- voitures ---------- */
@@ -99,34 +102,79 @@ function makeCarVis(ci) {
   proc.add(shell);
   const wheels = [];
   for (const [x, z] of [[27, -25], [27, 25], [-27, -25], [-27, 25]]) {
-    const g = new THREE.Group(); g.position.set(x, 14, z); const tyre = new THREE.Mesh(wheelGeo(), vcMat()); tyre.castShadow = true; g.add(tyre); proc.add(g); wheels.push({ g, tyre });
+    const g = new THREE.Group(); g.position.set(x, 14, z); const tyre = new THREE.Mesh(wheelGeo(), vcMat()); tyre.castShadow = true; g.add(tyre); root.add(g); wheels.push({ g, tyre, y0: 14, rad: 14 });
   }
   const shield = new THREE.Mesh(sphGeo(), new THREE.MeshBasicMaterial({ color: 0x7fe6ff, transparent: true, opacity: .3, depthWrite: false }));
   shield.scale.setScalar(60); shield.position.y = 26; shield.visible = false; root.add(shield);
   const flame = grp(cylMesh(0, 9, 34, 8, basic(0xffcf5a, 1), 0, 0, 0), cylMesh(0, 5.5, 22, 8, basic(0xffffff, 1), 0, 4, 0)); flame.rotation.z = Math.PI / 2; flame.position.set(-62, 20, 0); flame.visible = false; root.add(flame);
   const ring = new THREE.Mesh(geoCache.ring || (geoCache.ring = new THREE.RingGeometry(44, 54, 30)), new THREE.MeshBasicMaterial({ color: colr.hex, transparent: true, opacity: .8, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.renderOrder = 4;
-  const v = { root, proc, shell, shellMat, wheels, shield, flame, ring, hex: colr.hex, tint: new THREE.Color(colr.hex).multiplyScalar(.94), model: null, modelMat: null };
+  const v = { root, proc, shell, shellMat, wheels, shield, flame, ring, ci, hex: colr.hex, model: null, mshell: null, caster: null, modelMat: null, flameT: 0 };
   attachCarModel(v); return v;
 }
-/* Le buggy modélisé : une carrosserie blanche que l'on teinte à la couleur du joueur. */
+/* Le buggy modélisé : un châssis, une carrosserie qui peut s'envoler, et quatre roues séparées qui tournent et braquent.
+   Le fichier est déjà aux mesures du jeu : avant vers +x, roues posées sur y = 0, chaque roue centrée sur son axe. */
 function loadCarModel(done) {
   if (!THREE.GLTFLoader || typeof BUGGY_GLB === 'undefined') return;
   const bin = atob(BUGGY_GLB), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   new THREE.GLTFLoader().parse(buf.buffer, '', g => {
-    let mesh = null; g.scene.traverse(o => { if (o.isMesh && !mesh) mesh = o; }); if (!mesh || !mesh.material.map) return;
-    const geo = mesh.geometry.clone(); geo.rotateY(Math.PI); geo.scale(96, 96, 96); geo.translate(0, .376 * 96, 0);   // avant vers +x, roues posées au sol, 92 de long
-    const tex = mesh.material.map; tex.encoding = THREE.LinearEncoding; tex.anisotropy = maxAniso; tex.needsUpdate = true;
-    CARART.geo = geo; CARART.tex = tex; done();
+    const part = {}; g.scene.traverse(o => { if (o.isMesh) part[o.name] = o; });
+    const ws = [0, 1, 2, 3].map(i => part['wheel' + i]); if (!part.body || !part.shell || ws.some(w => !w) || !part.body.material.map) return;
+    const m = part.body.material; for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t) { t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.needsUpdate = true; }
+    m.metalnessMap = null; m.metalness = 0; m.envMapIntensity = .3;      // une peinture brillante, pas un miroir : les reflets du ciel restent discrets
+    CARART.body = part.body.geometry; CARART.shell = part.shell.geometry; CARART.shadow = part.shadow ? part.shadow.geometry : null; CARART.mat = m; CARART.wheels = ws.map(w => ({ geo: w.geometry, pos: w.position.clone() }));
+    ws[0].geometry.computeBoundingBox(); CARART.rad = ws[0].geometry.boundingBox.max.y; done();
   }, () => {});
 }
+/* La peinture : les zones rouges de la texture prennent la couleur du joueur, en gardant leurs ombres et leurs reflets.
+   0.62 est la luminosité habituelle de la peinture dans la texture : à cette valeur, on obtient exactement la couleur demandée. */
+const PAINT = [0xdb1a1d, 0x1c5fe6, 0xf7b400, 0x16a34f];
+const PAINT_GLSL = `#ifdef USE_MAP
+  vec4 texelColor = texture2D( map, vUv );
+  vec3 tc = texelColor.rgb; float prel = (tc.r - max(tc.g, tc.b)) / max(tc.r, 0.001);
+  float isPaint = smoothstep(0.45, 0.7, prel) * smoothstep(0.06, 0.16, tc.r);
+  texelColor.rgb = mix(tc, min(vec3(1.0), mix(vec3(tc.r), uPaint * (tc.r / 0.62), min(1.0, prel * 1.08))), isPaint);
+  diffuseColor *= texelColor;
+#endif`;
+function paintMat(ci) {
+  const m = CARART.mat.clone(), u = { uPaint: { value: new THREE.Color(PAINT[ci]) } };
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); sh.fragmentShader = 'uniform vec3 uPaint;\n' + sh.fragmentShader.replace('#include <map_fragment>', PAINT_GLSL); };
+  return m;
+}
+/* L'ombre est dessinée à partir d'une silhouette très simplifiée de la voiture (invisible à l'écran) : bien moins de triangles à calculer que le modèle détaillé. */
+const CASTER_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 function attachCarModel(v) {
-  if (!CARART.geo || v.model) return;
-  v.modelMat = new THREE.MeshLambertMaterial({ map: CARART.tex, color: v.tint.clone() }); v.model = new THREE.Mesh(CARART.geo, v.modelMat); v.model.castShadow = true; v.root.add(v.model); v.proc.visible = false;
+  if (!CARART.body || v.model) return;
+  const own = !CARART.shadow;                     // sans silhouette dans le fichier, le modèle détaillé projette lui-même son ombre
+  v.modelMat = paintMat(v.ci); if (carLite) v.modelMat.normalMap = null; v.model = new THREE.Mesh(CARART.body, v.modelMat); v.mshell = new THREE.Mesh(CARART.shell, v.modelMat); v.model.castShadow = v.mshell.castShadow = own; v.root.add(v.model, v.mshell); v.proc.visible = false;
+  if (!own) { v.caster = new THREE.Mesh(CARART.shadow, CASTER_MAT); v.caster.castShadow = true; v.root.add(v.caster); }
+  v.wheels.forEach((w, i) => { const q = CARART.wheels[i]; w.tyre.geometry = q.geo; w.tyre.material = v.modelMat; w.tyre.castShadow = own; w.g.position.copy(q.pos); w.y0 = q.pos.y; w.rad = CARART.rad; });
+}
+/* La carrosserie ou le châssis détaché, prêt à être lancé comme débris (le centre du débris est à mi-hauteur de la pièce). */
+function loosePart(v, shell) {
+  const g = shell ? CARART.shell : CARART.body, m = new THREE.Mesh(g, v.modelMat); m.position.y = shell ? -27 : -15; const h = grp(m); h.userData.rest = shell ? 17 : 7; h.userData.cost = g.index.count / 3; return h;
+}
+/* Une roue détachée (dégâts, épave), prête à être lancée comme débris. */
+function looseWheel(v, i) {
+  const w = v.wheels[i], wm = new THREE.Mesh(w.tyre.geometry, w.tyre.material); wm.castShadow = true; wm.rotation.x = Math.PI / 2; const m = grp(wm); m.userData.rest = w.rad * .46; m.userData.cost = v.model ? w.tyre.geometry.index.count / 3 : 0; return m;
 }
 function resetCarVis(v) {
   v.shell.visible = true; v.shell.rotation.set(0, 0, 0); v.shellMat.color.set(0xffffff); for (const w of v.wheels) w.g.visible = true;
-  if (v.model) { v.modelMat.color.copy(v.tint); v.model.rotation.set(0, 0, 0); }
+  if (v.model) { v.modelMat.color.setScalar(1); v.mshell.visible = true; v.mshell.rotation.set(0, 0, 0); v.mshell.position.y = 0; if (v.caster) v.caster.scale.y = 1; }
+}
+/* Les reflets des carrosseries : le ciel du décor, flouté (calculé une fois par décor). */
+function setCarEnv(i) {
+  envI = i;
+  if (!carLite && !ENVRT[i] && IMG.sky[i]) {
+    if (!pmrem) pmrem = new THREE.PMREMGenerator(renderer);
+    const t = new THREE.Texture(IMG.sky[i]); t.mapping = THREE.EquirectangularReflectionMapping; t.needsUpdate = true; ENVRT[i] = pmrem.fromEquirectangular(t); t.dispose();
+  }
+  scene.environment = !carLite && ENVRT[i] ? ENVRT[i].texture : null;
+}
+/* Rendu allégé des voitures pour les appareils qui peinent : sans relief fin ni reflets du ciel (formes, couleurs et roues restent identiques). */
+function setCarDetail(lite) {
+  carLite = lite; for (const v of carVis) if (v && v.modelMat) { v.modelMat.normalMap = lite ? null : CARART.mat.normalMap; v.modelMat.needsUpdate = true; }
+  setCarEnv(envI);
 }
 function syncCar(c, dt, time) {
   const v = c.vis, dead = c.dead > 0;
@@ -141,30 +189,82 @@ function syncCar(c, dt, time) {
   if (c.loop) c.pitchV = pitch; else c.pitchV += (pitch - c.pitchV) * Math.min(1, dt * 12);
   c.rollV += (roll - c.rollV) * Math.min(1, dt * 10);
   v.root.rotation.set(c.rollV + c.tumble, -c.a, c.pitchV);
-  const spin = (c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a)) * dt / 14;
-  for (let i = 0; i < 4; i++) { const w = v.wheels[i]; w.tyre.rotation.z -= spin; if (i < 2) w.g.rotation.y = -c.steerV * .45; }
+  const run = (c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a)) * dt, grounded = !c.air && !c.loop;
+  for (let i = 0; i < 4; i++) { const w = v.wheels[i]; w.tyre.rotation.z -= run / w.rad; if (i < 2) w.g.rotation.y = -c.steerV * .5; w.g.position.y = w.y0 - (grounded ? Math.max(-3, Math.min(3, c.sus)) : -2.5); }
   v.shield.visible = c.shield > 0; if (c.shield > 0) v.shield.scale.setScalar(60 + Math.sin(time * 9) * 2.5);
-  v.flame.visible = c.boost > 0 && !dead; if (v.flame.visible) { const k = .8 + Math.random() * .5; v.flame.scale.set(1, k * Math.min(1.5, .6 + (c.boostPow || 1.5) * .35), 1); }
+  const fire = c.boost > 0 && !dead, pow = Math.min(1.5, .6 + (c.boostPow || 1.5) * .35);
+  v.flame.visible = fire && !v.model; if (v.flame.visible) v.flame.scale.set(1, (.8 + Math.random() * .5) * pow, 1);
+  if (fire && v.model) {                          // la flamme du turbo : une traînée de lueurs à la sortie de l'échappement, blanche au cœur puis dorée
+    const ca = Math.cos(c.a), sa = Math.sin(c.a); v.flameT -= dt;
+    for (let n = 0; v.flameT <= 0 && n < 3; n++) { v.flameT += .016; const d = 47 + Math.random() * 9; puff(c.x - ca * d, c.y + 17 + Math.random() * 3, c.z - sa * d, Math.random() < .35 ? 0xffffff : 0xffcf5a, 1, 16, 5.2 * pow, .15 + Math.random() * .1, 0, 0); }
+    if (v.flameT < -.1) v.flameT = 0;
+  }
 }
 
-/* ---------- particules (petits volumes facettés) ---------- */
-function puff(x, y, z, hex, n, spd, r, life, vy, grav) {
+/* ---------- particules : des panneaux toujours tournés vers la caméra, aux bords fondus ----------
+   Fumée et poussière : une volute peinte, qui grossit et s'efface. Étincelles et flammes : un halo lumineux qui s'ajoute à l'image. */
+const FX_VS = `attribute vec4 iPos; attribute vec4 iCol; attribute float iRot; varying vec2 vUv; varying vec4 vCol;
+#include <fog_pars_vertex>
+void main() {
+  float c = cos(iRot), s = sin(iRot); vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * iPos.w;
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vec3 ctr = iPos.xyz; ctr.y = max(ctr.y, iPos.w * 0.5);          // jamais à moitié enfoncé dans le sol
+  vec4 mvPosition = viewMatrix * vec4(ctr + right * q.x + up * q.y, 1.0); gl_Position = projectionMatrix * mvPosition; vUv = position.xy * 0.5 + 0.5; vCol = iCol;
+  #include <fog_vertex>
+}`;
+const FX_SMOKE_FS = `uniform sampler2D map; varying vec2 vUv; varying vec4 vCol;
+#include <fog_pars_fragment>
+void main() {
+  vec4 t = texture2D(map, vUv); float a = t.a * vCol.a; if (a < 0.004) discard;
+  gl_FragColor = vec4(vCol.rgb * (0.6 + 0.55 * t.r), a);
+  #include <fog_fragment>
+}`;
+const FX_GLOW_FS = `varying vec2 vUv; varying vec4 vCol;
+void main() {
+  float d = length(vUv - 0.5) * 2.0, a = pow(max(0.0, 1.0 - d), 1.7) * vCol.a; if (a < 0.004) discard;
+  gl_FragColor = vec4(mix(vCol.rgb, vec3(1.0), pow(max(0.0, 1.0 - d * 1.7), 2.0) * 0.75), a);
+}`;
+function smokeTex() {                             // une volute : des boules de coton qui se chevauchent, plus claires sur le dessus
+  return canvasTex(128, 128, g => {
+    const R = seeded(4711);
+    for (let i = 0; i < 16; i++) {
+      const a = R() * TAU, d = R() * 21, r = 19 + R() * 17, x = 64 + Math.cos(a) * d, y = 66 + Math.sin(a) * d * .85;
+      const gr = g.createRadialGradient(x, y - r * .3, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.5)'); gr.addColorStop(.55, 'rgba(190,190,190,.3)'); gr.addColorStop(1, 'rgba(120,120,120,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    }
+  });
+}
+function makeFxMesh(fs, blending, smoke) {
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  const pos = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4), col = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4), rot = new THREE.InstancedBufferAttribute(new Float32Array(MAXP), 1);
+  for (const a of [pos, col, rot]) a.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('iPos', pos); g.setAttribute('iCol', col); g.setAttribute('iRot', rot); g.instanceCount = 0;
+  const mat = new THREE.ShaderMaterial({ uniforms: smoke ? THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: null } }]) : {}, vertexShader: smoke ? FX_VS : FX_VS.replace(/#include <fog_\w+>/g, ''), fragmentShader: fs,
+    fog: smoke, transparent: true, depthWrite: false, blending });
+  if (smoke) mat.uniforms.map.value = smokeTex();
+  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = smoke ? 6 : 7; m.userData.fx = { pos, col, rot }; return m;
+}
+function puff(x, y, z, hex, n, spd, r, life, vy, grav, alpha) {
+  const glow = GLOW.has(hex);
   for (let k = 0; k < n; k++) {
     if (puffs.length >= MAXP) puffs.shift();
     const a = Math.random() * TAU, v = spd * (.3 + Math.random() * .7);
-    puffs.push({ x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: (vy || 0) * (.5 + Math.random() * .8), g: grav === undefined ? -40 : grav, r: r * (.6 + Math.random() * .8), life, max: life, col: hex, rot: Math.random() * 6 });
+    puffs.push({ x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: (vy || 0) * (.5 + Math.random() * .8), g: grav === undefined ? -40 : grav, r: r * (.6 + Math.random() * .8), life, max: life, col: hex, rot: Math.random() * 6, spin: (Math.random() - .5) * 2.4, kind: glow ? 1 : 0, al: alpha || .78 });
   }
 }
 /* ---------- débris (pièces de voiture, blocs de barrière...) qui restent sur la piste ---------- */
 function addDebris(o, x, y, z, vx, vy, vz, rest) {
   o.position.set(x, y, z); dynGroup.add(o);
-  debris.push({ o, vx, vy, vz, rx: (Math.random() - .5) * 16, ry: (Math.random() - .5) * 10, rz: (Math.random() - .5) * 16, h: rest || 5, live: true });
+  debris.push({ o, vx, vy, vz, rx: (Math.random() - .5) * 16, ry: (Math.random() - .5) * 10, rz: (Math.random() - .5) * 16, h: rest || 5, live: true, cost: o.userData.cost || 0 });
   if (debris.length > 90) dynGroup.remove(debris.shift().o);
+  // les pièces détaillées (carrosseries, châssis, roues) coûtent cher à dessiner : au-delà d'un certain total, les plus anciennes disparaissent
+  let tot = 0; for (const d of debris) tot += d.cost;
+  for (let i = 0; tot > DEBRIS_TRIS && i < debris.length - 1; i++) if (debris[i].cost) { tot -= debris[i].cost; dynGroup.remove(debris[i].o); debris.splice(i--, 1); }
 }
 function flash(x, y, z, r, hex, dur, ring) {
-  const m = ring ? new THREE.Mesh(geoCache.fring || (geoCache.fring = new THREE.RingGeometry(.82, 1, 40)), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide }))
-    : new THREE.Mesh(sphGeo(), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: .9, depthWrite: false }));
-  if (ring) m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); dynGroup.add(m); flashes.push({ m, t: 0, dur, r });
+  if (!ring) { if (puffs.length >= MAXP) puffs.shift(); puffs.push({ x, y, z, vx: 0, vz: 0, vy: 0, g: 0, r, life: dur, max: dur, col: hex, rot: 0, spin: 0, kind: 2 }); return; }
+  const m = new THREE.Mesh(geoCache.fring || (geoCache.fring = new THREE.RingGeometry(.82, 1, 40)), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); dynGroup.add(m); flashes.push({ m, t: 0, dur, r });
 }
 
 /* ---------- barrières ---------- */
@@ -353,7 +453,7 @@ function refreshTextures(tr) {
     const d = x.getImageData(0, Math.min(63, Math.round((th.skyG + .035) * 64)), 32, 1).data; let r = 0, g = 0, b = 0; for (let k = 0; k < 32; k++) { r += d[k * 4]; g += d[k * 4 + 1]; b += d[k * 4 + 2]; }
     FOGC[i] = new THREE.Color(r / 32 / 255, g / 32 / 255, b / 32 / 255);
   }
-  skyMesh.visible = !!TEX.sky[i]; skyMesh.userData.g = th.skyG;
+  skyMesh.visible = !!TEX.sky[i]; skyMesh.userData.g = th.skyG; setCarEnv(i);
   if (TEX.sky[i]) { skyMesh.material.map = TEX.sky[i]; skyMesh.material.needsUpdate = true; const top = ART[i].top; scene.background.setRGB(top[0] / 255, top[1] / 255, top[2] / 255); scene.fog.color.copy(FOGC[i]); }
   else { scene.background.set(th.sky); scene.fog.color.set(th.sky); }
   if (IMG.props[i] && !TEX.props[i]) { const t = new THREE.Texture(IMG.props[i]); t.anisotropy = maxAniso; t.needsUpdate = true; TEX.props[i] = t; }
@@ -406,13 +506,15 @@ function resetTrackWorld(tr) {
 function updateWorldFx(dt, time, tr) {
   let n = 0, ng = 0;
   for (let k = puffs.length - 1; k >= 0; k--) { const p = puffs[k]; p.life -= dt; if (p.life <= 0) { puffs.splice(k, 1); continue; } p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < 2) { p.y = 2; p.vy *= -.3; } const d = 1 - 2.5 * dt; p.vx *= d; p.vz *= d; }
+  const S = puffMesh.userData.fx, G = glowMesh.userData.fx;
   for (const p of puffs) {
-    const f = p.life / p.max, s = p.r * Math.min(1, (1 - f) * 7 + .25) * Math.min(1, f * 2.2);
-    _e.set(p.rot, p.rot * 1.7, 0); _q.setFromEuler(_e); _p.set(p.x, p.y, p.z); _s.set(s, s, s); _m.compose(_p, _q, _s); _c.set(p.col);
-    if (GLOW.has(p.col)) { glowMesh.setMatrixAt(ng, _m); glowMesh.setColorAt(ng, _c); ng++; } else { puffMesh.setMatrixAt(n, _m); puffMesh.setColorAt(n, _c); n++; }
+    const f = p.life / p.max, u = 1 - f; let F, i, size, alpha;
+    if (p.kind === 0) { F = S; i = n++; size = p.r * (1.5 + 2.3 * Math.sqrt(u)); alpha = p.al * Math.min(1, u * 9) * Math.min(1, f * 1.7); }          // fumée, poussière : grossit et s'efface
+    else if (p.kind === 1) { F = G; i = ng++; size = p.r * (1.1 + 1.5 * f); alpha = Math.min(1, f * 2.2); }                                          // étincelle, flamme : rétrécit
+    else { F = G; i = ng++; size = p.r * (.45 + .95 * Math.sqrt(u)); alpha = .85 * f; }                                                                // éclair d'explosion
+    F.pos.setXYZW(i, p.x, p.y, p.z, size); _c.set(p.col); F.col.setXYZW(i, _c.r, _c.g, _c.b, alpha); F.rot.setX(i, p.rot + p.spin * (p.max - p.life));
   }
-  puffMesh.count = n; puffMesh.instanceMatrix.needsUpdate = true; puffMesh.instanceColor.needsUpdate = true;
-  glowMesh.count = ng; glowMesh.instanceMatrix.needsUpdate = true; glowMesh.instanceColor.needsUpdate = true;
+  for (const [m, k] of [[puffMesh, n], [glowMesh, ng]]) { const F = m.userData.fx; m.geometry.instanceCount = k; F.pos.needsUpdate = F.col.needsUpdate = F.rot.needsUpdate = true; }
   for (const d of debris) {
     if (!d.live) continue; const o = d.o;
     d.vy -= GRAV * dt; o.position.x += d.vx * dt; o.position.y += d.vy * dt; o.position.z += d.vz * dt;
@@ -471,5 +573,9 @@ function renderView(V, CH, gaugeFull) {
   const sh = sunLight.shadow, B = V.sb; sunLight.target.position.set(V.fx, 0, V.fz); sunLight.position.set(V.fx - 650, 1500, V.fz - 560); sunLight.target.updateMatrixWorld();
   if (sh.camera.right !== B) { sh.camera.left = -B; sh.camera.right = B; sh.camera.top = B; sh.camera.bottom = -B; sh.camera.updateProjectionMatrix(); }
   skyMesh.position.set(V.cam.position.x, V.cam.position.y + SKY_H * (skyMesh.userData.g - .5), V.cam.position.z);
-  setGates(gaugeFull); renderer.render(scene, V.cam);
+  const hid = []; if (V.p >= 0) for (const v of carVis) {
+    if (!v || v.ci === V.ci || !v.root.visible) continue; const dx = v.root.position.x - V.cam.position.x, dz = v.root.position.z - V.cam.position.z;
+    if (dx * dx + dz * dz < 150 * 150 && V.cam.position.y < 160) { v.root.visible = false; hid.push(v); }   // une voiture collée à la caméra ne doit pas boucher la vue
+  }
+  setGates(gaugeFull); renderer.render(scene, V.cam); for (const v of hid) v.root.visible = true;
 }

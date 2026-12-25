@@ -7,7 +7,7 @@ const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const ITEM_COL = { recharge: '#12b5f5', missile: '#e5383b', oil: '#30323c', mine: '#565c6b', shield: '#1fb7b0', shock: '#a04be0' };
 const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b' };
 let CW = 1, CH = 1, dpr = 1, dprCap = 2, safe = { t: 0, r: 0, b: 0, l: 0 };
-let lang = 'fr', humans = 1, online = false, lowShadow = false, perfT = 0, perfN = 0, lastSorted = null, cardKind = null, setOpen = false;
+let lang = 'fr', humans = 1, online = false, lowShadow = false, liteCars = false, perfT = 0, perfN = 0, lastSorted = null, cardKind = null, setOpen = false;
 const cardHtml = ['', ''];
 let views = [];                                  // un écran par joueur, ou la vue d'ensemble derrière le menu
 const VIEW = { m: newView(), 0: newView(), 1: newView() }, miniCache = {};
@@ -362,8 +362,8 @@ function frame(ts) {
   }
   if (views.length === 2) { hctx.fillStyle = '#0d1020'; hctx.fillRect(0, views[0].y - 2, CW, 4); }
   engineSound(cars, gstate === 'race' || gstate === 'countdown');
-  // si l'appareil peine, on allège : d'abord les ombres, puis la finesse de l'image
-  if (gstate === 'race' && raw < .5 && !window.__noAdapt) { perfT += raw; perfN++; if (perfT > 3) { if (perfT / perfN > .027) { if (!lowShadow) { lowShadow = true; setShadows(false); } else if (dprCap > 1) { dprCap = 1; resize(); } } perfT = perfN = 0; } }
+  // si l'appareil peine, on allège : d'abord le rendu des voitures (relief, reflets), puis les ombres, puis la finesse de l'image
+  if (gstate === 'race' && raw < .5 && !window.__noAdapt) { perfT += raw; perfN++; if (perfT > 3) { if (perfT / perfN > .027) { if (!liteCars) { liteCars = true; setCarDetail(true); } else if (!lowShadow) { lowShadow = true; setShadows(false); } else if (dprCap > 1) { dprCap = 1; resize(); } } perfT = perfN = 0; } }
   requestAnimationFrame(frame);
 }
 

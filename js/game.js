@@ -50,19 +50,27 @@ function refreshVis(c) {
   if (c.stage >= 1) { v.shell.rotation.set(.07, 0, -.06); v.shellMat.color.setScalar(.68); }
   if (c.stage >= 2) v.shell.visible = false;
   if (c.stage >= 3 && c.wheelOff >= 0) v.wheels[c.wheelOff].g.visible = false; else c.wheelOff = -1;
-  if (v.model) { v.modelMat.color.copy(v.tint).multiplyScalar(c.stage >= 2 ? .5 : c.stage >= 1 ? .74 : 1); v.model.rotation.set(c.stage >= 2 ? .07 : 0, 0, c.stage >= 2 ? -.05 : 0); }   // le buggy modélisé s'assombrit et se déforme
+  if (v.model) {                                 // le buggy modélisé : la carrosserie se déboîte, puis s'envole et laisse le châssis nu
+    v.modelMat.color.setScalar(c.stage >= 2 ? .74 : c.stage >= 1 ? .86 : 1);
+    if (c.stage >= 2) { v.mshell.visible = false; if (v.caster) v.caster.scale.y = .55; } else if (c.stage >= 1) { v.mshell.rotation.set(.07, 0, -.055); v.mshell.position.y = 1.5; }
+  }
+}
+/* Une voiture abîmée fume par l'arrière : un filet clair au début, une fumée noire quand elle est très touchée. Assez légère pour ne pas cacher la voiture. */
+function damageSmoke(c) {
+  const fx = Math.cos(c.a), fz = Math.sin(c.a);
+  puff(c.x - fx * 26, 34 + c.y, c.z - fz * 26, c.stage >= 3 ? 0x34353b : c.stage >= 2 ? 0x5d5e66 : 0xb9bac2, 1, 14, 3.2 + 1.3 * c.stage, .75, 85, -60, .32 + .07 * c.stage);
 }
 function throwWheel(c, w, spd) {
   const fx = Math.cos(c.a), fz = Math.sin(c.a), lx = w < 2 ? 27 : -27, lz = w % 2 ? 25 : -25, sgn = w % 2 ? 1 : -1;
-  const wm = new THREE.Mesh(wheelGeo(), vcMat()); wm.castShadow = true; wm.rotation.x = Math.PI / 2; const m = grp(wm);
-  addDebris(m, c.x + fx * lx - fz * lz, c.y + 14, c.z + fz * lx + fx * lz, c.vx * .6 - fz * sgn * spd + rnd(80), 260 + Math.random() * 160, c.vz * .6 + fx * sgn * spd + rnd(80), 6.5);
+  const m = looseWheel(c.vis, w);
+  addDebris(m, c.x + fx * lx - fz * lz, c.y + 14, c.z + fz * lx + fx * lz, c.vx * .6 - fz * sgn * spd + rnd(80), 260 + Math.random() * 160, c.vz * .6 + fx * sgn * spd + rnd(80), m.userData.rest);
   debris[debris.length - 1].flat = true;
 }
 function applyStage(c, st, wheel) {
   const v = c.vis;
   if (st === 1) { puff(c.x, 26, c.z, 0xffd24a, 6, 150, 3, .35, 120, 600); if (c.human) sfx.part(); }
   else if (st === 2) {                           // la carrosserie s'envole
-    if (v.model) for (let i = 0; i < 3; i++) { const pm = boxMesh(30 + Math.random() * 16, 3, 20 + Math.random() * 10, lam(c.color.hex), 0, 0, 0); pm.castShadow = true; pm.rotation.y = Math.random() * 3; addDebris(pm, c.x, c.y + 30, c.z, c.vx * .5 + rnd(260), 330 + Math.random() * 160, c.vz * .5 + rnd(260), 2.5); debris[debris.length - 1].flat = true; }
+    if (v.model) { const holder = loosePart(v, true); holder.rotation.y = -c.a; addDebris(holder, c.x, c.y + 30, c.z, c.vx * .5 + rnd(160), 400 + Math.random() * 120, c.vz * .5 + rnd(160), holder.userData.rest); debris[debris.length - 1].flat = true; }
     else { const sh = v.shell.clone(); sh.material = v.shellMat.clone(); sh.position.y = -26; sh.rotation.set(0, 0, 0); const holder = grp(sh); holder.rotation.y = -c.a; addDebris(holder, c.x, c.y + 28, c.z, c.vx * .5 + rnd(160), 400 + Math.random() * 120, c.vz * .5 + rnd(160), 9); debris[debris.length - 1].flat = true; }
     puff(c.x, 30, c.z, 0xffffff, 8, 170, 4, .4, 140, 600); sfx.part();
   } else if (st === 3) { c.wheelOff = wheel >= 0 ? wheel : Math.floor(Math.random() * 4); throwWheel(c, c.wheelOff, 170); puff(c.x, 14, c.z, 0xffd24a, 8, 190, 3, .4, 150, 700); sfx.part(); }
@@ -79,7 +87,7 @@ function damageCar(c, amt) {
 }
 function wreck(c) {
   for (let w = 0; w < 4; w++) if (w !== c.wheelOff) throwWheel(c, w, 240);
-  const ch = boxMesh(72, 6, 26, lam(0x23262e), 0, 0, 0); ch.castShadow = true; ch.rotation.y = -c.a; addDebris(ch, c.x, c.y + 14, c.z, c.vx * .4 + rnd(120), 330, c.vz * .4 + rnd(120), 3.5); debris[debris.length - 1].flat = true;
+  const ch = c.vis.model ? loosePart(c.vis, false) : shadowed(boxMesh(72, 6, 26, lam(0x23262e), 0, 0, 0)); ch.rotation.y = -c.a; addDebris(ch, c.x, c.y + 16, c.z, c.vx * .4 + rnd(120), 330, c.vz * .4 + rnd(120), c.vis.model ? ch.userData.rest : 3.5); debris[debris.length - 1].flat = true;
   flash(c.x, 20, c.z, 95, 0xffc23d, .3); puff(c.x, 18, c.z, 0xff8a1f, 12, 240, 14, .5, 170, 500); puff(c.x, 26, c.z, 0x5a5a62, 9, 110, 17, 1, 90, -60); scorchMark(c.x, c.z, 52);
   stats.wrecks++; sfx.wreck(); shake = Math.max(shake, .4); c.dead = 2.3; c.vx = c.vz = c.vy = 0; c.boost = 0; c.shield = 0; c.spinOut = 0; c.loop = null; c.cut = null;
   say(c, 'wreck');
@@ -346,11 +354,11 @@ function stepCar(c, dt, go) {
       if (u >= 0 && u <= 30 && w > -50 && w < 150 && va > 20) { c.loop = { L, th: 0, v: Math.max(va, 430), w0: w }; c.spinOut = 0; c.spin = 0; stats.loops++; if (c.human) sfx.loop(); break; }
     }
     // poussière, traces de pneus, fumée et étincelles quand la voiture est abîmée
-    if ((c.slip > 80 || c.boost > 0) && (c.dustT -= dt) <= 0) { c.dustT = .035; puff(c.x - fx * 38, 8, c.z - fz * 38, c.boost > 0 ? 0xffcf5a : th.dust, 1, 40, 8, .5, 30, -30); }
-    if (c.slip > 75 && (c.skidT -= dt) <= 0) { c.skidT = .035; for (const s of [-1, 1]) skidMark(c.x - fx * 27 - fz * 25 * s, c.z - fz * 27 + fx * 25 * s, 5); }
+    if ((c.slip > 80 || c.boost > 0) && (c.dustT -= dt) <= 0) { c.dustT = .035; puff(c.x - fx * 38, 8, c.z - fz * 38, c.boost > 0 ? 0xffcf5a : th.dust, 1, 40, c.boost > 0 ? 6 : 8, c.boost > 0 ? .38 : .5, 30, -30); }
+    if (c.slip > 75 && (c.skidT -= dt) <= 0) { c.skidT = .035; const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 9 + sv * .022); }
     if (c.wheelOff >= 0 && Math.abs(vf) > 80 && Math.random() < dt * 30) puff(c.x + fx * (c.wheelOff < 2 ? 27 : -27) - fz * (c.wheelOff % 2 ? 25 : -25), 3, c.z + fz * (c.wheelOff < 2 ? 27 : -27) + fx * (c.wheelOff % 2 ? 25 : -25), 0xffd24a, 1, 90, 2.5, .3, 110, 700);
   }
-  if (c.stage >= 1 && (c.smokeT -= dt) <= 0) { c.smokeT = .26 - .05 * c.stage; puff(c.x, 30 + c.y, c.z, c.stage >= 2 ? 0x55565e : 0xa9a9b2, 1, 20, 5 + 2 * c.stage, .8, 60, -70); }
+  if (c.stage >= 1 && (c.smokeT -= dt) <= 0) { c.smokeT = .2 - .04 * c.stage; damageSmoke(c); }
   c.x += c.vx * dt; c.z += c.vz * dt;
 
   if (c.y < 30) for (const b of tr.bumpers) for (const off of [CAR_OFF, -CAR_OFF]) {
