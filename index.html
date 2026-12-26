@@ -125,7 +125,7 @@ ol.rank em{font-style:normal;color:var(--ok);font-weight:600;margin-right:6px}
 .card > .go{flex:none}
 .val{min-width:54px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .wait{font-size:12px;color:var(--muted);text-align:center}
-.wait.left{text-align:left} .wait.grow{flex:1 1 150px}
+.wait.left{text-align:left} .wait.bad{color:#c62828;font-weight:600} .wait.grow{flex:1 1 150px}
 #on-msg{font-size:13.5px;color:var(--ink);background:var(--panel-2);border-radius:11px;padding:8px 12px}
 /* partie en ligne : saisie du code dans le menu, puis salon */
 .join{display:flex;gap:8px;flex:1 1 230px}
@@ -189,7 +189,7 @@ ol.rank .time{color:var(--muted);font-variant-numeric:tabular-nums}
     <div class="row sticky" id="row-next"><button class="go" id="next" type="button" data-t="next">Continuer</button></div>
     <div class="row" id="row-online" hidden>
       <button class="go" id="on-create" type="button" data-t="onCreate">Créer une partie</button>
-      <div class="join"><input id="on-code" type="text" inputmode="text" maxlength="5" placeholder="CODE" aria-label="Code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button class="ghost" id="on-join" type="button" data-t="onJoin">Rejoindre</button></div>
+      <div class="join"><input id="on-code" type="text" inputmode="text" maxlength="12" placeholder="CODE" aria-label="Code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button class="ghost" id="on-join" type="button" data-t="onJoin">Rejoindre</button></div>
     </div>
     <div class="wait" id="on-msg" role="status" hidden></div>
     <div class="row" id="row-install" hidden><button class="ghost" id="install" type="button" data-t="install">Installer l'appli</button></div>

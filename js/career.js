@@ -15,11 +15,13 @@ function rivals(extra) { return (1 + .012 * garage.motor) * (1 + (extra || 0)); 
 
 /* Des pièces d'or posées sur la piste, par rangées de quatre. Elles reviennent au bout d'un moment. */
 let coinList = [], coinMesh = null;
+/* Endroits où l'on ne pose rien : obstacles, loopings, tremplins, caisses, accélérateurs. */
+function badSpot(tr, i, lat, x, z) { const N = tr.N; return tr.noSpawn[i] || tr.surf[i] === SURF.slide || tr.obst.some(o => Math.abs((o.i - i + N * 1.5) % N - N / 2) < 14 && Math.abs(o.lat - lat) < 90) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 330) || tr.ramps.some(r => Math.hypot(r.x - x, r.z - z) < 230) || tr.boxSpots.some(b => Math.hypot(b.x - x, b.z - z) < 70) || tr.pads.some(p => Math.hypot(p.x - x, p.z - z) < 90); }
 function coinSpots(tr) {
-  if (tr.coinSpots) return tr.coinSpots; const N = tr.N, out = [], R = seeded(400 + tr.index), bad = (i, lat, x, z) => tr.noSpawn[i] || tr.surf[i] === SURF.slide || tr.obst.some(o => Math.abs((o.i - i + N * 1.5) % N - N / 2) < 14 && Math.abs(o.lat - lat) < 90) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 330) || tr.ramps.some(r => Math.hypot(r.x - x, r.z - z) < 230) || tr.boxSpots.some(b => Math.hypot(b.x - x, b.z - z) < 70) || tr.pads.some(p => Math.hypot(p.x - x, p.z - z) < 90);
+  if (tr.coinSpots) return tr.coinSpots; const N = tr.N, out = [], R = seeded(400 + tr.index);
   for (let g = 0; g < 9; g++) {
     const i0 = Math.round((g + .35 + R() * .4) * N / 9), l0 = (R() - .5) * 170, l1 = clamp(l0 + (R() - .5) * 150, -95, 95), row = [];
-    for (let k = 0; k < 4; k++) { const i = (i0 + k * 9) % N, lat = l0 + (l1 - l0) * k / 3, x = tr.sx[i] - tr.tz[i] * lat, z = tr.sz[i] + tr.tx[i] * lat; if (bad(i, lat, x, z)) break; row.push({ x, z, y: groundY(tr, x, z, i) }); } if (row.length === 4) out.push(...row);
+    for (let k = 0; k < 4; k++) { const i = (i0 + k * 9) % N, lat = l0 + (l1 - l0) * k / 3, x = tr.sx[i] - tr.tz[i] * lat, z = tr.sz[i] + tr.tx[i] * lat; if (badSpot(tr, i, lat, x, z)) break; row.push({ x, z, y: groundY(tr, x, z, i) }); } if (row.length === 4) out.push(...row);
   }
   return tr.coinSpots = out;
 }

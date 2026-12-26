@@ -19,33 +19,41 @@ function setLaps(n) { lapsSet = n; if (gstate === 'menu') LAPS = n; try { localS
 /* ---------- langue ---------- */
 const I18N = {
   fr: { sub: 'Buggies télécommandés : 4 voitures, tous les coups sont permis', laps: 'Tours', uturn: 'DEMI-TOUR !', sec: ',', players: 'Joueurs', p1: '1 joueur', p2: '2 face à face', decor: 'Décor', language: 'Langue', next: 'Continuer',
-    help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Tiens un virage serré : la voiture dérape et charge un turbo, qui part quand tu redresses. Un raccourci coûte 50 %, 75 % ou 100 % de la jauge : avec assez de jauge tu le traverses à fond, sinon tu y roules moins vite. En ligne droite, la voiture prend de l\'élan ; colle une autre voiture pour profiter de l\'aspiration. Dans le gravier, tu ralentis, mais tu ne tapes pas tout de suite le mur. Les caisses « ? » donnent un objet, la croix verte répare la voiture. Fonce dans les pigeons pour gagner du boost, mais gare à leur vengeance : une flaque ou la cascade rince l\'écran.',
+    help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Tiens un virage serré : la voiture dérape et charge un turbo, qui part quand tu redresses. Un raccourci coûte 50 %, 75 % ou 100 % de la jauge : avec assez de jauge tu le traverses à fond, sinon tu y roules moins vite. En ligne droite, la voiture prend de l\'élan ; colle une autre voiture pour profiter de l\'aspiration. Dans le gravier, tu ralentis, mais tu ne tapes pas tout de suite le mur. Les caisses « ? » donnent un objet, les cadeaux verts réparent la voiture et lui rendent sa carrosserie. Fonce dans les pigeons pour gagner du boost, mais gare à leur vengeance : une flaque ou la cascade rince l\'écran.',
     keys: 'Clavier : J1 ← → tourner, ↑ boost, Espace objet, ↓ marche arrière · J2 A D, W, E, S (positions d\'un clavier QWERTY).',
     player: 'Joueur', cpu: 'Ordi', ctrl: 'Commandes', arrows: 'Flèches ◀ ▶', arrowsSub: 'débutant', stick: 'Volant', stickSub: 'expert', side: 'Boost', left: 'À droite', right: 'À gauche', assist: 'Aide', aOn: 'Oui', aOnSub: 'garde l\'axe', aOff: 'Non', size: 'Taille', cam: 'Caméra', near: 'Proche', far: 'Lointaine', top: 'Dessus',
     ready: 'Prêt', readyOk: 'Prêt ✓', waiting: 'En attente de l\'autre joueur…', tall: 'Astuce : à deux, tiens le téléphone à la verticale pour avoir plus de place.', menu: 'Menu', lap: 'Tour', finished: 'Arrivé', start: 'Partez !',
-    m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Jauge trop basse : moins vite', m_tow: 'Aspiration !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !', m_birds: 'Pigeons ! +20 %', m_near: 'Frôlé ! +12 %', m_shower: 'Douche ! +12 %', m_legs: 'Entre les jambes !', m_ouch: 'Aïe !', m_swing: 'Attention à la balançoire !', m_fall: 'Tombé du pont !', m_wing: 'Aileron arraché !', m_shell: 'Carrosserie arrachée !', m_wheel: 'Roue perdue !', m_drift1: 'Super dérapage !', m_drift2: 'Dérapage de fou !',
+    m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Jauge trop basse : moins vite', m_tow: 'Aspiration !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !', m_birds: 'Pigeons ! +20 %', m_near: 'Frôlé ! +12 %', m_shower: 'Douche ! +12 %', m_legs: 'Entre les jambes !', m_ouch: 'Aïe !', m_swing: 'Attention à la balançoire !', m_fall: 'Tombé du pont !', m_wing: 'Aileron arraché !', m_shell: 'Carrosserie arrachée !', m_gift: 'Réparée !', m_giftShell: 'Carrosserie réparée !', m_giftNew: 'Comme neuve !', m_giftGauge: 'Cadeau ! +25 %', m_wheel: 'Roue perdue !', m_drift1: 'Super dérapage !', m_drift2: 'Dérapage de fou !',
     i_recharge: 'Recharge', i_missile: 'Missile', i_oil: 'Huile', i_mine: 'Mine', i_shield: 'Bouclier', i_shock: 'Onde de choc',
     pOn: 'En ligne', onCreate: 'Créer une partie', onJoin: 'Rejoindre', onHint: 'Chacun joue sur son téléphone : un joueur crée la partie et donne son code aux autres.', onConnecting: 'Création de la partie…', onJoining: 'Connexion à la partie…',
     onTitle: 'Partie en ligne', onCode: 'Code', onShare: 'Donne ce code aux autres joueurs : dans leur menu, « En ligne », puis « Rejoindre ».', onCopy: 'Copier', onCopied: 'Copié ✓',
     you: 'toi', hostTag: 'hôte', leave: 'Quitter', mySet: 'Mes commandes', onStart: 'Départ dès que tous les joueurs sont prêts.', onWaitHost: 'L\'hôte va relancer une partie…',
     onRacing: 'Une course est en cours sans toi. Tu joueras la prochaine.', onFull: 'La partie est complète (4 joueurs).',
-    e_code: 'Tape le code à 5 caractères donné par l\'hôte.', e_nohost: 'Aucune partie trouvée avec ce code. Vérifie le code, et que l\'hôte a bien créé la partie.', e_lost: 'La connexion avec l\'hôte est perdue.',
-    e_net: 'Connexion impossible. Vérifie ta connexion internet. Le jeu en ligne ne marche pas dans l\'aperçu sur claude.ai : utilise l\'adresse web du jeu ou l\'appli.',
+    e_code: 'Tape le code à 5 caractères donné par l\'hôte.', e_nohost: 'Aucune partie trouvée avec le code {c}. Vérifie le code, et demande à ton ami de laisser le jeu ouvert à l\'écran. Il vous faut à tous les deux la dernière version du jeu.', e_lost: 'La connexion avec l\'hôte est perdue.', e_bye: 'L\'hôte a fermé la partie.',
+    e_asleep: 'La partie existe, mais le téléphone de ton ami ne répond pas. Il doit revenir sur le jeu et le laisser à l\'écran. Réessaie ensuite.', e_nolink: 'La partie existe, mais vos deux téléphones n\'arrivent pas à se relier : c\'est souvent le réseau mobile qui bloque. Connectez-vous au même wifi, ou que l\'un partage sa connexion à l\'autre.',
+    e_old: 'Ton ami a une ancienne version du jeu. Il doit installer la dernière, puis recréer la partie.', e_version: 'Vos deux jeux n\'ont pas la même version. Installez tous les deux la dernière, puis recréez la partie.', e_back: 'Connexion perdue. J\'essaie de te remettre dans la partie {c}…',
+    s_search: 'Je cherche la partie {c}…', s_absent: 'Partie {c} introuvable pour l\'instant, je continue de chercher. Ton ami doit avoir le jeu ouvert à l\'écran.', s_asleep: 'La partie existe, mais le téléphone de ton ami ne répond pas encore. Il doit revenir sur le jeu.', s_link: 'Partie trouvée ! Je relie vos deux téléphones…',
+    onKeep: 'Reviens vite ici après avoir envoyé le code, et laisse le jeu à l\'écran.', onUnlink: 'Connexion perdue : les autres ne peuvent pas te trouver pour l\'instant. Je me reconnecte…', onBadV: 'Un joueur essaie d\'entrer avec une autre version du jeu : installez tous la dernière.',
+    e_net: 'Le serveur qui met les joueurs en relation ne répond pas. Vérifie ta connexion internet, puis réessaie.', e_preview: 'Le jeu en ligne ne marche pas dans l\'aperçu sur claude.ai : utilise l\'appli ou l\'adresse web du jeu.',
     install: 'Installer l\'appli', iosHint: 'Pour installer le jeu sur iPhone ou iPad : dans Safari, touche le bouton Partager, puis « Sur l\'écran d\'accueil ».',
     win: 'Victoire !', again: 'Rejouer', settings: 'Réglages', racing: 'en course', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
   en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', uturn: 'U-TURN!', sec: '.', players: 'Players', p1: '1 player', p2: '2 face to face', decor: 'Scenery', language: 'Language', next: 'Continue',
-    help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. A shortcut costs 50%, 75% or 100% of the gauge: with enough gauge you fly through it, otherwise you go slower. On straights the car builds up speed; tuck in behind another car to use its slipstream. Gravel slows you down before you reach the wall. "?" crates give an item, the green cross repairs the car. Charge the pigeons to gain boost, but beware of their revenge: a puddle or the waterfall rinses the screen.',
+    help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. A shortcut costs 50%, 75% or 100% of the gauge: with enough gauge you fly through it, otherwise you go slower. On straights the car builds up speed; tuck in behind another car to use its slipstream. Gravel slows you down before you reach the wall. "?" crates give an item, green gifts repair the car and put its bodywork back. Charge the pigeons to gain boost, but beware of their revenge: a puddle or the waterfall rinses the screen.',
     keys: 'Keyboard: P1 ← → steer, ↑ boost, Space item, ↓ reverse · P2 A D, W, E, S.',
     player: 'Player', cpu: 'CPU', ctrl: 'Controls', arrows: 'Arrows ◀ ▶', arrowsSub: 'beginner', stick: 'Wheel', stickSub: 'expert', side: 'Boost', left: 'On the right', right: 'On the left', assist: 'Assist', aOn: 'On', aOnSub: 'keeps you on track', aOff: 'Off', size: 'Size', cam: 'Camera', near: 'Close', far: 'Far', top: 'Top',
     ready: 'Ready', readyOk: 'Ready ✓', waiting: 'Waiting for the other player…', tall: 'Tip: for two players, hold the phone upright to get more room.', menu: 'Menu', lap: 'Lap', finished: 'Finished', start: 'Go!',
-    m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Low gauge: slower', m_tow: 'Slipstream!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!', m_birds: 'Pigeons! +20%', m_near: 'Close call! +12%', m_shower: 'Shower! +12%', m_legs: 'Between the legs!', m_ouch: 'Ouch!', m_swing: 'Watch the swing!', m_fall: 'Off the bridge!', m_wing: 'Wing torn off!', m_shell: 'Bodywork gone!', m_wheel: 'Lost a wheel!', m_drift1: 'Super drift!', m_drift2: 'Crazy drift!',
+    m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Low gauge: slower', m_tow: 'Slipstream!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!', m_birds: 'Pigeons! +20%', m_near: 'Close call! +12%', m_shower: 'Shower! +12%', m_legs: 'Between the legs!', m_ouch: 'Ouch!', m_swing: 'Watch the swing!', m_fall: 'Off the bridge!', m_wing: 'Wing torn off!', m_shell: 'Bodywork gone!', m_gift: 'Repaired!', m_giftShell: 'Bodywork repaired!', m_giftNew: 'Good as new!', m_giftGauge: 'Gift! +25%', m_wheel: 'Lost a wheel!', m_drift1: 'Super drift!', m_drift2: 'Crazy drift!',
     i_recharge: 'Refill', i_missile: 'Missile', i_oil: 'Oil', i_mine: 'Mine', i_shield: 'Shield', i_shock: 'Shockwave',
     pOn: 'Online', onCreate: 'Create a game', onJoin: 'Join', onHint: 'Everyone plays on their own phone: one player creates the game and gives the code to the others.', onConnecting: 'Creating the game…', onJoining: 'Joining the game…',
     onTitle: 'Online game', onCode: 'Code', onShare: 'Give this code to the other players: in their menu, "Online", then "Join".', onCopy: 'Copy', onCopied: 'Copied ✓',
     you: 'you', hostTag: 'host', leave: 'Leave', mySet: 'My controls', onStart: 'The race starts as soon as every player is ready.', onWaitHost: 'The host is about to start a new game…',
     onRacing: 'A race is in progress without you. You will play the next one.', onFull: 'The game is full (4 players).',
-    e_code: 'Type the 5-character code given by the host.', e_nohost: 'No game found with this code. Check the code, and that the host has created the game.', e_lost: 'The connection to the host was lost.',
-    e_net: 'Could not connect. Check your internet connection. Online play does not work in the claude.ai preview: use the game\'s web address or the app.',
+    e_code: 'Type the 5-character code given by the host.', e_nohost: 'No game found with code {c}. Check the code, and ask your friend to keep the game open on screen. You both need the latest version of the game.', e_lost: 'The connection to the host was lost.', e_bye: 'The host closed the game.',
+    e_asleep: 'The game exists, but your friend\'s phone is not answering. They need to come back to the game and keep it on screen. Then try again.', e_nolink: 'The game exists, but your two phones cannot reach each other: mobile networks often block this. Join the same Wi-Fi, or share one phone\'s connection with the other.',
+    e_old: 'Your friend has an old version of the game. They need to install the latest one, then create the game again.', e_version: 'Your two games are not the same version. Both install the latest one, then create the game again.', e_back: 'Connection lost. Trying to put you back into game {c}…',
+    s_search: 'Looking for game {c}…', s_absent: 'Game {c} not found yet, still looking. Your friend must have the game open on screen.', s_asleep: 'The game exists, but your friend\'s phone is not answering yet. They need to come back to the game.', s_link: 'Game found! Connecting your two phones…',
+    onKeep: 'Come straight back here after sending the code, and keep the game on screen.', onUnlink: 'Connection lost: the others cannot find you right now. Reconnecting…', onBadV: 'A player is trying to join with another version of the game: everyone install the latest one.',
+    e_net: 'The server that connects players is not answering. Check your internet connection, then try again.', e_preview: 'Online play does not work in the claude.ai preview: use the app or the game\'s web address.',
     install: 'Install the app', iosHint: 'To install the game on iPhone or iPad: in Safari, tap the Share button, then "Add to Home Screen".',
     win: 'You win!', again: 'Play again', settings: 'Settings', racing: 'racing', sndOn: 'Sound: on', sndOff: 'Sound: off', nogl: 'This browser cannot display 3D (WebGL unavailable). Try a recent version of Chrome or Safari.' },
 };
@@ -177,6 +185,7 @@ function drawMini(c, V, P) {
   const beside = V.w > 560, w = beside ? clamp(V.w * .19, 84, 168) : P.w, h = w * WH / WW, x0 = beside ? P.x - 8 - w : P.x, y0 = beside ? P.y : P.y + P.h + 7, B = miniBox(track), k = w / B.w, key = Math.round(w * dpr);
   let m = miniCache[key]; if (!m) { m = miniCache[key] = document.createElement('canvas'); m.width = key; m.height = Math.round(h * dpr); const x = m.getContext('2d'); x.scale(key / B.w, key / B.w); x.translate(-B.x, -B.z); paintMini(x, track, true); }
   c.drawImage(m, x0, y0, w, h);
+  for (const g of wrenches) { const x = x0 + (g.x - B.x) * k, y = y0 + (g.z - B.z) * k; c.fillStyle = '#0b3d22'; c.fillRect(x - 4.5, y - 4.5, 9, 9); c.fillStyle = '#3df08c'; c.fillRect(x - 3.5, y - 3.5, 7, 7); c.fillStyle = '#e0242f'; c.fillRect(x - 1, y - 3.5, 2, 7); }      // les cadeaux de réparation
   for (const q of cars) { if (q.dead > 0 && !(q.ghost && !q.gone && gstate === 'race')) continue; c.fillStyle = q.ghost ? 'rgba(255,255,255,.6)' : q.color.css; c.beginPath(); c.arc(x0 + (q.x - B.x) * k, y0 + (q.z - B.z) * k, q.id === V.ci ? 5 : 3.4, 0, TAU); c.fill(); if (q.id === V.ci) { c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.stroke(); } }
 }
 function drawButtons(c, V) {
@@ -347,7 +356,7 @@ function lobbyCard() {
   return `<div class="card lobbycard"><div class="chead"><span class="dot" style="background:${CAR_COLORS[me].css}"></span><b>${T('onTitle')}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div>
     <div class="lobby"><div class="lcol">
       <div class="codebox"><span class="label">${T('onCode')}</span><b class="code">${NET.code}</b><button type="button" class="ghost mini" data-act="on-copy">${T('onCopy')}</button></div>
-      <div class="wait left">${T('onShare')}</div>
+      <div class="wait left${NET.link && !NET.badV ? '' : ' bad'}">${!NET.link ? T('onUnlink') : NET.badV ? T('onBadV') : T('onShare') + (NET.host ? ' ' + T('onKeep') : '')}</div>
       <ol class="rank">${rows}</ol>
     </div><div class="lcol">
       ${rules}
@@ -394,6 +403,7 @@ function buildTrackButtons() {
 }
 function toMenu() { if (NET.tx) netLeave(); clearTouches(); topbar.hidden = true; menu.hidden = false; menuScene(); refreshMenu(); renderCards(null); }
 function toSetup() {
+  if (NET.tx) netLeave();
   clearTouches(); menu.hidden = true; topbar.hidden = true; READY[0] = READY[1] = false; setShadowSize(humans === 2 ? 1024 : 2048); prepare();
   startRace(humans, 'setup'); renderCards('setup'); for (const V of views) V.snap = true;
 }
@@ -416,7 +426,9 @@ function onlineLobby() {                          // salon : les voitures sont s
 }
 function onlineGo() { clearTouches(); applyHost(NET.hs); startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
 function onlineWait() { clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; if (gstate !== 'menu') menuScene(); renderCards('wait'); }
-function onlineClosed(why) { toMenu(); online = true; refreshPlayers(); onMsg(T('e_' + why)); }
+function onlineClosed(why) { const code = NET.code; toMenu(); online = true; refreshPlayers(); onMsg(Tn('e_' + why, { c: code || lastCode })); if (code) lastCode = code; }
+function onlineStep(s) { lastCode = NET.code; onMsg(Tn('s_' + s, { c: NET.code })); }
+let lastCode = '';
 
 for (const p of [0, 1]) $('card' + p).addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, q = +d.p;
@@ -434,10 +446,10 @@ for (const n of LAP_CHOICES) $('laps-' + n).onclick = () => setLaps(n);
 setLaps(lapsSet);
 $('next').onclick = toSetup; $('quit').onclick = toMenu;
 $('snd').onclick = () => { setSound(!soundOn); $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); };
-$('pl-1').onclick = () => { humans = 1; online = false; refreshPlayers(); }; $('pl-2').onclick = () => { humans = 2; online = false; refreshPlayers(); };
+$('pl-1').onclick = () => { if (NET.tx) { netLeave(); onMsg(''); } humans = 1; online = false; refreshPlayers(); }; $('pl-2').onclick = () => { if (NET.tx) { netLeave(); onMsg(''); } humans = 2; online = false; refreshPlayers(); };
 $('pl-on').onclick = () => { humans = 1; online = true; refreshPlayers(); };
 $('on-create').onclick = () => { initAudio(); onMsg(T('onConnecting')); netCreate(); };
-$('on-join').onclick = () => { const code = $('on-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 5) { onMsg(T('e_code')); return; } initAudio(); onMsg(T('onJoining')); netJoin(code); };
+$('on-join').onclick = () => { const code = $('on-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[I1]/g, 'L'); if (code.length !== 5) { onMsg(T('e_code')); return; } initAudio(); onMsg(T('onJoining')); netJoin(code); };
 $('on-code').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('on-join').click(); });
 for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { localStorage.setItem('mb-lang', l); } catch (e) {} applyLang(); };
 

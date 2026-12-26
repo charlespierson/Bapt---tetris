@@ -4,8 +4,8 @@
    et affiche celles des autres en prolongeant leur dernier état connu. Les appareils se parlent directement (WebRTC, bibliothèque PeerJS) après une
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
-  off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0 };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-v6-';   // à changer quand le circuit change : deux versions différentes du jeu ne doivent pas se rejoindre
+  off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0, link: true, back: 0, openAt: 0, badV: false };
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 7;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 
@@ -23,28 +23,44 @@ function netEv() {
 }
 
 /* ---------- liaison entre appareils (PeerJS) : l'hôte porte un identifiant tiré du code, les autres se connectent à lui ---------- */
+/* Mise en relation : le serveur public oublie une partie dès que le téléphone de l'hôte perd sa liaison avec lui (autre appli à l'écran, réseau qui change).
+   L'hôte s'y réinscrit donc sans relâche, et l'invité réessaie pendant une minute en disant à chaque fois où il en est. */
+const NET_ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478', 'turn:eu-0.turn.peerjs.com:3478?transport=tcp', 'turn:us-0.turn.peerjs.com:3478?transport=tcp'], username: 'peerjs', credential: 'peerjsp' }], sdpSemantics: 'unified-plan' };   // relais publics fournis par défaut avec PeerJS
 function txOpen(code, asHost, h) {
-  const tx = { peer: null, id: '', conns: new Map(), up: null, closed: false, opened: false, failed: false, retryT: 0 };
-  const fail = why => { if (tx.closed || tx.failed) return; tx.failed = true; h.fail(why); };
+  const tx = { peer: null, id: '', conns: new Map(), up: null, closed: false, opened: false, failed: false }, goal = PEER_PREFIX + code.toLowerCase();
+  let tryC = null, wait = 0, links = 0, state = '', probed = false; const until = performance.now() + 60000;
+  const fail = why => { if (tx.closed || tx.failed || (why !== 'version' && tx.opened)) return; tx.failed = true; h.fail(why); }, step = s => { if (s !== state) { state = s; h.step(s); } };
   tx.send = g => {
     if (tx.closed) return;
     try { if (asHost) { const m = { a: [[tx.id, g]] }; for (const c of tx.conns.values()) if (c.open) c.send(m); } else if (tx.up && tx.up.open) tx.up.send({ p: g }); } catch (e) {}
   };
-  tx.close = () => { tx.closed = true; clearTimeout(tx.timer); try { if (tx.peer) tx.peer.destroy(); } catch (e) {} };
-  tx.timer = setTimeout(() => { if (!tx.opened) fail('net'); }, 15000);
+  tx.close = () => {
+    const kill = () => { try { if (tx.peer) tx.peer.destroy(); } catch (e) {} }; tx.closed = true; clearTimeout(tx.timer); clearTimeout(tx.link); clearInterval(tx.watch);
+    if (asHost && tx.conns.size) { for (const c of tx.conns.values()) try { c.send({ bye: 1 }); } catch (e) {} setTimeout(kill, 300); } else kill();      // l'hôte prévient avant de partir
+  };
+  tx.timer = setTimeout(() => fail('net'), 15000);
   let peer;
-  try { if (typeof Peer === 'undefined') throw 0; const opt = Object.assign({ debug: 0 }, window.__mbPeer || {}); peer = tx.peer = asHost ? new Peer(PEER_PREFIX + code.toLowerCase(), opt) : new Peer(opt); }
-  catch (e) { setTimeout(() => fail('net'), 0); return tx; }
-  peer.on('open', id => {
-    if (tx.closed) return; tx.id = id;
-    if (asHost) { if (!tx.opened) { tx.opened = true; h.open(id); } return; }
-    if (tx.up) return;                             // simple reconnexion au serveur de mise en relation : la liaison avec l'hôte est toujours là
-    const c = tx.up = peer.connect(PEER_PREFIX + code.toLowerCase(), { reliable: false, serialization: 'json' });
-    c.on('open', () => { tx.opened = true; h.open(id); });
-    c.on('data', d => { if (d && Array.isArray(d.a)) for (const q of d.a) if (Array.isArray(q) && typeof q[0] === 'string' && q[1] && typeof q[1] === 'object') h.peer(q[0], q[1]); });
-    c.on('close', () => { if (!tx.closed) { if (tx.opened) h.lost(); else fail('nohost'); } });
-    c.on('error', () => {});
-  });
+  if (typeof Peer === 'undefined') { setTimeout(() => fail('preview'), 0); return tx; }
+  try { const opt = Object.assign({ debug: 0, config: NET_ICE }, window.__mbPeer || {}); peer = tx.peer = asHost ? new Peer(goal, opt) : new Peer(opt); } catch (e) { setTimeout(() => fail('net'), 0); return tx; }
+  const relink = ms => { clearTimeout(tx.link); tx.link = setTimeout(() => { if (tx.closed || peer.destroyed || !peer.disconnected) return; try { peer.reconnect(); } catch (e) {} relink(6000); }, ms); };
+  /* De retour à l'écran, ou réseau retrouvé : la liaison avec le serveur peut être morte sans que le téléphone le sache, on la refait. Les joueurs déjà reliés le restent. */
+  tx.wake = () => { if (tx.closed || peer.destroyed || !tx.id) return; try { if (!peer.disconnected) peer.disconnect(); } catch (e) {} relink(150); };
+  const again = ms => { const c = tryC; tryC = null; clearInterval(tx.watch); if (c) try { c.close(); } catch (e) {} clearTimeout(tx.timer); tx.timer = setTimeout(join, ms); };
+  function join() {
+    if (tx.closed || tx.failed || tx.up) return;
+    if (performance.now() > until || links > 2) { fail(state === 'link' ? 'nolink' : state === 'asleep' ? 'asleep' : 'nohost'); return; }
+    if (peer.disconnected) { tx.timer = setTimeout(join, 700); return; }
+    const c = tryC = peer.connect(goal, { reliable: false, serialization: 'json' }), t0 = performance.now(); let bad = false; if (!c) { again(1500); return; } if (!state) step('search');
+    c.on('open', () => { if (tx.closed || tx.up) return; tx.up = c; clearInterval(tx.watch); clearTimeout(tx.timer); tx.opened = true; h.open(tx.id); });
+    c.on('data', d => { if (d && d.bye) h.bye(); else if (d && Array.isArray(d.a)) for (const q of d.a) if (Array.isArray(q) && typeof q[0] === 'string' && q[1] && typeof q[1] === 'object') h.peer(q[0], q[1]); });
+    c.on('close', () => { if (tx.up === c && !tx.closed) h.lost(); }); c.on('error', () => { bad = true; });
+    tx.watch = setInterval(() => {                // où en est-on ? L'hôte a répondu : reste à relier les deux téléphones. Personne ne répond : son jeu est en veille.
+      if (tryC !== c || tx.up) return; const pc = c.peerConnection, el = performance.now() - t0, there = !!(pc && pc.remoteDescription);
+      if (there) step('link'); else if (el > 9000) step('asleep'); if (bad || (there && el > 20000) || (!there && el > 14000)) { if (there || state === 'link') links++; again(1200); }
+    }, 300);
+    if (!probed) { probed = true; for (const old of PEER_OLD) { const o = peer.connect(old + code.toLowerCase(), { reliable: false, serialization: 'json' }); if (!o) continue; o.on('error', () => {}); let n = 0; const T = setInterval(() => { if (o.peerConnection && o.peerConnection.remoteDescription && !tx.opened) fail('old'); if (tx.closed || tx.failed || tx.opened || ++n > 24) { clearInterval(T); try { o.close(); } catch (e) {} } }, 500); } }   // l'hôte a-t-il une ancienne version du jeu ?
+  }
+  peer.on('open', id => { if (tx.closed) return; tx.id = id; clearTimeout(tx.link); h.link(true); if (asHost) { clearTimeout(tx.timer); if (!tx.opened) { tx.opened = true; h.open(id); } } else if (!wait) { wait = 1; clearTimeout(tx.timer); join(); } });
   peer.on('connection', c => {
     if (!asHost || tx.conns.size >= 7) { try { c.close(); } catch (e) {} return; }
     c.on('open', () => { tx.conns.set(c.peer, c); });
@@ -55,10 +71,10 @@ function txOpen(code, asHost, h) {
     c.on('close', () => { if (tx.conns.get(c.peer) === c) { tx.conns.delete(c.peer); h.leave(c.peer); } });
     c.on('error', () => {});
   });
-  peer.on('error', e => { const t = e && e.type; if (t === 'unavailable-id') fail('taken'); else if (t === 'peer-unavailable') fail('nohost'); else if (!tx.opened) fail('net'); });
-  peer.on('disconnected', () => {                 // serveur de mise en relation perdu : les liaisons entre appareils continuent, on tente de s'y reconnecter
-    const now = performance.now(); if (tx.closed || peer.destroyed || now - tx.retryT < 4000) return; tx.retryT = now; setTimeout(() => { if (!tx.closed && !peer.destroyed && peer.disconnected) { try { peer.reconnect(); } catch (e) {} } }, 1500);
+  peer.on('error', e => {
+    const t = e && e.type; if (t === 'unavailable-id') fail('taken'); else if (t === 'peer-unavailable') { if (!asHost && !tx.up && String(e.message).includes(goal)) { step('absent'); again(1500); } } else if (!tx.id) fail('net');
   });
+  peer.on('disconnected', () => { if (tx.closed || peer.destroyed || !tx.id) return; h.link(false); relink(1200); });      // serveur de mise en relation perdu : les liaisons entre appareils continuent, on s'y réinscrit
   return tx;
 }
 
@@ -68,19 +84,26 @@ function netShuffle() { return [0, 1, 2, 3].sort(() => Math.random() - .5); }
 function netStop() { if (NET.tx) NET.tx.close(); NET.tx = null; NET.on = false; NET.phase = 'off'; NET.peers.clear(); NET.hs = null; NET.seat = -1; NET.ready = 0; NET.raceN = -1; NET.scene = ''; NET.roster = ''; NET.off = 0; NET.rtt = -1; NET.samples = []; NET.lastEcho = -1; NET.ev = []; }
 function netLeave() { netStop(); NET.code = ''; }
 function netAbort(why) { netLeave(); onlineClosed(why); }
-function netCreate() { NET.tries = 0; netStart(netNewCode(), true); }
-function netJoin(code) { netStart(code, false); }
+function netCreate() { NET.tries = 0; NET.back = 0; netStart(netNewCode(), true); }
+function netJoin(code) { NET.tries = 0; NET.back = 0; netStart(code, false); }
+/* La liaison avec l'hôte est tombée : on revient tout seul dans sa partie, pendant une minute au plus. */
+function netRejoin() { const code = NET.code, n = NET.back + 1; if (n > 5) { netAbort('lost'); return; } netStop(); onlineClosed('back'); NET.tries = 0; NET.back = n; netStart(code, false); }
 function netStart(code, asHost) {
-  netStop(); NET.code = code; NET.host = asHost; NET.hostId = PEER_PREFIX + code.toLowerCase(); NET.phase = 'join';
+  netStop(); NET.code = code; NET.host = asHost; NET.hostId = PEER_PREFIX + code.toLowerCase(); NET.phase = 'join'; NET.link = true; NET.badV = false; NET.openAt = 0;
   const tx = NET.tx = txOpen(code, asHost, {
     open(id) {
-      if (NET.tx !== tx) return; NET.me = id; NET.on = true; NET.dirty = true;
-      if (asHost) { NET.seat = 0; NET.hs = { ph: 'lobby', n: 1, lv: 1, m: NET_MODES.includes(uiMode) ? uiMode : 'race', df: levelSet, lf: livesSet, tr: uiMode === 'arena' ? ARENA_I : trackPick, lp: lapsSet, seats: { [id]: 0 }, grid: netShuffle() }; netEnterLobby(); } else netWait();
+      if (NET.tx !== tx) return; NET.me = id; NET.on = true; NET.dirty = true; NET.openAt = performance.now();
+      if (asHost) { NET.seat = 0; NET.hs = { v: NET_V, ph: 'lobby', n: 1, lv: 1, m: NET_MODES.includes(uiMode) ? uiMode : 'race', df: levelSet, lf: livesSet, tr: uiMode === 'arena' ? ARENA_I : trackPick, lp: lapsSet, seats: { [id]: 0 }, grid: netShuffle() }; netEnterLobby(); } else netWait();
     },
     peer(id, g) { if (NET.tx === tx) netRecv(id, g); },
     leave(id) { if (NET.tx === tx) { NET.peers.delete(id); NET.dirty = true; } },
-    fail(why) { if (NET.tx !== tx) return; if (why === 'taken' && asHost && NET.tries++ < 4) netStart(netNewCode(), true); else netAbort(why === 'taken' ? 'net' : why); },
-    lost() { if (NET.tx === tx) netAbort('lost'); },
+    fail(why) {
+      if (NET.tx !== tx) return; if (why === 'taken' && asHost && NET.tries++ < 4) { netStart(netNewCode(), true); return; }
+      if (why === 'net' && NET.tries++ < 2) { setTimeout(() => { if (NET.tx === tx) netStart(code, asHost); }, 1200); return; }      // réseau hésitant : deux autres essais avant de renoncer
+      netAbort(why === 'taken' ? 'net' : NET.back && why !== 'old' ? 'lost' : why);
+    },
+    step(s) { if (NET.tx === tx && !NET.back) onlineStep(s); }, link(ok) { if (NET.tx === tx && NET.link !== ok) { NET.link = ok; NET.dirty = true; } },
+    lost() { if (NET.tx === tx) netRejoin(); }, bye() { if (NET.tx === tx) netAbort('bye'); },
   });
 }
 
@@ -106,10 +129,10 @@ function netHostTick(now) {
   for (const id in seats) { if (id === NET.me) continue; const P = NET.peers.get(id); if (!P || now - P.at > 10000) netDrop(id); }   // joueur parti ou muet depuis 10 s
   if (hs.ph !== 'lobby') return;
   for (const P of NET.peers.values()) {
-    if (P.id in seats) continue; const used = Object.values(seats), free = [0, 1, 2, 3].find(k => !used.includes(k)); if (free === undefined) break;
+    if (P.g && P.g.v !== NET_V) { if (!NET.badV) { NET.badV = true; NET.dirty = true; } continue; } if (P.id in seats) continue; const used = Object.values(seats), free = [0, 1, 2, 3].find(k => !used.includes(k)); if (free === undefined) break;
     seats[P.id] = free; NET.dirty = true; NET.sendT = 0;
   }
-  if (NET.ready === hs.lv && Object.keys(seats).every(id => netIsReady(seats[id]))) {   // tout le monde est prêt : départ dans 3 secondes et demie
+  if (!document.hidden && NET.ready === hs.lv && Object.keys(seats).every(id => netIsReady(seats[id]))) {   // tout le monde est prêt : départ dans 3 secondes et demie
     hs.ph = 'go'; hs.T0 = Math.round(performance.now() + 3600); hs.pl = Object.values(seats); netBeginRace(); netSend();
   }
 }
@@ -134,6 +157,7 @@ function netHostDone(sorted) { const hs = NET.hs; hs.ph = 'done'; hs.res = sorte
 
 /* ---------- un joueur : suit ce que l'hôte annonce ---------- */
 function netHostState(hs) {
+  if (hs && typeof hs === 'object' && hs.v !== NET_V) { netAbort('version'); return; }
   if (!hs || typeof hs !== 'object' || !hs.seats || typeof hs.seats !== 'object' || !Array.isArray(hs.grid) || hs.grid.slice().sort().join('') !== '0123' || !netRules(hs) || !fin(hs.n) || !fin(hs.lv)) return;
   NET.hs = hs; const s = hs.seats[NET.me]; NET.seat = s === 0 || s === 1 || s === 2 || s === 3 ? s : -1;
   const roster = JSON.stringify(hs.seats) + hs.ph; if (roster !== NET.roster) { NET.roster = roster; NET.dirty = true; }
@@ -251,7 +275,7 @@ function stepRemote(c, dt) {
 /* ---------- envoi, et suivi à chaque image ---------- */
 function netSend() {
   const tx = NET.tx; if (!tx || !NET.on) return; const now = performance.now();
-  const g = { v: 1, k: Math.round(now), t: Math.round(now + NET.off), s: NET.seat, rd: NET.ready, rn: netLive() ? NET.raceN : 0 };
+  const g = { v: NET_V, k: Math.round(now), t: Math.round(now + NET.off), s: NET.seat, rd: NET.ready, rn: netLive() ? NET.raceN : 0 };
   if (NET.host) { g.hs = NET.hs; const e = {}; for (const P of NET.peers.values()) e[P.id] = [P.k, Math.round(now - P.kAt)]; g.e = e; }
   if (netLive()) {
     if (NET.ev.length && now - NET.ev[0].at > 4000) NET.ev = NET.ev.filter(e => now - e.at <= 4000);
@@ -263,6 +287,14 @@ function netSend() {
 function netFrame(dt) {
   if (!NET.on) return; const now = performance.now();
   if (NET.host) netHostTick(now);
-  else { const H = NET.peers.get(NET.hostId); if (H && now - H.at > 15000) { netAbort('lost'); return; } }   // plus de nouvelles de l'hôte
+  else { const H = NET.peers.get(NET.hostId), at = H ? H.at : NET.openAt; if (now - at > 15000) { netRejoin(); return; } if (H && NET.hs && now - NET.openAt > 20000) NET.back = 0; }   // plus de nouvelles de l'hôte
   if ((NET.sendT -= dt) <= 0) { NET.sendT = netLive() ? .05 : .2; netSend(); }
 }
+/* Le jeu passe derrière une autre appli : au salon, on continue de donner signe de vie tant que le téléphone le permet. De retour, on se réinscrit aussitôt. */
+let hidAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hidAt = performance.now(); return; } if (!NET.tx) return; const now = performance.now(); for (const P of NET.peers.values()) P.at = now; if (NET.on) NET.openAt = now;
+  if (now - hidAt > 1500) NET.tx.wake && NET.tx.wake(); NET.sendT = 0;
+});
+addEventListener('online', () => { if (NET.tx && NET.tx.wake) NET.tx.wake(); });
+setInterval(() => { if (document.hidden && NET.on && !netLive()) netFrame(1); }, 1000);

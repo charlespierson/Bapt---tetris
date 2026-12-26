@@ -1,7 +1,7 @@
 'use strict';
 /* Règles du jeu : voitures, physique, jauge de boost, raccourcis, objets, dégâts, ordinateurs, déroulement de la course. */
 let track = TRACKS[TRACK_ORDER[0]], trackIdx = TRACK_ORDER[0], gstate = 'menu', cars = [], raceTime = 0, countT = 0, goT = 0, doneT = 0, shake = 0, simTime = 0, firstFinT = -1;
-let LAPS = 3, humanKey = null, lastBeep = 0, wrenchT = 6, onRaceEnd = null;
+let LAPS = 3, humanKey = null, lastBeep = 0, giftT = [], onRaceEnd = null;
 let missiles = [], mines = [], oils = [], boxes = [], wrenches = [], props = [], booms = [];
 /* Commandes d'un joueur : kl/kr/kb = clavier, tl/tr/tb = boutons tactiles, fire = objet, boost = boost,
    sm/sa = joystick en direction absolue (vue de dessus), rel/sx = joystick en volant (vue poursuite). */
@@ -93,7 +93,7 @@ function besideLoop(i) { for (const L of track.loops) { const d = (i - L.i + tra
 function addProp(kind, x, z, i) { const vis = makePropVis(kind), y = groundY(track, x, z, i); vis.position.set(x, y + (kind === 'ball' ? PROP.ball.r : 0), z); vis.rotation.y = Math.random() * TAU; dynGroup.add(vis); props.push({ kind, x, z, y, g: y, i, vx: 0, vz: 0, vy: 0, r: PROP[kind].r, vis, alive: true }); }
 /* on : partie en ligne { seat : ma voiture, order : places sur la grille, pl : voitures pilotées par une personne, local : voitures simulées sur cet appareil }. */
 function startRace(nHumans, newState, on) {
-  gstate = newState; raceTime = 0; countT = 3; goT = 0; doneT = 0; shake = 0; lastBeep = 0; humanKey = null; wrenchT = 6; firstFinT = -1;
+  gstate = newState; raceTime = 0; countT = 3; goT = 0; doneT = 0; shake = 0; lastBeep = 0; humanKey = null; giftT = [5, 6, 7]; firstFinT = -1;
   for (const i of input) { i.fire = false; i.boost = false; }
   for (const k in stats) stats[k] = 0;
   suddenSaid = false; slowT = 0; slowAt = -99; news = null; resetTrackWorld(track); resetSurprises(); missiles = []; mines = []; oils = []; boxes = []; wrenches = []; props = []; booms = [];
@@ -200,11 +200,25 @@ function respawn(c, repaired) {
   c.offT = c.stuckT = 0; c.revN = 0; c.aiRev = 0; c.dead = 0; c.inv = 2; c.steerH = 0; c.aiPlan = -1; if (c.carry) c.hand = .001; c.carry = null;
   if (repaired) { healCar(c, 100, true); c.stage = 0; c.wheelOff = -1; refreshVis(c); if (c.human) sfx.repair(); }
 }
-/* Rend des points de vie. full : voiture remise à neuf ; sinon (croix verte) les bosses et les rayures s'atténuent seulement, on garde les traces de la course. */
-function healCar(c, amt, full) { c.hp = Math.min(100, c.hp + amt); const k = full ? 0 : .7; undent(c.vis, k); c.zone = c.zone.map(z => z * k); c.wing = c.hp < 60 ? 2 : c.hp < 84 ? 1 : 0; if (!k) { c.mud = 0; c.badWheel = Math.floor(Math.random() * 4); } }
+/* Rend des points de vie. full : voiture remise à neuf ; sinon (cadeau de réparation) les bosses et les rayures s'atténuent seulement, on garde les traces de la course. */
+function healCar(c, amt, full) { if (!full) c.fixT = .6; c.hp = Math.min(100, c.hp + amt); const k = full ? 0 : .7; undent(c.vis, k); c.zone = c.zone.map(z => z * k); c.wing = c.hp < 60 ? 2 : c.hp < 84 ? 1 : 0; if (!k) { c.mud = 0; c.badWheel = Math.floor(Math.random() * 4); } }
 function repairCar(c, amt) {
-  healCar(c, amt); const st = c.hp < 24 ? 3 : c.hp < 48 ? 2 : c.hp < 72 ? 1 : 0;
-  if (st < c.stage) { c.stage = st; refreshVis(c); }
+  const was = c.stage; healCar(c, amt); const st = c.hp < 24 ? 3 : c.hp < 48 ? 2 : c.hp < 72 ? 1 : 0;
+  if (st < was) { c.stage = st; refreshVis(c); } return was > 1 && c.stage < 2;
+}
+/* Cadeau de réparation : 40 points de vie, et la carrosserie arrachée revient toujours. Voiture intacte : un peu d'énergie à la place. */
+function openGift(c) {
+  if (c.hp > 97) { c.gauge = Math.min(1, c.gauge + .25); say(c, 'giftGauge'); if (c.human) sfx.box(); return; }
+  const back = repairCar(c, Math.max(40, 62 - c.hp)); say(c, c.hp > 97 ? 'giftNew' : back ? 'giftShell' : 'gift'); stats.gifts++; if (c.human) sfx.repair();
+  puff(c.x, c.y + 34, c.z, 0x35d873, 12, 130, 5, .7, 190, 260); puff(c.x, c.y + 34, c.z, 0xffffff, 6, 110, 3.5, .6, 170, 260);
+}
+/* L'hôte (ou la partie locale) garde un cadeau dans chaque tiers de la piste ; il revient ailleurs dans ce tiers quelque temps après avoir été pris. */
+function stepGifts(dt) {
+  for (let s = 0; s < giftT.length; s++) {
+    if (wrenches.some(w => w.s === s) || (giftT[s] -= dt) > 0) continue; giftT[s] = .1;
+    const i = Math.floor((s + .1 + Math.random() * .8) / giftT.length * track.N) % track.N, lat = rnd(track.rd[i] * 1.1), x = track.sx[i] - track.tz[i] * lat, z = track.sz[i] + track.tx[i] * lat;
+    if (badSpot(track, i, lat, x, z)) continue; const id = netId(), y = groundY(track, x, z, i); spawnWrench(x, z, id, y); wrenches[wrenches.length - 1].s = s; netEv('w', id, x, z, r1(y));
+  }
 }
 /* Une voiture mise en miettes compte pour celle qui l'a touchée en dernier. */
 function creditKo(c) { c.kos++; say(c, 'ko'); if (MODE === 'arena' && c.pl && !c.net) { c.score += 200; c.gauge = Math.min(1, c.gauge + .35); } }
@@ -246,7 +260,7 @@ function rollItem(rank) { let w = MODE === 'arena' ? ITEM_WA : ITEM_W[clamp(rank
 function spawnMissile(x, z, y, a, prog, owner, id) { const vis = makeMissileVis(owner.color.hex); dynGroup.add(vis); missiles.push({ id, x, z, y, a, prog, owner, life: 3.2, vis, smoke: 0 }); sfx.missile(); }
 function spawnOil(x, z, id, y) { const vis = makeOilVis(44), q = trackLat(x, z, y || 0); y = groundY(track, x, z, q.i); vis.position.set(x, y + 1.5, z); layOn(vis, track, x, z, q.i); dynGroup.add(vis); oils.push({ id, x, z, y, r: 44, life: 26, vis, i: q.i, lat: q.lat }); sfx.drop(); }
 function spawnMine(x, z, id, y, by) { const vis = makeMineVis(), q = trackLat(x, z, y || 0); y = groundY(track, x, z, q.i); vis.position.set(x, y, z); layOn(vis, track, x, z, q.i); dynGroup.add(vis); mines.push({ id, by, x, z, y, arm: .7, vis, i: q.i, lat: q.lat, dead: false }); sfx.drop(); }
-function spawnWrench(x, z, id, y) { const vis = makeWrenchVis(); y = y || 0; vis.position.set(x, y + 26, z); dynGroup.add(vis); wrenches.push({ id, x, z, y, vis }); }
+function spawnWrench(x, z, id, y) { const vis = makeGiftVis(), q = trackLat(x, z, y || 0); y = y || 0; vis.position.set(x, y + 28, z); dynGroup.add(vis); wrenches.push({ id, x, z, y, vis, i: q.i, lat: q.lat }); }
 function shockAt(x, z, src, y) {
   y = y || 0; sfx.shock(); shake = Math.max(shake, .25); flash(x, y + 6, z, 300, 0x9fe8ff, .45, true); flash(x, y + 12, z, 200, 0xffffff, .3, true);
   knockBlocks(track, x, z, 130, 0, 0, 260, y);
@@ -331,6 +345,7 @@ function aiControl(c, dt, go) {
     if (j < plan.M) { tgx = plan.sx[j]; tgz = plan.sz[j]; } else { const q = (plan.iB + (j - plan.M) + 2) % N; tgx = tr.sx[q]; tgz = tr.sz[q]; }
   } else {
     if (!c.item && c.roul <= 0) for (const b of boxes) { if (b.t > 0) continue; const d = (b.i - c.prog + N) % N; if (d > 3 && d < 45 && Math.abs(b.lat - c.aiLat) < 85) { want = b.lat; break; } }
+    if (c.hp < 50) for (const w of wrenches) { const d = (w.i - c.prog + N) % N; if (d > 3 && d < 45 && Math.abs(w.lat - c.aiLat) < 85) { want = w.lat; break; } }      // abîmé, il va chercher le cadeau s'il est à sa portée
     for (const list of [tr.obst, oils, mines]) for (const o of list) { const d = (o.i - c.prog + N) % N; if (d > 1 && d < 30 && Math.abs(o.lat - want) < 68) want = o.lat + (o.lat > 0 ? -92 : 92); }
     let nearLoop = false;                         // looping en vue : il choisit une bonne fois d'y entrer ou de passer à côté
     for (const L of tr.loops) { const d = (L.i - c.prog + N * 1.5) % N - N / 2; if (d > 85 || d < -24) continue; nearLoop = true; if (c.aiVia === null) c.aiVia = Math.random() < .6; want = c.aiVia && d > -2 ? L.lat : L.bypass; }
@@ -780,7 +795,7 @@ function stepMissiles(dt) {
   }
 }
 function takeBox(b) { b.t = 4; puff(b.x, b.y + 28, b.z, 0xffd24a, 6, 150, 5, .4, 150, 500); puff(b.x, b.y + 28, b.z, 0xffffff, 4, 120, 4, .4, 150, 500); }
-function takeWrench(k) { const w = wrenches[k]; puff(w.x, w.y + 28, w.z, 0x35d873, 9, 150, 5, .5, 150, 400); dynGroup.remove(w.vis); wrenches.splice(k, 1); }
+function takeWrench(k) { const w = wrenches[k]; if (w.s >= 0) giftT[w.s] = 11; puff(w.x, w.y + 28, w.z, 0x35d873, 9, 150, 5, .5, 150, 400); for (const h of [0xe5383b, 0xf4f4f0, 0x1f9d55]) puff(w.x, w.y + 34, w.z, h, 4, 190, 3.2, .8, 230, 520); dynGroup.remove(w.vis); wrenches.splice(k, 1); }
 function stepItems(dt, go) {
   for (let k = mines.length - 1; k >= 0; k--) {
     const m = mines[k]; if (m.dead) { dynGroup.remove(m.vis); mines.splice(k, 1); continue; }
@@ -796,13 +811,10 @@ function stepItems(dt, go) {
       if (!c.item && c.roul <= 0) { c.pending = rollItem(c.rank); c.roul = .8; } break;
     }
   }
-  if (go && (!NET.on || NET.host) && (wrenchT -= dt) <= 0 && wrenches.length < 2 && MODE !== 'time' && !sudden()) {   // en ligne, c'est l'hôte qui fait apparaître les croix de réparation
-    wrenchT = 11; const i = Math.floor(Math.random() * track.N), lat = rnd(track.rd[i] * .8), x = track.sx[i] - track.tz[i] * lat, z = track.sz[i] + track.tx[i] * lat;
-    if (!track.loops.some(L => Math.hypot(L.x - x, L.z - z) < 260) && !track.noSpawn[i]) { const id = netId(), y = groundY(track, x, z, i); spawnWrench(x, z, id, y); netEv('w', id, x, z, r1(y)); } else wrenchT = .5;
-  }
+  if (go && (!NET.on || NET.host) && MODE !== 'time' && !sudden()) stepGifts(dt);      // en ligne, c'est l'hôte qui fait apparaître les cadeaux
   for (let k = wrenches.length - 1; k >= 0; k--) {
-    const w = wrenches[k]; w.vis.rotation.y = simTime * 2.5; w.vis.position.y = w.y + 28 + Math.sin(simTime * 3 + w.x) * 5;
-    for (const c of cars) if (!c.net && c.dead <= 0 && !c.loop && Math.abs(c.y - w.y) < 44 && carDist(c, w.x, w.z) < 15) { repairCar(c, 24); if (c.human) sfx.repair(); netEv('wp', w.id); takeWrench(k); break; }
+    const w = wrenches[k]; w.vis.rotation.y = simTime * 1.6; w.vis.position.y = w.y + 28 + Math.sin(simTime * 3 + w.x) * 4;
+    for (const c of cars) if (!c.net && c.dead <= 0 && !c.loop && Math.abs(c.y - w.y) < 44 && carDist(c, w.x, w.z) < 19) { openGift(c); netEv('wp', w.id); takeWrench(k); break; }
   }
   for (let k = booms.length - 1; k >= 0; k--) { const b = booms[k]; if ((b.t -= dt) <= 0) { booms.splice(k, 1); explode(b.x, b.z, b.y, b.i, b.by); } }
 }

@@ -228,7 +228,7 @@ function groundY(tr, x, z, i) {
   let y = tr.sy[i] + (tr.sy[j] - tr.sy[i]) * f; if (over > 0) return tr.surf[i] === SURF.dirt || tr.surf[i] === SURF.sand ? Math.max(0, y - over * .9) : 0;
   y += (tr.bk[i] + (tr.bk[j] - tr.bk[i]) * f) * lat;
   const D = tr.disc; if (D) { const r = D.R - Math.hypot(x - D.x, z - D.z); if (r > 0 && y < 30) y += Math.min(1, r / 26) * D.h; }
-  for (const w of tr.saws) { const a = (x - w.x) * w.ca + (z - w.z) * w.sa; if (Math.abs(a) < w.hl && Math.abs(lat) < w.w) y = Math.max(y, sawY(w, a)); }
+  for (const w of tr.saws) { const a = (x - w.x) * w.ca + (z - w.z) * w.sa; if (Math.abs(a) < w.hl && Math.abs(-(x - w.x) * w.sa + (z - w.z) * w.ca) < w.w) y = Math.max(y, sawY(w, a)); }
   return y;
 }
 /* Planche à bascule : hauteur à la distance a de l'axe (tilt = 1 : l'entrée touche le sol ; -1 : c'est la sortie). */

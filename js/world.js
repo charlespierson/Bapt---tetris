@@ -315,6 +315,7 @@ function syncCar(c, dt, time) {
     const u = v.modelMat.userData.u, k = Math.min(1, sp / 380), sh = Math.sin(time * 41 + c.id) * k; u.uWear.value.set(clamp(1 - c.hp / 100, 0, 1), c.mud || 0); u.uMud.value.set(c.mudC || 0x6b4a2c); v.wheelMat.userData.u.uWear.value.set(0, (c.mud || 0) * .62); v.wheelMat.userData.u.uMud.value.copy(u.uMud.value);
     v.mwing.visible = (c.wing || 0) < 2; if (c.wing === 1) v.mwing.rotation.set(.34 + sh * .1, .16, -.3 - .12 * k + Math.sin(time * 29) * .06 * k); else v.mwing.rotation.set(0, 0, 0);
     if (c.stage === 1) { v.mshell.rotation.set(.075 + sh * .022, .03, -.06 - Math.abs(sh) * .03); v.mshell.position.y = 1.5 + Math.abs(sh) * 1.8 + Math.max(0, -c.sus) * .5; }
+    if (c.fixT > 0) { c.fixT = Math.max(0, c.fixT - dt); if (c.stage < 2) { const k = c.fixT / .6; v.mshell.position.y = (c.stage ? v.mshell.position.y : 0) + 52 * k * k * Math.abs(Math.cos((1 - k) * 4.7)); } }      // réparée : la carrosserie retombe en place en rebondissant
     const bad = c.badWheel >= 0 && c.stage < 3 && c.hp < 38 ? c.badWheel : -1; for (let i = 0; i < 4; i++) v.wheels[i].g.rotation.x = i === bad ? (i % 2 ? -1 : 1) * (.26 + .12 * Math.sin(v.wheels[i].tyre.rotation.z)) : 0;
   }
   v.shield.visible = c.shield > 0; if (c.shield > 0) v.shield.scale.setScalar(60 + Math.sin(time * 9) * 2.5);
@@ -521,7 +522,29 @@ function makeBoxVis() {
   const tex = matCache.qTex || (matCache.qTex = canvasTex(64, 64, (c, W, H) => { const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#ffcf3d'); g.addColorStop(1, '#ff7a1a'); c.fillStyle = g; c.fillRect(0, 0, W, H); c.strokeStyle = '#fff'; c.lineWidth = 5; c.strokeRect(3, 3, W - 6, H - 6); c.fillStyle = '#fff'; c.font = '800 46px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', W / 2, H / 2 + 3); }));
   const m = new THREE.Mesh(geoCache.box, matCache.qMat || (matCache.qMat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0x4a2a00 }))); m.scale.setScalar(32); m.castShadow = true; return m;
 }
-function makeWrenchVis() { const mt = new THREE.MeshLambertMaterial({ color: 0x35d873, emissive: 0x0b4a22 }); return shadowed(grp(boxMesh(32, 10, 10, mt, 0, 0, 0), boxMesh(10, 32, 10, mt, 0, 0, 0), boxMesh(10, 10, 14, lam(0xffffff), 0, 0, 0))); }
+/* Cadeau de réparation : papier vert brillant, ruban et nœud rouges, clé plate dans une pastille blanche, et une colonne de lumière verte qui se voit de loin. */
+function giftPaper(side) {
+  return canvasTex(256, 256, (c, W) => {
+    const g = c.createLinearGradient(0, 0, W, W); g.addColorStop(0, '#2fd07c'); g.addColorStop(.5, '#12a055'); g.addColorStop(1, '#0b7a40'); c.fillStyle = g; c.fillRect(0, 0, W, W);
+    c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 7; for (let k = -W; k < W * 2; k += 32) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k + W, W); c.stroke(); }
+    const band = up => { const q = up ? c.createLinearGradient(100, 0, 156, 0) : c.createLinearGradient(0, 100, 0, 156); q.addColorStop(0, '#a3101c'); q.addColorStop(.3, '#f04450'); q.addColorStop(.55, '#d41f2e'); q.addColorStop(1, '#8c0c17'); c.fillStyle = q; if (up) c.fillRect(100, 0, 56, W); else c.fillRect(0, 100, W, 56); };
+    band(true); if (!side) { band(false); return; }
+    c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.arc(128, 138, 82, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(128, 132, 80, 0, TAU); c.fill();
+    c.save(); c.translate(128, 132); c.rotate(Math.PI / 4); c.fillStyle = '#0f8d4a'; c.fillRect(-13, -40, 26, 80);      // la clé plate : un manche et deux mâchoires ouvertes
+    for (const s of [-1, 1]) { c.beginPath(); c.arc(0, s * 42, 28, 0, TAU); c.fill(); } c.fillStyle = '#fff'; for (const s of [-1, 1]) c.fillRect(-10, s > 0 ? 42 : -74, 20, 32); c.restore();
+  });
+}
+function giftBow() {
+  const red = lam(0xe0242f), dark = lam(0xa81420), T = (x, rz) => { const m = new THREE.Mesh(new THREE.TorusGeometry(7.5, 3.1, 8, 16), red); m.scale.set(1.15, .8, 1.5); m.position.set(x, 7, 0); m.rotation.z = rz; return m; }, tail = (x, z, ry) => { const m = boxMesh(17, 1.4, 6.5, dark, x, 1.2, z); m.rotation.y = ry; return m; };
+  return mergeGeo(grp(T(-9.5, .45), T(9.5, -.45), sphMesh(4.6, red, 0, 5.5, 0), tail(-9, 7, .7), tail(9, 7, -.7)));
+}
+function makeGiftVis() {
+  geoCache.box = geoCache.box || new THREE.BoxGeometry(1, 1, 1);
+  const M = matCache.gift || (matCache.gift = (() => { const mk = side => { const t = giftPaper(side); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .22, roughness: .36, envMapIntensity: .6 }); }, s = mk(true), t = mk(false); return [s, s, t, t, s, s]; })());
+  const glow = matCache.giftGlow || (matCache.giftGlow = new THREE.MeshBasicMaterial({ color: 0x4dff9a, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, alphaMap: canvasTex(4, 64, (c, W, H) => { const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#000'); g.addColorStop(1, '#fff'); c.fillStyle = g; c.fillRect(0, 0, W, H); }) }));
+  const body = new THREE.Mesh(geoCache.box, M), lid = new THREE.Mesh(geoCache.box, M[2]), bow = new THREE.Mesh(geoCache.giftBow || (geoCache.giftBow = giftBow()), vcMat()), ray = new THREE.Mesh(geoCache.giftRay || (geoCache.giftRay = new THREE.CylinderGeometry(25, 21, 170, 20, 1, true).translate(0, 62, 0)), glow);
+  body.scale.set(34, 30, 34); lid.scale.set(38, 7, 38); lid.position.y = 16; bow.position.y = 19.5; body.castShadow = lid.castShadow = bow.castShadow = true; return grp(body, lid, bow, ray);
+}
 function makeMineVis() { const light = sphMesh(5, basic(0xff2a2a, 1), 0, 11, 0); const g = shadowed(grp(cylMesh(15, 18, 9, 12, lam(0x2a2d35), 0, 4.5, 0), light)); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; g.add(boxMesh(5, 4, 5, lam(0x8b9099), Math.cos(a) * 17, 4, Math.sin(a) * 17)); } g.userData.light = light; return g; }
 function makeMissileVis(hex) {
   const body = cylMesh(4.5, 4.5, 24, 8, lam(0xf4f4f0), 0, 0, 0); body.rotation.z = -Math.PI / 2;
