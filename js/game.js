@@ -9,13 +9,13 @@ const input = [0, 1].map(() => ({ kl: false, kr: false, kb: false, tl: false, tr
 const carVis = [];
 /* Niveau des ordinateurs. pow : puissance ; lo, hi : élastique (ils ralentissent un peu quand on est loin derrière, accélèrent quand on est loin devant) ; gauge : vitesse de recharge du boost ;
    err : temps moyen entre deux fautes ; save : envie de garder son boost pour un raccourci ; aim : promptitude à se servir des objets ; hurt : dégâts reçus. */
-const LEVELS = { easy: { pow: .95, lo: .8, hi: 1.08, gauge: .7, err: .7, save: .25, aim: 1.6, hurt: 1.35 }, normal: { pow: 1.07, lo: .89, hi: 1.25, gauge: 1, err: 1.5, save: .45, aim: 1, hurt: 1.25 }, hard: { pow: 1.14, lo: .97, hi: 1.33, gauge: 1.3, err: 3, save: .6, aim: .5, hurt: 1.1 } };
+const LEVELS = { easy: { pow: .95, lo: .8, hi: 1.08, gauge: .7, err: .7, save: .25, aim: 1.6, hurt: 1.5 }, normal: { pow: 1.1, lo: .91, hi: 1.31, gauge: 1, err: 1.5, save: .45, aim: 1, hurt: 1.55 }, hard: { pow: 1.16, lo: .98, hi: 1.37, gauge: 1.3, err: 3, save: .6, aim: .5, hurt: 1.4 } };
 let LEVEL = 'normal'; const lvl = () => LEVELS[LEVEL] || LEVELS.normal;
 /* Mode de jeu. race : course ; elim : à chaque tour, le dernier est éliminé ; arena : pas de circuit, la dernière voiture qui roule gagne ; time : seul contre son meilleur tour.
    LIVES : vies dans l'arène ; SUDDEN : au bout de ce temps, dans l'arène, les chocs font deux fois plus mal et il n'y a plus de réparation ; AIK : force des ordinateurs (championnat, garage). */
 let suddenSaid = false, MODE = 'race', LIVES = 3, AIK = 1, farcesOnly = false, slowT = 0, slowAt = -99, news = null;
 const SUDDEN = 90, sudden = () => MODE === 'arena' && gstate === 'race' && raceTime > SUDDEN, alive = () => cars.filter(c => !c.out);
-const stats = { figs: 0, flips: 0, outs: 0, pranks: 0, coins: 0, wrecks: 0, items: 0, jumps: 0, loops: 0, booms: 0, parts: 0, cuts: 0, boosts: 0, drifts: 0, near: 0, falls: 0, tows: 0 };
+const stats = { figs: 0, flips: 0, outs: 0, pranks: 0, coins: 0, wrecks: 0, items: 0, jumps: 0, loops: 0, booms: 0, parts: 0, cuts: 0, boosts: 0, drifts: 0, near: 0, falls: 0, tows: 0, gifts: 0 };
 const ITEMS = ['recharge', 'missile', 'oil', 'mine', 'shield', 'shock', 'jam', 'battery', 'hand'];      // les trois derniers sont les farces de télécommande
 const ITEM_W = [[3, 1, 2, 2, 2, 1, 1, 1, 0], [3, 3, 2, 2, 1, 2, 2, 2, 1], [3, 4, 2, 2, 1, 2, 2, 2, 2], [4, 4, 1, 1, 1, 3, 2, 2, 3]], ITEM_WA = [1, 5, 1, 3, 2, 3, 2, 2, 1];   // selon la place : les derniers reçoivent les objets les plus forts
 const PROP = { cone: { r: 11, slow: .02 }, tyre: { r: 19, slow: .12 }, crate: { r: 19, slow: .18 }, barrel: { r: 15, slow: .14 }, ball: { r: 30, slow: .015 } };
@@ -258,8 +258,8 @@ function useBoost(c) {
 }
 function rollItem(rank) { let w = MODE === 'arena' ? ITEM_WA : ITEM_W[clamp(rank - 1, 0, 3)]; if (farcesOnly) w = [0, 0, 0, 0, 1, 0, 3, 3, rank > 1 ? 3 : 0]; let t = 0; for (const v of w) t += v; let r = Math.random() * t; for (let i = 0; i < w.length; i++) { if ((r -= w[i]) < 0) return ITEMS[i]; } return 'recharge'; }
 function spawnMissile(x, z, y, a, prog, owner, id) { const vis = makeMissileVis(owner.color.hex); dynGroup.add(vis); missiles.push({ id, x, z, y, a, prog, owner, life: 3.2, vis, smoke: 0 }); sfx.missile(); }
-function spawnOil(x, z, id, y) { const vis = makeOilVis(44), q = trackLat(x, z, y || 0); y = groundY(track, x, z, q.i); vis.position.set(x, y + 1.5, z); layOn(vis, track, x, z, q.i); dynGroup.add(vis); oils.push({ id, x, z, y, r: 44, life: 26, vis, i: q.i, lat: q.lat }); sfx.drop(); }
-function spawnMine(x, z, id, y, by) { const vis = makeMineVis(), q = trackLat(x, z, y || 0); y = groundY(track, x, z, q.i); vis.position.set(x, y, z); layOn(vis, track, x, z, q.i); dynGroup.add(vis); mines.push({ id, by, x, z, y, arm: .7, vis, i: q.i, lat: q.lat, dead: false }); sfx.drop(); }
+function spawnOil(x, z, id, y) { const vis = makeOilVis(44), q = trackLat(x, z, y || 0); y = floorY(track, x, z, q.i, y || 0); vis.position.set(x, y + 1.5, z); layOn(vis, track, x, z, q.i); dynGroup.add(vis); oils.push({ id, x, z, y, r: 44, life: 26, vis, i: q.i, lat: q.lat }); sfx.drop(); }
+function spawnMine(x, z, id, y, by) { const vis = makeMineVis(), q = trackLat(x, z, y || 0); y = floorY(track, x, z, q.i, y || 0); vis.position.set(x, y, z); layOn(vis, track, x, z, q.i); dynGroup.add(vis); mines.push({ id, by, x, z, y, arm: .7, vis, i: q.i, lat: q.lat, dead: false }); sfx.drop(); }
 function spawnWrench(x, z, id, y) { const vis = makeGiftVis(), q = trackLat(x, z, y || 0); y = y || 0; vis.position.set(x, y + 28, z); dynGroup.add(vis); wrenches.push({ id, x, z, y, vis, i: q.i, lat: q.lat }); }
 function shockAt(x, z, src, y) {
   y = y || 0; sfx.shock(); shake = Math.max(shake, .25); flash(x, y + 6, z, 300, 0x9fe8ff, .45, true); flash(x, y + 12, z, 200, 0xffffff, .3, true);
@@ -338,7 +338,7 @@ function aiControl(c, dt, go) {
     if (c.aiPlan < 0 && c.aiSave && c.cutLap !== c.lap) for (const cu of tr.cuts) if (c.gauge >= cu.cost && (cu.iA - c.prog + N) % N < 45) { c.aiPlan = cu.k; break; }
     if (c.aiPlan >= 0) {                          // il vise l'entrée du raccourci, et garde ce cap tant qu'il n'y est pas entré
       const cu = tr.cuts[c.aiPlan], d = (cu.iA - c.prog + N) % N, past = (c.prog - cu.iA + N) % N;
-      if (d >= 45 && past > cu.g0 + 25) c.aiPlan = -1; else { plan = cu; j = c.aiLook + (d < 45 ? -d : past) + 4; }
+      if (d >= 45 && past > (cu.fly ? cu.j1 + 12 : cu.g0 + 25)) c.aiPlan = -1; else { plan = cu; j = c.aiLook + (d < 45 ? -d : past) + 4; }
     }
   }
   if (plan && j >= 0) {
@@ -386,18 +386,23 @@ function assistSteer(c) {
    Pendant le dérapage, la voiture part de l'arrière et garde sa vitesse : c'est sa direction qui tourne vers le nez de la voiture, d'autant moins vite que le sol est meuble.
    SOIL.slide = à quelle vitesse (petit = grand angle), loss = vitesse perdue en travers, dig = creusement des sillons, clod et dust = couleurs projetées, n = quantité projetée, fog = épaisseur du nuage. */
 const SOIL = {
-  dirt: { slide: 3.5, loss: .55, dig: .13, clod: 0x7a5230, dust: 0xcfa878, n: 1, fog: .4, bumpy: 1 }, sand: { slide: 2.9, loss: .7, dig: .19, clod: 0xdcb878, dust: 0xecd49c, n: 2.6, fog: .27, bumpy: .6 },
-  gravel: { slide: 3.1, loss: .9, dig: .2, clod: 0xb9ab92, dust: 0xd9ccb2, n: 2.2, fog: .34, bumpy: 1.2 }, chips: { slide: 3.2, loss: .9, dig: .2, clod: 0xb87a3c, dust: 0xcfa878, n: 2.2, fog: .2, bumpy: 1.2 },
+  dirt: { slide: 3.5, loss: .55, dig: .13, clod: 0x7a5230, dust: 0xcfa878, n: 1, fog: .4, bumpy: 1, peb: .8, pc: 'dirt' }, sand: { slide: 2.9, loss: .7, dig: .19, clod: 0xdcb878, dust: 0xecd49c, n: 2.6, fog: .27, bumpy: .6, peb: .7, pc: 'sand' },
+  gravel: { slide: 3.1, loss: .9, dig: .2, clod: 0xb9ab92, dust: 0xd9ccb2, n: 2.2, fog: .34, bumpy: 1.2, peb: 1.5, pc: 'stone' }, chips: { slide: 3.2, loss: .9, dig: .2, clod: 0xb87a3c, dust: 0xcfa878, n: 2.2, fog: .2, bumpy: 1.2, peb: 1.4, pc: 'chip' },
   road: { slide: 5.2, loss: .5, dig: .16, hard: true, dust: 0xd8dade, n: .5, fog: .4, bumpy: 0 }, wood: { slide: 5, loss: .5, dig: 0, hard: true, dust: 0xd9c3a2, n: .35, fog: .34, bumpy: 0 }, slide: { slide: 4.4, loss: .3, dig: 0, hard: true, dust: 0xfff2c0, n: .2, fog: .3, bumpy: 0 },
 };
 function soilOf(c) {
-  const tr = track; if (tr.arena) return SOIL.wood; if (c.off > .5) return tr.relief && tr.surf[c.prog] !== SURF.sand ? SOIL.chips : tr.relief ? SOIL.sand : SOIL.gravel; if (!tr.relief) return tr.def.key === 'parking' ? SOIL.road : tr.def.key === 'sand' ? SOIL.sand : SOIL.dirt; if (c.cut) return SOIL.dirt;
+  const tr = track; if (tr.arena || c.onDeck) return SOIL.wood; if (onStreet(tr, c.x) && c.y < 30) return SOIL.road; if (c.off > .5) return tr.relief && tr.surf[c.prog] !== SURF.sand ? SOIL.chips : tr.relief ? SOIL.sand : SOIL.gravel; if (!tr.relief) return tr.def.key === 'parking' ? SOIL.road : tr.def.key === 'sand' ? SOIL.sand : SOIL.dirt; if (c.cut) return SOIL.dirt;
   const s = tr.surf[c.prog]; return s === SURF.sand ? SOIL.sand : s === SURF.wood ? SOIL.wood : s === SURF.slide ? SOIL.slide : SOIL.dirt;
 }
 /* La carrosserie se salit en roulant, surtout en dérapage. */
 function muddy(c, soil, sp, k, dt) { if (soil.clod && sp > 120) { if (c.mud < .6) c.mud += dt * (.006 + .035 * k); c.mudC = soil === SOIL.sand ? 0xb99055 : 0x6b4a2c; } }
 /* Direction dans laquelle la voiture avance vraiment : en dérapage, ce n'est plus celle de son nez. */
 function wayOf(c) { return c.drift && Math.hypot(c.vx, c.vz) > 150 ? c.a + wrapPi(Math.atan2(c.vz, c.vx) - c.a) * .85 : c.a; }
+/* Dans un virage pris vite, les roues projettent des gravillons vers l'extérieur ; sur le gravier du bord, encore plus. */
+function gravelTurn(c, soil, sp, dt) {
+  if (!soil.peb || sp < 190 || c.air) return; const sl = clamp(c.slipS || 0, -1, 1), k = clamp((Math.abs(c.steerV) - .25) * sp / 620 + Math.abs(sl) * 1.1 + c.off * .25, 0, 1); if (k < .08) return;
+  throwGravel(c, soil, k, Math.abs(sl) > .12 ? Math.sign(sl) : -Math.sign(c.steerV || 1), dt);
+}
 /* Gerbes de terre ou de sable arrachées par les roues arrière : k = force, de 0 à 1. */
 function roost(c, soil, k, dt) {
   if ((c.roostT = (c.roostT || 0) - dt) > 0 || !inSight(c.x, c.z)) return; c.roostT = c.human ? .016 : .032; const fx = Math.cos(c.a), fz = Math.sin(c.a), sl = clamp(c.slipS || 0, -1, 1), sp = Math.hypot(c.vx, c.vz), ux = sp > 30 ? c.vx / sp : fx, uz = sp > 30 ? c.vz / sp : fz;
@@ -470,8 +475,16 @@ function land(c, hit) {
 function dustOf(c) { const s = track.surf[c.prog]; return !track.relief || s === SURF.dirt ? track.def.theme.dust : s === SURF.sand ? 0xecd49c : s === SURF.wood ? 0xd9c3a2 : 0xfff2c0; }
 /* Le sol sous la voiture, sur un circuit en relief : hauteur (GND.y), pente dans l'axe de la voiture et dévers, d'après ses quatre roues. off : elle est passée par-dessus un bord ouvert. */
 const GND = { y: 0, pitch: 0, roll: 0, off: false };
+/* Planche en hauteur sous la voiture : chaque essieu est à sa propre hauteur. Au bout de la planche, l'essieu avant déjà dans le vide prolonge la pente. */
+const DCK = { y: 0, pitch: 0 };
+function deckUnder(c) {
+  DCK.y = DCK.pitch = 0; const tr = track; if (!tr.decks || !tr.decks.length) return false; const ca = Math.cos(c.a) * AXLE, sa = Math.sin(c.a) * AXLE, m = deckY(tr, c.x, c.z, c.y); let f = deckY(tr, c.x + ca, c.z + sa, c.y + 20), r = deckY(tr, c.x - ca, c.z - sa, c.y + 20);
+  if (!m && (f > 24 || r > 24 || !f)) return false; if (!f && m > 20) f = 2 * m - r; if (!r && m > 20) r = 2 * m - f; DCK.y = m ? Math.max(m - 3, (f + r) / 2) : (f + r) / 2; DCK.pitch = Math.atan2(f - r, 2 * AXLE); return true;
+}
+/* Hauteur du sol ou de la planche, pour les objets. */
+function floorY(tr, x, z, i, y) { return Math.max(groundY(tr, x, z, i), tr.decks && tr.decks.length ? deckY(tr, x, z, y === undefined ? 0 : y) : 0); }
 function groundUnder(c) {
-  const tr = track, ca = Math.cos(c.a), sa = Math.sin(c.a), i = c.cut ? nearestOn(tr, c.x, c.z, 0).i : c.prog; GND.y = groundY(tr, c.x, c.z, i); GND.off = !c.cut && tr.open[GP.i] === 1 && Math.abs(GP.lat) > tr.half[GP.i] + 8; GND.pitch = GND.roll = 0; if (c.cut && GND.y < 1) return;
+  const tr = track, ca = Math.cos(c.a), sa = Math.sin(c.a), i = c.cut ? nearestOn(tr, c.x, c.z, c.gy || 0).i : c.prog; if (deckUnder(c) && DCK.y > groundY(tr, c.x, c.z, i) - 2) { GND.y = DCK.y; GND.pitch = DCK.pitch; GND.roll = 0; GND.off = false; return; } GND.y = groundY(tr, c.x, c.z, i); GND.off = !c.cut && tr.open[GP.i] === 1 && Math.abs(GP.lat) > tr.half[GP.i] + 8; GND.pitch = GND.roll = 0; if (c.cut && GND.y < 1) return;
   if (GND.off) { GND.y = 0; return; } const lim = tr.half[GP.i] + 7, at = (u, w) => { const x = c.x + ca * u - sa * w, z = c.z + sa * u + ca * w, y = groundY(tr, x, z, GP.i); return Math.abs(GP.lat) > lim ? GND.y : y; };
   const f = at(AXLE, 0), r = at(-AXLE, 0), R = at(0, 30), L = at(0, -30); GND.y = (f + r) / 2; GND.pitch = Math.atan2(f - r, 2 * AXLE); GND.roll = Math.atan2(L - R, 60);
 }
@@ -499,7 +512,7 @@ function wallCollide(c) {
   const mid = trackHit(tr, c.x, c.z, tr.relief && !c.cut ? c.prog : undefined, c.gy), near = mid.mi, m0 = mid.m, lost = tr.relief && mid.m > 0, bare = lost || (tr.open[near] === 1 && mid.cut < 0);   // lost : déjà passée par-dessus le bord
   if (lost && !c.air && c.y < 6) GND.off = true;   // bare : pas de bord ici, on peut tomber
   const wedge = m0 > -33 && mid.mainM < 30 && !bare && !c.air && Math.hypot(c.vx, c.vz) < 260;      // à cheval sur la pointe entre la piste et un raccourci (sinon le centre n'est jamais si près du bord) : seule la piste compte, on y glisse en douceur
-  const hy = wedge ? 999 : tr.relief && !c.cut && (tr.surf[near] === SURF.wood || tr.surf[near] === SURF.slide) ? 99 : c.gy;     // sur le bois et le toboggan, la rambarde sépare toujours la piste du raccourci voisin
+  const hy = wedge ? 999 : tr.relief && !c.cut && !(mid.cut >= 0 && tr.cuts[mid.cut].deck) && (tr.surf[near] === SURF.wood || tr.surf[near] === SURF.slide) ? 99 : c.gy;     // sur le bois et le toboggan, la rambarde sépare toujours la piste du raccourci voisin
   if (mid.m > -64 && !bare) for (let pass = 0; pass < 3; pass++) {      // on corrige d'abord le point le plus enfoncé, puis on revérifie
     const ca = Math.cos(c.a), sa = Math.sin(c.a); let over = .02, nx = 0, nz = 0, bx = 0, bz = 0;
     for (const q of RIM) {
@@ -517,9 +530,10 @@ function wallCollide(c) {
   if (tip && !bare && !c.air && Math.hypot(c.vx, c.vz) < 150) {     // coincée sur une pointe : elle glisse vers la piste et se remet dans l'axe, au lieu de rester bloquée
     const t = Math.atan2(tr.tz[near], tr.tx[near]); c.x += lx / ld * 190 * STEP; c.z += lz / ld * 190 * STEP; c.a += clamp(wrapPi(t - c.a), -1, 1) * 3 * STEP; carBox(c, BA);
   }
-  for (const s of tr.solids) if (!(s.top && c.y > s.top - 4)) fixed(s);              // même en l'air : sinon une voiture soufflée par une explosion retombe coincée derrière le garde-corps
-  for (const r of tr.ramps) {                     // l'arrière d'un tremplin est un mur
-    const u = (c.x - r.x) * r.ca + (c.z - r.z) * r.sa; if (u < r.len + 12 || u > r.len + 80 || c.y > r.h * .6) continue;
+  for (const s of tr.solids) if (!(s.top && c.y > s.top - 4) && !(s.from && (c.x - s.x) * s.c + (c.z - s.z) * s.s < 30)) fixed(s);              // même en l'air : sinon une voiture soufflée par une explosion retombe coincée derrière le garde-corps
+  for (const r of tr.ramps) {                     // l'arrière d'un tremplin est un mur ; ses côtés écartent en douceur la voiture qui passe trop près
+    const u = (c.x - r.x) * r.ca + (c.z - r.z) * r.sa; if (r.soft && u > -80 && u < r.len + 44 && c.y < r.h && !c.ramp) { const w = -(c.x - r.x) * r.sa + (c.z - r.z) * r.ca, o = r.w / 2 + 38 - Math.abs(w); if (Math.abs(w) > r.w / 2 - 6 && o > 0) { const q = Math.min(o, 340 * STEP) * Math.sign(w); c.x -= r.sa * q; c.z += r.ca * q; } }
+    if (u < r.len + 12 || u > r.len + 80 || c.y > r.h * .6) continue;
     BC.x = r.x + r.ca * (r.len - 7); BC.z = r.z + r.sa * (r.len - 7); BC.c = r.ca; BC.s = r.sa; BC.hl = 7; BC.hw = r.w / 2; fixed(BC);
   }
   if (hitV > 170 && c.y - c.gy < 30 && c.wallCd <= 0) {
@@ -583,6 +597,12 @@ function logPass(c) { const k = Math.floor(carKey(c) / HSTEP); if (k <= c.histK)
 function gapTime(a, b) {
   const kb = carKey(b), t = a.hist[Math.floor(kb / HSTEP)], v = Math.max(300, Math.hypot(b.vx, b.vz)); return t === undefined ? Math.max(0, carKey(a) - kb) * track.L / track.N / v : Math.max(0, raceTime - t);
 }
+/* Entrée dans un raccourci : avec assez de jauge, on le traverse à fond ; sinon on y roule moins vite, d'autant moins qu'il en manque. */
+function enterCut(c, cu, j) {
+  const fwd = c.vx * cu.tx[j] + c.vz * cu.tz[j] > 40 && j < cu.M * .55, e = fwd ? Math.min(1, (c.gauge + .02) / cu.cost) : 0, ok = e >= 1;
+  c.cut = { k: cu.k, on: ok, j, e }; onCut = cu.k; if (fwd) { c.gauge = Math.max(0, c.gauge - cu.cost); c.cutLap = c.lap; }
+  if (ok) { stats.cuts++; say(c, 'cutOk'); if (c.human) sfx.cut(); } else if (fwd) { say(c, 'cutNo'); if (c.human) sfx.deny(); }
+}
 function stepCar(c, dt, go) {
   const tr = track;
   if (c.msg && (c.msg.t -= dt) <= 0) c.msg = null; for (const f of c.figs) f.t -= dt; if (c.figs.length && c.figs[c.figs.length - 1].t <= 0) c.figs.pop();
@@ -632,17 +652,20 @@ function stepCar(c, dt, go) {
 
   const fx = Math.cos(c.a), fz = Math.sin(c.a), th = tr.def.theme, sp = Math.hypot(c.vx, c.vz);
   if (tr.relief) stepVertical(c, dt); else {
-  const ramp = onRamp(c), gh = RMP.gh; if (ramp) c.rampA = RMP.pitch;
+  const ramp = onRamp(c), dk = deckUnder(c); let gh = RMP.gh; if (ramp) c.rampA = RMP.pitch; if (dk && DCK.y > gh) { gh = DCK.y; c.rampA = DCK.pitch; }
+  if (c.onDeck && !dk && !c.air && c.y > 20) { const p = c.deckP || 0; c.vy = Math.max(0, sp * Math.sin(p) * 1.3 + (p > .08 ? 50 : 0)); if (c.vy > 40) { stats.jumps++; if (c.human) sfx.jump(); } }      // au bout de la planche, on s'envole
+  c.onDeck = dk; if (dk) c.deckP = DCK.pitch; c.gy = dk ? DCK.y : 0;
   if (c.ramp && !ramp && !c.air) {               // on quitte un tremplin par le haut : on décolle
     const r = c.ramp, va = c.vx * r.ca + c.vz * r.sa;
-    if ((c.x - r.x) * r.ca + (c.z - r.z) * r.sa > r.len && va > 120) { c.vy = va * .46 + 60; c.airT = 0; stats.jumps++; if (c.human) sfx.jump(); }
+    if ((c.x - r.x) * r.ca + (c.z - r.z) * r.sa > r.len && va > 120) { c.vy = va * r.h / r.len * 1.38 + 60; c.airT = 0; stats.jumps++; if (c.human) sfx.jump(); }
   }
   c.ramp = ramp;
   if (c.y > gh + .5 || c.vy > 0) { c.vy -= GRAV * dt; c.y += c.vy * dt; if (!c.air) c.airT = 0; c.air = true; c.airT += dt; if (c.y <= gh && c.vy <= 0) { c.y = gh; land(c); c.airT = 0; } }
-  else { c.y = gh; c.vy = 0; c.air = false; }
+  else { c.y = gh - c.y > 14 ? Math.min(gh, c.y + 520 * dt) : gh; c.vy = 0; c.air = false; }
   }
 
   if (c.air) {
+    if (tr.relief && !c.cut && tr.decks.length && c.y > 150) { const h = trackHit(tr, c.x, c.z, undefined, c.y); if (h.cut >= 0 && h.mainM > 4 && tr.cuts[h.cut].fly) enterCut(c, tr.cuts[h.cut], h.j); }      // saut du pont : la voiture peut quitter le tablier déjà en l'air
     airTrick(c, dt, steer, !c.auto && (input[c.inp].kb || input[c.inp].tb)); c.a += (c.spin + steer * .7) * dt; c.spin *= Math.exp(-(tr.relief ? 2.5 : .5) * dt); c.drift = 0; c.tumble += c.tumbleRate * dt; c.vx *= 1 - .12 * dt; c.vz *= 1 - .12 * dt; c.slip = 0;
   } else {
     if (c.tumble) { c.tumble = wrapPi(c.tumble) * Math.exp(-14 * dt); if (Math.abs(c.tumble) < .01) c.tumble = 0; } if (c.flip) { c.flip = wrapPi(c.flip) * Math.exp(-14 * dt); if (Math.abs(c.flip) < .01) c.flip = 0; }
@@ -651,17 +674,12 @@ function stepCar(c, dt, go) {
     const hit = trackHit(tr, c.x, c.z, tr.relief && !c.cut ? c.prog : undefined, c.gy), hc = hit.cut, hj = hit.j, mainM = hit.mainM, mi = hit.mi;
     if (hc >= 0 && mainM > 4) {
       const cu = tr.cuts[hc];
-      if (!c.cut || c.cut.k !== hc) {
-        // raccourci : avec assez de jauge, on le traverse à fond ; sinon on y roule moins vite, d'autant moins qu'il en manque
-        const fwd = c.vx * cu.tx[hj] + c.vz * cu.tz[hj] > 40 && hj < cu.M * .55, e = fwd ? Math.min(1, (c.gauge + .02) / cu.cost) : 0, ok = e >= 1;
-        c.cut = { k: hc, on: ok, j: hj, e }; if (fwd) { c.gauge = Math.max(0, c.gauge - cu.cost); c.cutLap = c.lap; }
-        if (ok) { stats.cuts++; say(c, 'cutOk'); if (c.human) sfx.cut(); } else if (fwd) { say(c, 'cutNo'); if (c.human) sfx.deny(); }
-      }
-      if (c.cut.on) { c.boost = Math.max(c.boost, .25); c.boostPow = Math.max(c.boostPow, 1.6); }
+      if (!c.cut || c.cut.k !== hc) enterCut(c, cu, hj);
+      if (c.cut.on && cu.calm) accel *= 1.2; else if (c.cut.on) { c.boost = Math.max(c.boost, .25); c.boostPow = Math.max(c.boostPow, 1.6); }
       else { const e = c.cut.e || 0; accel *= 1 + .3 * e; drag += tr.cuts[hc].slow * (1 - e); if (sp > 40 && Math.random() < dt * 30) puff(c.x, c.gy + 5, c.z, th.dust, 1, 80, 7, .45, 90, 300); }
     } else if (c.cut && mainM < -14) { c.cut = null; c.prog = mi; }   // revenu sur la piste : on se recale sur le point de piste le plus proche
     // hors de la route : gravier ou copeaux. On ralentit et ça secoue, mais on garde la main.
-    { const rd = tr.rd[mi], w = tr.half[mi] - rd, f = c.cut || w < 12 ? 0 : clamp((mainM + tr.half[mi] + 16 - rd) / 46, 0, 1); c.off += (f - c.off) * Math.min(1, dt * 20); if (f > 0) { if (sp > 200) wearCar(c, 1.5 * f * dt * sp / 400, Math.random() < .5 ? 2 : 3); drag += .8 * f * (2 - c.uG); grip *= 1 - .16 * f; if (sp > 140) c.susV += rnd(1) * 420 * f * dt * Math.min(2, sp / 300) * 60 * .1; } }
+    { const rd = tr.rd[mi], w = tr.half[mi] - rd, f = c.cut || w < 12 || onStreet(tr, c.x) ? 0 : clamp((mainM + tr.half[mi] + 16 - rd) / 46, 0, 1); c.off += (f - c.off) * Math.min(1, dt * 20); if (f > 0) { if (sp > 200) wearCar(c, 1.5 * f * dt * sp / 400, Math.random() < .5 ? 2 : 3); drag += .8 * f * (2 - c.uG); grip *= 1 - .16 * f; if (sp > 140) c.susV += rnd(1) * 420 * f * dt * Math.min(2, sp / 300) * 60 * .1; } }
     // élan : pied au plancher et volant presque droit, la voiture prend de plus en plus de vitesse ; un virage serré, le gravier ou un choc le font perdre
     { c.stAvg = (c.stAvg || 0) + (c.steerV - (c.stAvg || 0)) * Math.min(1, dt * 2.6); const st = Math.abs(c.stAvg), up = go && throttle > 0 && c.off < .3 && st < .5 && c.spinOut <= 0 && !c.cut; c.pace = clamp(c.pace + dt * (up ? .42 : st > .75 || c.off > .5 || throttle <= 0 ? -.75 : -.1), 0, 1);      // braquage moyen : de petites pressions sur les flèches ne cassent pas l'élan
       const b = c.boost > 0 ? .3 : 1; accel *= 1 + PACE * c.pace * b; slipstream(c, dt, sp, fx, fz); accel *= 1 + .16 * c.tow * b; }      // pendant un boost, l'élan compte moins : on ne dépasse pas une vitesse contrôlable
@@ -694,7 +712,7 @@ function stepCar(c, dt, go) {
     loopApproach(c, dt); if (c.loop) { stepLoop(c, 0); trackProgress(c, dt, go); return; }
     // poussière, traces de pneus, fumée et étincelles quand la voiture est abîmée
     if (c.boost > 0 && (c.dustT -= dt) <= 0) { c.dustT = .035; puff(c.x - fx * 38, c.gy + 8, c.z - fz * 38, 0xffcf5a, 1, 40, 6, .38, 30, -30); }
-    const spray = Math.max(clamp((c.slip - 60) / 170, 0, 1), go && throttle > 0 && sp < 210 && !soil.hard ? .55 : 0, !soil.hard && sp > 240 ? .1 : 0); if (spray > 0) roost(c, soil, spray, dt);
+    const spray = Math.max(clamp((c.slip - 60) / 170, 0, 1), go && throttle > 0 && sp < 210 && !soil.hard ? .55 : 0, !soil.hard && sp > 240 ? .1 : 0); if (spray > 0) roost(c, soil, spray, dt); gravelTurn(c, soil, sp, dt);
     if (soil.dig && !c.cut) rutCar(tr, c, soil, dt);
     muddy(c, soil, sp, spray, dt);
     if (c.slip > 75 && (soil.hard || c.cut) && (c.skidT -= dt) <= 0) { c.skidT = .035; const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 13 + sv * .036, c.gy - Math.sin(c.pitchG) * 30 - Math.sin(c.rollG) * 29 * s, c.pitchG, c.rollG); }
@@ -781,7 +799,7 @@ function stepMissiles(dt) {
     for (const c of cars) { if (c === m.owner || c.dead > 0 || c.loop) continue; const dx = c.x - m.x, dz = c.z - m.z, d = Math.hypot(dx, dz) + Math.abs(c.y - m.y + 20) * 2; if (d < best && dx * fx + dz * fz > d * .3) { best = d; tgt = c; } }
     let ax, az; if (tgt) { ax = tgt.x; az = tgt.z; } else { const j = (m.prog + 14) % N, sl = besideLoop(j); ax = tr.sx[j] - tr.tz[j] * sl; az = tr.sz[j] + tr.tx[j] * sl; }
     m.a += clamp(wrapPi(Math.atan2(az - m.z, ax - m.x) - m.a), -5.5 * dt, 5.5 * dt);
-    m.x += Math.cos(m.a) * 900 * dt; m.z += Math.sin(m.a) * 900 * dt; m.y += (groundY(tr, m.x, m.z, m.prog) + 20 - m.y) * Math.min(1, dt * (tr.relief ? 14 : 6));
+    m.x += Math.cos(m.a) * 900 * dt; m.z += Math.sin(m.a) * 900 * dt; m.y += (floorY(tr, m.x, m.z, m.prog, m.y) + 20 - m.y) * Math.min(1, dt * (tr.relief ? 14 : 6));
     let b = 1e18, bj = m.prog; for (let q = -2; q <= 22; q++) { const j = ((m.prog + q) % N + N) % N, dx = tr.sx[j] - m.x, dz = tr.sz[j] - m.z, d = dx * dx + dz * dz; if (d < b) { b = d; bj = j; } } m.prog = bj;
     for (const c of cars) if (c.dead <= 0 && !c.loop && (c !== m.owner || m.life < 2.6) && Math.abs(c.y - m.y + 20) < 70 && carDist(c, m.x, m.z) < 9) hit = true;
     for (const p of props) if (p.alive && Math.abs(p.y - m.y) < 60 && Math.hypot(p.x - m.x, p.z - m.z) < p.r + 8) hit = true;
@@ -858,7 +876,7 @@ function update(dt) {
   const hs = cars.filter(c => c.pl && !c.finished);
   humanKey = hs.length ? hs.reduce((s, c) => s + carKey(c), 0) / hs.length : null;
   stepLife(dt);
-  for (const c of cars) if (c.net) { if (!c.out) stepRemote(c, dt); else if (c.carry) stepCarry(c, dt); } else stepCar(c, dt, go);
+  for (const c of cars) if (c.net) { if (!c.out) stepRemote(c, dt); else if (c.carry) stepCarry(c, dt); } else { onCut = c.cut ? c.cut.k : -1; stepCar(c, dt, go); onCut = -1; }
   if (sudden() && !suddenSaid) { suddenSaid = true; tell('sudden'); sfx.wrong(); }
   if (gstate === 'race') { for (const c of cars) if (!c.net) closePass(c); stepCoins(dt); if (MODE === 'elim') stepElim(dt); if (MODE === 'time') ghostTick(dt); } if (news && (news.t -= dt) <= 0) news = null;
   carCollisions(); stepProps(dt); stepMissiles(dt); stepItems(dt, go);

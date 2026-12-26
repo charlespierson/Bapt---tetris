@@ -260,11 +260,11 @@ function stepRemote(c, dt) {
   } else c.loop = null;
   if (track.relief) { groundUnder(c); c.gy = GND.y; c.pitchG = GND.pitch; c.rollG = GND.roll; c.slope = c.air ? 0 : Math.sin(GND.pitch); if (!c.air && live && Math.abs(c.y - c.gy) < 40) c.y += (c.gy - c.y) * Math.min(1, dt * 30); }
   c.held = !!(f & 128); if (c.held) c.hand = .001; else if (c.hand > 0 && (c.hand += dt) > .7) c.hand = 0;
-  const ramp = c.air ? null : onRamp(c); if (ramp) c.rampA = RMP.pitch;
+  const ramp = c.air ? null : onRamp(c); if (ramp) c.rampA = RMP.pitch; if (!track.relief) { c.onDeck = !c.air && deckUnder(c); c.gy = c.onDeck ? DCK.y : 0; if (c.onDeck) c.rampA = DCK.pitch; }
   c.ramp = ramp; if (c.dead > 0) return;
   const fx = Math.cos(c.a), fz = Math.sin(c.a);
   const vl = -c.vx * fz + c.vz * fx, soil = soilOf(c); c.slip = c.air || !live ? 0 : Math.abs(vl); c.slipS = clamp(vl / 260, -1, 1);
-  if (live && !c.air) { muddy(c, soil, Math.hypot(c.vx, c.vz), clamp((c.slip - 60) / 170, 0, 1), dt); const k = Math.max(clamp((c.slip - 60) / 170, 0, 1), !soil.hard && Math.hypot(c.vx, c.vz) > 240 ? .1 : 0); if (k > 0) roost(c, soil, k, dt); if (soil.dig && !c.cut) rutCar(track, c, soil, dt); }
+  if (live && !c.air) { muddy(c, soil, Math.hypot(c.vx, c.vz), clamp((c.slip - 60) / 170, 0, 1), dt); const k = Math.max(clamp((c.slip - 60) / 170, 0, 1), !soil.hard && Math.hypot(c.vx, c.vz) > 240 ? .1 : 0); if (k > 0) roost(c, soil, k, dt); gravelTurn(c, soil, Math.hypot(c.vx, c.vz), dt); if (soil.dig && !c.cut) rutCar(track, c, soil, dt); }
   if (((f & 64) || c.boost > 0) && live && !c.air && (c.dustT -= dt) <= 0) {
     c.dustT = .05; if (c.boost > 0) puff(c.x - fx * 38, c.gy + 8, c.z - fz * 38, 0xffcf5a, 1, 40, 8, .5, 30, -30);
     if ((f & 64) && soil.hard) { const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 13 + sv * .036, c.gy - Math.sin(c.pitchG) * 30 - Math.sin(c.rollG) * 29 * s, c.pitchG, c.rollG); }

@@ -60,7 +60,7 @@ function ghostGap(c) {
   const G = GHOST.best && GHOST.best.g; if (!G || c.finished) return null; const lt = raceTime - c.lapT0, n = G.length / 6, k0 = c.gk === undefined || c.gkL !== c.lap ? 0 : c.gk; let b = 1e18, bi = k0; for (let i = Math.max(0, k0 - 20); i < Math.min(n, k0 + 60); i++) { const dx = G[i * 6] - c.x, dz = G[i * 6 + 1] - c.z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } } c.gk = bi; c.gkL = c.lap; return lt - bi * GSTEP;
 }
 /* Médailles : temps à battre au tour, en secondes, dans l'ordre bronze, argent, or (réglés d'après des tours chronométrés). */
-const MEDALS = [[31.5, 28.5, 26], [35.5, 32, 29.5], [35, 31.5, 29], [38, 34.5, 31.5], [46, 41, 38]];
+const MEDALS = [[36, 32.5, 30], [38, 34.5, 31.5], [38, 34, 31], [42, 38, 35], [48, 42.5, 39.5]];
 function medalTimes(i) { return MEDALS[i] || null; }
 function medalOf(i, t) { const M = medalTimes(i); return !M || !t ? 0 : t <= M[2] ? 3 : t <= M[1] ? 2 : t <= M[0] ? 1 : 0; }
 

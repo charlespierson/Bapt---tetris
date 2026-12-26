@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const FONT = '"Outfit",system-ui,sans-serif';
 const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const ITEM_COL = { recharge: '#12b5f5', missile: '#e5383b', oil: '#30323c', mine: '#565c6b', shield: '#1fb7b0', shock: '#a04be0', jam: '#7a3bdc', battery: '#c2452a', hand: '#d98a4a' };
-const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', birds: '#dfe9ff', near: '#ffe08a', tow: '#9fe8ff', shower: '#9fe0ff', legs: '#7dffb0', ouch: '#ff8a5b', swing: '#ff8a5b', fall: '#ff8a5b', wing: '#ff8a5b', shell: '#ff8a5b', wheel: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff', cart: '#ff8a5b', rock: '#ff8a5b', spray: '#9fe0ff', tide: '#9fe0ff', sent: '#c79bff', p_jam: '#c79bff', p_battery: '#ff8a5b', p_hand: '#ffcf9a', danger: '#ff5b5b', elim: '#ff5b5b', ko: '#7dffb0', life: '#ff8a5b', record: '#ffd24a', flop: '#ff8a5b' };
+const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', birds: '#dfe9ff', near: '#ffe08a', tow: '#9fe8ff', shower: '#9fe0ff', legs: '#7dffb0', ouch: '#ff8a5b', swing: '#ff8a5b', fall: '#ff8a5b', wing: '#ff8a5b', shell: '#ff8a5b', wheel: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff', cart: '#ff8a5b', rock: '#ff8a5b', spray: '#9fe0ff', tide: '#9fe0ff', sent: '#c79bff', p_jam: '#c79bff', p_battery: '#ff8a5b', p_hand: '#ffcf9a', danger: '#ff5b5b', elim: '#ff5b5b', ko: '#7dffb0', life: '#ff8a5b', record: '#ffd24a', flop: '#ff8a5b', gift: '#4be08a', giftShell: '#4be08a', giftNew: '#4be08a', giftGauge: '#4fd8ff' };
 let CW = 1, CH = 1, dpr = 1, dprCap = 2, safe = { t: 0, r: 0, b: 0, l: 0 };
 let lang = 'fr', humans = 1, online = false, lowShadow = false, liteCars = false, perfT = 0, perfN = 0, lastSorted = null, cardKind = null, setOpen = false;
 const cardHtml = ['', ''];
@@ -176,7 +176,7 @@ function paintMini(x, tr, flat) {
   x.lineJoin = 'round'; x.lineCap = 'butt';
   if (flat) { x.fillStyle = 'rgba(15,18,30,.55)'; { const B = miniBox(tr); rr(x, B.x, B.z, B.w, B.h, .033 * B.w); x.fill(); if (tr.arena) { const Y = tr.LY, r = Y.rz; x.fillStyle = 'rgba(255,255,255,.18)'; x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 60; rr(x, Y.cx - Y.rx, Y.cz - Y.rz, 2 * Y.rx, 2 * Y.rz, r); x.fill(); x.stroke(); x.fillStyle = '#ffb21f'; for (const b of tr.bumpers) { x.beginPath(); x.arc(b.x, b.z, 50, 0, TAU); x.fill(); } return; } } x.strokeStyle = '#ffb21f'; x.lineWidth = 120; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 180; line(tr.sx, tr.sz, tr.N, true); return; }
   x.fillStyle = th.ground; x.fillRect(0, 0, WW, WH); const gi = IMG.ground[tr.index]; if (gi) { const q = WW / 5; for (let a = 0; a < 5; a++) for (let b = 0; b * q < WH; b++) x.drawImage(gi, a * q, b * q, q, q); }
-  x.strokeStyle = '#ffb21f'; x.lineWidth = 240; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false);
+  x.strokeStyle = '#ffb21f'; x.lineWidth = 240; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); if (tr.street) { const S = tr.street, xc = (S.x0 + S.x1) / 2; x.fillStyle = '#b3b0a7'; x.fillRect(S.x0, 0, S.x1 - S.x0, WH); x.fillStyle = '#54575e'; x.fillRect(S.x0 + S.walk, 0, S.x1 - S.x0 - 2 * S.walk, WH); x.fillStyle = '#f4f3ec'; for (let z = 60; z < WH; z += 420) x.fillRect(xc - 22, z, 44, 210); }
   x.strokeStyle = th.kerbDark; x.lineWidth = 440; line(tr.sx, tr.sz, tr.N, true); x.strokeStyle = th.road; x.lineWidth = 370; line(tr.sx, tr.sz, tr.N, true);
   x.fillStyle = '#fff'; x.fillRect(tr.sx[0] - 26, tr.sz[0] - 185, 52, 370);
 }
@@ -487,7 +487,7 @@ function loadTheme(i) {
 }
 function loadImages() {
   TRACKS.forEach((tr, i) => loadImg('ground', i, 'ground.jpg', () => { paintThumb(tr); if (tr === track) refreshTextures(tr); }));
-  loadTheme(trackIdx);
+  loadTheme(trackIdx); loadImg('wood', 4, 'wood.jpg', () => refreshTextures(track)); loadImg('road', 3, 'road.jpg', () => refreshTextures(track));
   loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); });
 }
 let webglOk = true;
