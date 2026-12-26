@@ -5,21 +5,25 @@ const $ = id => document.getElementById(id);
 const FONT = '"Outfit",system-ui,sans-serif';
 const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const ITEM_COL = { recharge: '#12b5f5', missile: '#e5383b', oil: '#30323c', mine: '#565c6b', shield: '#1fb7b0', shock: '#a04be0' };
-const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', birds: '#dfe9ff', near: '#ffe08a', shower: '#9fe0ff', legs: '#7dffb0', ouch: '#ff8a5b', swing: '#ff8a5b', fall: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff' };
+const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', birds: '#dfe9ff', near: '#ffe08a', shower: '#9fe0ff', legs: '#7dffb0', ouch: '#ff8a5b', swing: '#ff8a5b', fall: '#ff8a5b', wing: '#ff8a5b', shell: '#ff8a5b', wheel: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff' };
 let CW = 1, CH = 1, dpr = 1, dprCap = 2, safe = { t: 0, r: 0, b: 0, l: 0 };
 let lang = 'fr', humans = 1, online = false, lowShadow = false, liteCars = false, perfT = 0, perfN = 0, lastSorted = null, cardKind = null, setOpen = false;
 const cardHtml = ['', ''];
 let views = [];                                  // un écran par joueur, ou la vue d'ensemble derrière le menu
 const VIEW = { m: newView(), 0: newView(), 1: newView() }, miniCache = {};
 
+/* ---------- nombre de tours ---------- */
+const LAP_CHOICES = [3, 5, 7]; let lapsSet = 3; try { const n = +localStorage.getItem('mb-laps'); if (LAP_CHOICES.includes(n)) lapsSet = n; } catch (e) {} LAPS = lapsSet;
+function setLaps(n) { lapsSet = LAPS = n; try { localStorage.setItem('mb-laps', n); } catch (e) {} for (const k of LAP_CHOICES) $('laps-' + k).setAttribute('aria-pressed', k === n); }
+
 /* ---------- langue ---------- */
 const I18N = {
-  fr: { sub: 'Buggies télécommandés : 4 voitures, 7 tours, tous les coups sont permis', players: 'Joueurs', p1: '1 joueur', p2: '2 joueurs, face à face', decor: 'Décor', language: 'Langue', next: 'Continuer',
-    help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Tiens un virage serré : la voiture dérape et charge un turbo, qui part quand tu redresses. Jauge pleine, tu peux prendre un raccourci : il coûte 50 %, 75 % ou 100 % de la jauge. Sans jauge pleine, le raccourci te freine. Les caisses « ? » donnent un objet, la croix verte répare la voiture.',
+  fr: { sub: 'Buggies télécommandés : 4 voitures, tous les coups sont permis', laps: 'Tours', uturn: 'DEMI-TOUR !', sec: ',', players: 'Joueurs', p1: '1 joueur', p2: '2 joueurs, face à face', decor: 'Décor', language: 'Langue', next: 'Continuer',
+    help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Tiens un virage serré : la voiture dérape et charge un turbo, qui part quand tu redresses. Jauge pleine, tu peux prendre un raccourci : il coûte 50 %, 75 % ou 100 % de la jauge. Sans jauge pleine, le raccourci te freine. Les caisses « ? » donnent un objet, la croix verte répare la voiture. Fonce dans les pigeons pour gagner du boost, mais gare à leur vengeance : une flaque ou la cascade rince l\'écran.',
     keys: 'Clavier : J1 ← → tourner, ↑ boost, Espace objet, ↓ marche arrière · J2 A D, W, E, S (positions d\'un clavier QWERTY).',
     player: 'Joueur', cpu: 'Ordi', ctrl: 'Commandes', arrows: 'Flèches ◀ ▶', arrowsSub: 'débutant', stick: 'Volant', stickSub: 'expert', side: 'Boost', left: 'À droite', right: 'À gauche', assist: 'Aide', aOn: 'Oui', aOnSub: 'garde l\'axe', aOff: 'Non', size: 'Taille', cam: 'Caméra', near: 'Proche', far: 'Lointaine', top: 'Dessus',
     ready: 'Prêt', readyOk: 'Prêt ✓', waiting: 'En attente de l\'autre joueur…', tall: 'Astuce : à deux, tiens le téléphone à la verticale pour avoir plus de place.', menu: 'Menu', lap: 'Tour', finished: 'Arrivé', start: 'Partez !',
-    m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Boost insuffisant !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !', m_birds: 'Pigeons ! +12 %', m_near: 'Frôlé ! +12 %', m_shower: 'Douche ! +12 %', m_legs: 'Entre les jambes !', m_ouch: 'Aïe !', m_swing: 'Attention à la balançoire !', m_fall: 'Tombé du pont !', m_drift1: 'Super dérapage !', m_drift2: 'Dérapage de fou !',
+    m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Boost insuffisant !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !', m_birds: 'Pigeons ! +20 %', m_near: 'Frôlé ! +12 %', m_shower: 'Douche ! +12 %', m_legs: 'Entre les jambes !', m_ouch: 'Aïe !', m_swing: 'Attention à la balançoire !', m_fall: 'Tombé du pont !', m_wing: 'Aileron arraché !', m_shell: 'Carrosserie arrachée !', m_wheel: 'Roue perdue !', m_drift1: 'Super dérapage !', m_drift2: 'Dérapage de fou !',
     i_recharge: 'Recharge', i_missile: 'Missile', i_oil: 'Huile', i_mine: 'Mine', i_shield: 'Bouclier', i_shock: 'Onde de choc',
     pOn: 'En ligne', onCreate: 'Créer une partie', onJoin: 'Rejoindre', onHint: 'Chacun joue sur son téléphone : un joueur crée la partie et donne son code aux autres.', onConnecting: 'Création de la partie…', onJoining: 'Connexion à la partie…',
     onTitle: 'Partie en ligne', onCode: 'Code', onShare: 'Donne ce code aux autres joueurs : dans leur menu, « En ligne », puis « Rejoindre ».', onCopy: 'Copier', onCopied: 'Copié ✓',
@@ -29,12 +33,12 @@ const I18N = {
     e_net: 'Connexion impossible. Vérifie ta connexion internet. Le jeu en ligne ne marche pas dans l\'aperçu sur claude.ai : utilise l\'adresse web du jeu ou l\'appli.',
     install: 'Installer l\'appli', iosHint: 'Pour installer le jeu sur iPhone ou iPad : dans Safari, touche le bouton Partager, puis « Sur l\'écran d\'accueil ».',
     win: 'Victoire !', again: 'Rejouer', settings: 'Réglages', racing: 'en course', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
-  en: { sub: 'Radio-controlled buggies: 4 cars, 7 laps, anything goes', players: 'Players', p1: '1 player', p2: '2 players, face to face', decor: 'Scenery', language: 'Language', next: 'Continue',
-    help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. With a full gauge you can take a shortcut: it costs 50%, 75% or 100% of the gauge. Without a full gauge, the shortcut slows you down. "?" crates give an item, the green cross repairs the car.',
+  en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', uturn: 'U-TURN!', sec: '.', players: 'Players', p1: '1 player', p2: '2 players, face to face', decor: 'Scenery', language: 'Language', next: 'Continue',
+    help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. With a full gauge you can take a shortcut: it costs 50%, 75% or 100% of the gauge. Without a full gauge, the shortcut slows you down. "?" crates give an item, the green cross repairs the car. Charge the pigeons to gain boost, but beware of their revenge: a puddle or the waterfall rinses the screen.',
     keys: 'Keyboard: P1 ← → steer, ↑ boost, Space item, ↓ reverse · P2 A D, W, E, S.',
     player: 'Player', cpu: 'CPU', ctrl: 'Controls', arrows: 'Arrows ◀ ▶', arrowsSub: 'beginner', stick: 'Wheel', stickSub: 'expert', side: 'Boost', left: 'On the right', right: 'On the left', assist: 'Assist', aOn: 'On', aOnSub: 'keeps you on track', aOff: 'Off', size: 'Size', cam: 'Camera', near: 'Close', far: 'Far', top: 'Top',
     ready: 'Ready', readyOk: 'Ready ✓', waiting: 'Waiting for the other player…', tall: 'Tip: for two players, hold the phone upright to get more room.', menu: 'Menu', lap: 'Lap', finished: 'Finished', start: 'Go!',
-    m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Not enough boost!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!', m_birds: 'Pigeons! +12%', m_near: 'Close call! +12%', m_shower: 'Shower! +12%', m_legs: 'Between the legs!', m_ouch: 'Ouch!', m_swing: 'Watch the swing!', m_fall: 'Off the bridge!', m_drift1: 'Super drift!', m_drift2: 'Crazy drift!',
+    m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Not enough boost!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!', m_birds: 'Pigeons! +20%', m_near: 'Close call! +12%', m_shower: 'Shower! +12%', m_legs: 'Between the legs!', m_ouch: 'Ouch!', m_swing: 'Watch the swing!', m_fall: 'Off the bridge!', m_wing: 'Wing torn off!', m_shell: 'Bodywork gone!', m_wheel: 'Lost a wheel!', m_drift1: 'Super drift!', m_drift2: 'Crazy drift!',
     i_recharge: 'Refill', i_missile: 'Missile', i_oil: 'Oil', i_mine: 'Mine', i_shield: 'Shield', i_shock: 'Shockwave',
     pOn: 'Online', onCreate: 'Create a game', onJoin: 'Join', onHint: 'Everyone plays on their own phone: one player creates the game and gives the code to the others.', onConnecting: 'Creating the game…', onJoining: 'Joining the game…',
     onTitle: 'Online game', onCode: 'Code', onShare: 'Give this code to the other players: in their menu, "Online", then "Join".', onCopy: 'Copy', onCopied: 'Copied ✓',
@@ -166,8 +170,8 @@ function paintMini(x, tr, flat) {
   x.strokeStyle = th.kerbDark; x.lineWidth = 320; line(tr.sx, tr.sz, tr.N, true); x.strokeStyle = th.road; x.lineWidth = 280; line(tr.sx, tr.sz, tr.N, true);
   x.fillStyle = '#fff'; x.fillRect(tr.sx[0] - 18, tr.sz[0] - 140, 36, 280);
 }
-function drawMini(c, V) {
-  const w = clamp(V.w * .27, 84, 168), h = w * WH / WW, x0 = V.w - V.ins.r - 10 - w, y0 = V.ins.t + 10, k = w / WW, key = Math.round(w * dpr);
+function drawMini(c, V, P) {
+  const beside = V.w > 560, w = beside ? clamp(V.w * .19, 84, 168) : P.w, h = w * WH / WW, x0 = beside ? P.x - 8 - w : P.x, y0 = beside ? P.y : P.y + P.h + 7, k = w / WW, key = Math.round(w * dpr);
   let m = miniCache[key]; if (!m) { m = miniCache[key] = document.createElement('canvas'); m.width = key; m.height = Math.round(h * dpr); const x = m.getContext('2d'); x.scale(key / WW, key / WW); paintMini(x, track, true); }
   c.drawImage(m, x0, y0, w, h);
   for (const q of cars) { if (q.dead > 0) continue; c.fillStyle = q.color.css; c.beginPath(); c.arc(x0 + q.x * k, y0 + q.z * k, q.id === V.ci ? 5 : 3.4, 0, TAU); c.fill(); if (q.id === V.ci) { c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.stroke(); } }
@@ -196,19 +200,83 @@ function drawButtons(c, V) {
     c.restore();
   }
 }
+/* Crottes de pigeon : quatre dessins préparés une fois. Une tache blanche irrégulière, ses éclaboussures, une ombre et un cœur verdâtre. */
+let poopArt = null;
+function makePoops() {
+  poopArt = [0, 1, 2, 3].map(v => {
+    const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'); let sd = 71 + v * 137; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, lobes = [], drops = [];
+    const n = 11 + v; for (let i = 0; i < n; i++) { const a = i / n * TAU + R() * .4, ray = R() < .45, r = ray ? 66 + R() * 32 : 36 + R() * 22, w = ray ? 4.5 + R() * 5 : 13 + R() * 12; lobes.push([Math.cos(a) * r, Math.sin(a) * r, w]); if (R() < .75) { const q = r + 12 + R() * 16, s = 2.5 + R() * 6; drops.push([Math.cos(a) * q, Math.sin(a) * q, s]); if (R() < .5) drops.push([Math.cos(a + .1) * (q - 13), Math.sin(a + .1) * (q - 13), s * .55]); } }
+    const shape = (col, dx, dy, k) => { x.fillStyle = col; x.strokeStyle = col; x.lineCap = 'round'; x.beginPath(); x.arc(dx, dy, 52 * k, 0, TAU); x.fill(); for (const [a, b, w] of lobes) { x.lineWidth = w * 1.35 * k; x.beginPath(); x.moveTo(dx + a * .45, dy + b * .45); x.lineTo(dx + a * k, dy + b * k); x.stroke(); x.beginPath(); x.arc(dx + a * k, dy + b * k, w * k, 0, TAU); x.fill(); } for (const [a, b, s] of drops) { x.beginPath(); x.arc(dx + a, dy + b, s * k, 0, TAU); x.fill(); } };
+    x.translate(S / 2, S / 2); x.filter = 'blur(3px)'; shape('rgba(20,22,16,.4)', 3, 7, 1.02); x.filter = 'none'; shape('#bdb9a4', 0, 2, 1); shape('#f7f5ec', -1, -2, .94);
+    x.globalCompositeOperation = 'source-atop'; x.filter = 'blur(5px)'; for (let i = 0; i < 9; i++) { const a = R() * TAU, r = R() * 30; x.fillStyle = ['rgba(104,106,58,.75)', 'rgba(74,70,40,.7)', 'rgba(150,146,96,.6)'][i % 3]; x.beginPath(); x.ellipse(Math.cos(a) * r, Math.sin(a) * r + 4, 8 + R() * 14, 6 + R() * 9, a, 0, TAU); x.fill(); }
+    x.filter = 'blur(2px)'; x.fillStyle = 'rgba(255,255,255,.95)'; for (const [a, b, w] of lobes) { x.beginPath(); x.ellipse(a * .92 - 4, b * .92 - 5, w * .34, w * .2, -.6, 0, TAU); x.fill(); } x.filter = 'none'; return cv;
+  });
+}
+function drawPoops(c, V, car) {
+  if (!poopArt) makePoops(); const base = Math.min(V.w, V.h * 1.15) * .46;
+  for (const p of car.poops) {
+    if (p.wait > 0) continue; const t = p.t, left = p.end - t, pop = t < .16 ? .35 + 1.0 * Math.sin(Math.min(1, t / .16) * 1.9) * .72 : 1 + .03 * Math.exp(-(t - .16) * 9), S = base * p.s * pop, slide = Math.max(0, t - .5) ** 1.5 * .028 * V.h, X = p.x * V.w, Y = p.y * V.h + slide;
+    c.save(); c.globalAlpha = clamp(left / .7, 0, 1); c.translate(X, Y);
+    if (t > .35) for (const [q, w, k] of [[-.17, .05, .8], [.06, .07, 1.25], [.21, .04, .55]]) {      // des coulures descendent sur la vitre
+      const l = Math.min(1, (t - .35) * .5) * S * .62 * k, wd = S * w, x0 = S * q; c.fillStyle = '#c4c0ab'; rr(c, x0 - wd / 2 + 1.5, S * .1 + 2, wd, S * .12 + l, wd / 2); c.fill(); c.fillStyle = '#f3f1e6'; rr(c, x0 - wd / 2, S * .1, wd, S * .12 + l, wd / 2); c.fill(); c.beginPath(); c.arc(x0, S * .2 + l, wd * .72, 0, TAU); c.fill();
+    }
+    c.rotate(p.rot); c.drawImage(poopArt[p.v], -S / 2, -S / 2, S, S); c.restore();
+  }
+}
+/* Flèche de demi-tour, du côté où il faut tourner. */
+function drawUturn(c, V, car) {
+  const t = car.wrongT - .6; if (t <= 0 && car.wrongT < .6) return; const s = Math.min(V.w, V.h) * .17 * (1 + .07 * Math.sin(simTime * 9)), dir = car.wrongA >= 0 ? 1 : -1, y = V.h * .37;
+  c.save(); c.globalAlpha = clamp(t * 5 + .2, 0, 1); c.translate(V.w / 2, y); c.save(); c.scale(dir, 1); c.lineJoin = 'round'; c.lineCap = 'round';
+  const path = () => { c.beginPath(); c.moveTo(-s * .52, s * .62); c.lineTo(-s * .52, -s * .1); c.arc(0, -s * .1, s * .52, Math.PI, 0); c.lineTo(s * .52, s * .12); }, head = () => { c.beginPath(); c.moveTo(s * .08, s * .1); c.lineTo(s * .96, s * .1); c.lineTo(s * .52, s * .68); c.closePath(); };
+  c.strokeStyle = 'rgba(15,18,30,.85)'; c.lineWidth = s * .5; path(); c.stroke(); c.lineWidth = s * .2; head(); c.stroke();
+  c.strokeStyle = c.fillStyle = Math.floor(simTime * 4) % 2 ? '#ffd24a' : '#ff5b3a'; c.lineWidth = s * .3; path(); c.stroke(); head(); c.fill(); c.restore();
+  outlined(c, T('uturn'), 0, s * 1.12, Math.min(V.h * .1, V.w * .08), '#fff'); c.restore();
+}
+/* Schéma de la voiture vue de dessus : chaque côté passe du vert au rouge avec les chocs reçus ; pièces arrachées en pointillé. h = hauteur. */
+function drawCarState(c, car, x, y, h) {
+  const k = h / 40, col = z => `hsl(${Math.round(135 * (1 - z))},78%,${Math.round(52 - 4 * z)}%)`, Z = car.zone, lost = car.stage >= 2, box = (a, b, w, l, r, f) => { c.fillStyle = f; rr(c, a, b, w, l, r); c.fill(); };
+  c.save(); c.translate(x, y); c.scale(k, k); if (car.hitT > 0) c.translate(rnd(2.4), rnd(2.4));
+  for (let i = 0; i < 4; i++) { const wx = i % 2 ? 9 : -14, wy = i < 2 ? 5 : 26; if (i === car.wheelOff) { c.strokeStyle = '#ff4b4b'; c.lineWidth = 1.4; c.setLineDash([2, 2]); rr(c, wx, wy, 5, 10, 2); c.stroke(); c.setLineDash([]); } else box(wx, wy, 5, 10, 2, i === car.badWheel && car.hp < 38 ? '#ff8a3a' : '#e9ecf4'); }
+  box(-5, 2, 10, 11, 3, col(Z[0])); box(-7, 13, 6.4, 14, 2, col(Z[2])); box(.6, 13, 6.4, 14, 2, col(Z[3])); box(-6, 27, 12, 8, 3, col(Z[1]));
+  if (car.wing < 2) { c.save(); c.translate(0, 37); if (car.wing) c.rotate(.28); box(-10, -1.6, 20, 4, 1.6, car.wing ? '#ff8a3a' : '#e9ecf4'); c.restore(); }
+  if (lost) { c.strokeStyle = '#ff4b4b'; c.lineWidth = 1.6; c.setLineDash([2.5, 2.5]); rr(c, -8, .5, 16, 35, 4); c.stroke(); }
+  c.restore();
+}
+/* En haut à droite : la place sur quatre, et l'écart en secondes avec la voiture de devant et celle de derrière. Retourne le bas du panneau. */
+/* Marge à laisser d'un côté (1 : droite, -1 : gauche) pour qu'un bloc de hauteur h, en haut de l'écran, ne passe pas sous un bouton (écrans très bas). */
+function hudMargin(V, side, h) {
+  let m = (side > 0 ? V.ins.r : V.ins.l) + 10; for (const b of V.buttons) if ((b.x - V.w / 2) * side > 0 && b.y - b.r < V.ins.t + 14 + h) m = Math.max(m, (side > 0 ? V.w - b.x : b.x) + b.r + 9); return m;
+}
+function drawRank(c, V, car, u) {
+  const w = 104 * u, x = V.w - hudMargin(V, 1, 84 * u) - w, y = V.ins.t + 10, fs = 13.5 * u, rh = 20 * u, top = 38 * u, h = top + 2 * rh + 6 * u;
+  if (!V.gap || V.gap.car !== car || !(simTime - V.gap.at < .25 && simTime >= V.gap.at)) {      // rafraîchi quatre fois par seconde, pour rester lisible
+    const near = d => { const o = cars.find(q => q.rank === car.rank + d); if (!o) return null; const a = d < 0 ? o : car, b = d < 0 ? car : o, laps = Math.floor((carKey(a) - carKey(b)) / track.N), s = gapTime(a, b); return { col: o.color.css, txt: laps > 0 ? '+' + laps + ' ' + T('lap').toLowerCase() : (s < 10 ? s.toFixed(1).replace('.', T('sec')) : Math.round(s)) + ' s' }; };
+    V.gap = { car, at: simTime, rows: [near(-1), near(1)] };
+  }
+  c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x, y, w, h, 12 * u); c.fill(); c.textBaseline = 'middle';
+  const big = 34 * u, small = 19 * u; c.font = `800 ${Math.round(big)}px ${FONT}`; const w1 = c.measureText(car.rank).width; c.font = `800 ${Math.round(small)}px ${FONT}`; const w2 = c.measureText('/4').width, x1 = x + (w - w1 - w2 - 2) / 2;
+  c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText('/4', x1 + w1 + 2, y + top * .5 + 7 * u); c.font = `800 ${Math.round(big)}px ${FONT}`; c.fillStyle = car.rank === 1 ? '#ffd24a' : '#fff'; c.fillText(car.rank, x1, y + top * .5 + 3 * u);
+  V.gap.rows.forEach((g, i) => {
+    const yy = y + top + rh * (i + .5) + 1 * u, q = 5 * u, xx = x + 14 * u, s = i ? 1 : -1; c.globalAlpha = g ? 1 : .35; c.fillStyle = i ? '#ff9c7a' : '#8fe3a8'; c.beginPath(); c.moveTo(xx - q, yy - s * q * .8); c.lineTo(xx + q, yy - s * q * .8); c.lineTo(xx, yy + s * q); c.closePath(); c.fill();
+    if (g) { c.fillStyle = g.col; c.beginPath(); c.arc(xx + 17 * u, yy, 5 * u, 0, TAU); c.fill(); c.lineWidth = 1.4; c.strokeStyle = '#fff'; c.stroke(); } c.fillStyle = '#fff'; c.font = `800 ${Math.round(fs)}px ${FONT}`; c.textAlign = 'right'; c.fillText(g ? g.txt : '–', x + w - 11 * u, yy + 1); c.globalAlpha = 1;
+  });
+  V.top = y + h + (V.w > 560 ? 0 : 7 + w * WH / WW); return { x, y, w, h };
+}
 function drawViewHud(V) {
   const c = hctx, car = cars[V.ci]; if (!car) return;
   c.save(); if (V.flip) { c.translate(V.x + V.w, V.y + V.h); c.rotate(Math.PI); } else c.translate(V.x, V.y);
   c.beginPath(); c.rect(0, 0, V.w, V.h); c.clip();
+  if (car.poops.length) drawPoops(c, V, car);
   drawButtons(c, V);
   if (gstate !== 'setup') {
-    const ins = V.ins, u = clamp(Math.min(V.w, V.h * 1.6) / 420, .8, 1.25), x0 = ins.l + 10, fs = Math.round(14 * u), ch = fs * 1.8; let y = ins.t + 10;
-    // en haut à gauche : place et tour, état de la voiture, jauge de boost avec les repères 50 % et 75 % (coût des raccourcis)
-    const txt = car.finished ? ord(car.rank) + ' · ' + T('finished') : ord(car.rank) + ' · ' + T('lap') + ' ' + clamp(car.lap, 1, LAPS) + '/' + LAPS;
+    const ins = V.ins, u = clamp(Math.min(V.w, V.h * 1.6) / 420, .8, 1.25), fs = Math.round(14 * u), ch = fs * 1.8; let y = ins.t + 10, x0 = hudMargin(V, -1, 74 * u);
+    // en haut à gauche : le tour, l'état de la voiture, jauge de boost avec les repères 50 % et 75 % (coût des raccourcis)
+    const txt = car.finished ? T('finished') : T('lap') + ' ' + clamp(car.lap, 1, LAPS) + '/' + LAPS;
     c.font = `800 ${fs}px ${FONT}`; const cw = c.measureText(txt).width + fs * 2.2;
     c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0, y, cw, ch, ch / 2); c.fill(); c.fillStyle = car.color.css; c.beginPath(); c.arc(x0 + fs * .85, y + ch / 2, fs * .33, 0, TAU); c.fill();
     c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(txt, x0 + fs * 1.5, y + ch / 2 + 1); y += ch + 7;
-    const bw = 150 * u, hp = Math.max(0, car.hp) / 100, hh = 7 * u, gh = 14 * u, g = car.gauge, full = g >= .995;
+    const ih = 40 * u, iw = 30 * u; c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, iw + 6, ih + 4, 8 * u); c.fill(); drawCarState(c, car, x0 + iw / 2, y, ih * .92); x0 += iw + 11;
+    const bw = 124 * u, hp = Math.max(0, car.hp) / 100, hh = 7 * u, gh = 14 * u, g = car.gauge, full = g >= .995;
     c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, bw + 6, hh + 6, (hh + 6) / 2); c.fill();
     c.fillStyle = car.hitT > 0 ? '#fff' : hp > .5 ? '#35d873' : hp > .25 ? '#ffc23d' : '#ff4b4b'; if (hp > 0) { rr(c, x0, y, Math.max(hh, bw * hp), hh, hh / 2); c.fill(); } y += hh + 8;
     c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, bw + 6, gh + 6, (gh + 6) / 2); c.fill();
@@ -216,10 +284,11 @@ function drawViewHud(V) {
     c.fillStyle = 'rgba(255,255,255,.95)'; for (const q of [.5, .75]) c.fillRect(x0 + bw * q - 1, y - 2, 2, gh + 4);
     c.fillStyle = full ? '#7a4a00' : '#fff'; c.save(); c.translate(x0 + gh * .75, y + gh / 2); bolt(c, gh / 24); c.restore();
     if (car.cleanT > 5 && !full && car.boost <= 0) { c.font = `800 ${Math.round(12 * u)}px ${FONT}`; c.fillStyle = '#9fe8ff'; c.textAlign = 'left'; c.strokeStyle = 'rgba(15,18,30,.8)'; c.lineWidth = 3; c.strokeText('×2', x0 + bw + 9, y + gh / 2 + 1); c.fillText('×2', x0 + bw + 9, y + gh / 2 + 1); }
-    drawMini(c, V);
+    drawMini(c, V, drawRank(c, V, car, u));
     if (gstate === 'countdown') outlined(c, String(Math.ceil(countT)), V.w / 2, V.h * .36, Math.min(V.h * .3, V.w * .22), '#fff');
     else if (goT > 0) outlined(c, T('start'), V.w / 2, V.h * .36, Math.min(V.h * .18, V.w * .12), '#fff');
-    else if (car.msg) { c.globalAlpha = Math.min(1, car.msg.t * 3); outlined(c, T('m_' + car.msg.k), V.w / 2, V.h * .3, Math.min(V.h * .11, V.w * .08), MSG_COL[car.msg.k] || '#fff'); c.globalAlpha = 1; }
+    else if (car.wrongT > .6) drawUturn(c, V, car);
+    else if (car.msg) { const ms = Math.min(V.h * .11, V.w * .08); c.globalAlpha = Math.min(1, car.msg.t * 3); outlined(c, T('m_' + car.msg.k), V.w / 2, Math.max(V.h * .3, V.w > 560 ? 0 : V.top + ms * .7), ms, MSG_COL[car.msg.k] || '#fff'); c.globalAlpha = 1; }
   }
   c.restore();
 }
@@ -253,6 +322,7 @@ function lobbyCard() {
       <ol class="rank">${rows}</ol>
     </div><div class="lcol">
       <div class="field wide"><div class="label">${T('decor')}</div>${decor}</div>
+      <div class="field"><div class="label">${T('laps')}</div>${NET.host ? `<div class="seg">${LAP_CHOICES.map(n => `<button type="button" data-act="on-laps" data-v="${n}" aria-pressed="${n === LAPS}">${n}</button>`).join('')}</div>` : `<b>${LAPS}</b>`}</div>
       <details class="more"${setOpen ? ' open' : ''}><summary>${T('mySet')}</summary><div class="fields">${settingsRows(0)}</div></details>
       <button type="button" class="go${rd ? ' on' : ''}" data-p="0" data-act="ready">${rd ? T('readyOk') : T('ready')}</button>
       <div class="wait">${T('onStart')}</div>
@@ -300,7 +370,7 @@ function buildTrackButtons() {
     box.appendChild(b);
   });
 }
-function toMenu() { if (NET.tx) netLeave(); clearTouches(); topbar.hidden = true; menu.hidden = false; startRace(0, 'menu'); renderCards(null); }
+function toMenu() { if (NET.tx) netLeave(); LAPS = lapsSet; clearTouches(); topbar.hidden = true; menu.hidden = false; startRace(0, 'menu'); renderCards(null); }
 function toSetup() {
   clearTouches(); menu.hidden = true; topbar.hidden = true; READY[0] = READY[1] = false; setShadowSize(humans === 2 ? 1024 : 2048);
   startRace(humans, 'setup'); renderCards('setup'); for (const V of views) V.snap = true;
@@ -319,10 +389,10 @@ onRaceEnd = sorted => { lastSorted = sorted; topbar.hidden = true; clearTouches(
 
 /* ---------- partie en ligne : ce que le module réseau demande à l'interface ---------- */
 function onlineLobby() {                          // salon : les voitures sont sur la grille, chacun règle ses commandes
-  clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; onMsg(''); setTrack(NET.hs.tr); setShadowSize(2048);
+  clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; onMsg(''); LAPS = NET.hs.lp; setTrack(NET.hs.tr); setShadowSize(2048);
   startRace(1, 'setup', netScene()); renderCards('lobby'); for (const V of views) V.snap = true;
 }
-function onlineGo() { clearTouches(); startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
+function onlineGo() { clearTouches(); LAPS = NET.hs.lp; startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
 function onlineWait() { clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; if (gstate !== 'menu') startRace(0, 'menu'); renderCards('wait'); }
 function onlineClosed(why) { toMenu(); online = true; refreshPlayers(); onMsg(T('e_' + why)); }
 
@@ -332,10 +402,13 @@ for (const p of [0, 1]) $('card' + p).addEventListener('click', e => {
   else if (d.act === 'size-' || d.act === 'size+') { PSET[q].size = clamp(Math.round((PSET[q].size + (d.act === 'size+' ? .1 : -.1)) * 10) / 10, .7, 1.5); saveSet(q); renderCards(cardKind); }
   else if (d.act === 'ready') { if (NET.on) { armDevice(); netToggleReady(); renderCards('lobby'); } else { READY[q] = !READY[q]; if (READY.slice(0, humans).every(Boolean)) go(); else renderCards('setup'); } }
   else if (d.act === 'on-track') netHostTrack(+d.v);
+  else if (d.act === 'on-laps') { setLaps(+d.v); netHostLaps(+d.v); }
   else if (d.act === 'on-copy') { try { navigator.clipboard.writeText(NET.code).then(() => { b.textContent = T('onCopied'); }).catch(() => {}); } catch (er) {} }
   else if (d.act === 'menu') toMenu(); else if (d.act === 'setup') toSetup(); else if (d.act === 'again') { if (NET.on) netHostLobby(); else again(); }
 });
 $('card0').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('more')) setOpen = e.target.open; }, true);
+for (const n of LAP_CHOICES) $('laps-' + n).onclick = () => setLaps(n);
+setLaps(lapsSet);
 $('next').onclick = toSetup; $('quit').onclick = toMenu;
 $('snd').onclick = () => { setSound(!soundOn); $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); };
 $('pl-1').onclick = () => { humans = 1; online = false; refreshPlayers(); }; $('pl-2').onclick = () => { humans = 2; online = false; refreshPlayers(); };
@@ -362,6 +435,7 @@ function frame(ts) {
   }
   if (views.length === 2) { hctx.fillStyle = '#0d1020'; hctx.fillRect(0, views[0].y - 2, CW, 4); }
   engineSound(cars, gstate === 'race' || gstate === 'countdown');
+  { let lv = 0, kd = 'dirt'; if (gstate === 'race') for (const c of cars) if (c.human && !c.air && c.dead <= 0 && !c.loop) { const s = soilOf(c), q = clamp((c.slip - 60) / 200, 0, 1); if (q > lv) { lv = q; kd = s.hard ? 'hard' : s === SOIL.sand ? 'sand' : 'dirt'; } } slideSound(lv, kd); }
   // si l'appareil peine, on allège : d'abord le rendu des voitures (relief, reflets), puis les ombres, puis la finesse de l'image
   if (gstate === 'race' && raw < .5 && !window.__noAdapt) { perfT += raw; perfN++; if (perfT > 3) { if (perfT / perfN > .027) { if (!liteCars) { liteCars = true; setCarDetail(true); } else if (!lowShadow) { lowShadow = true; setShadows(false); } else if (dprCap > 1) { dprCap = 1; resize(); } } perfT = perfN = 0; } }
   requestAnimationFrame(frame);

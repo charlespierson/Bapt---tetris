@@ -1,7 +1,7 @@
 'use strict';
 /* Règles du jeu : voitures, physique, jauge de boost, raccourcis, objets, dégâts, ordinateurs, déroulement de la course. */
 let track = TRACKS[TRACK_ORDER[0]], trackIdx = TRACK_ORDER[0], gstate = 'menu', cars = [], raceTime = 0, countT = 0, goT = 0, doneT = 0, shake = 0, simTime = 0, firstFinT = -1;
-let LAPS = 7, humanKey = null, lastBeep = 0, wrenchT = 6, onRaceEnd = null;
+let LAPS = 3, humanKey = null, lastBeep = 0, wrenchT = 6, onRaceEnd = null;
 let missiles = [], mines = [], oils = [], boxes = [], wrenches = [], props = [], booms = [];
 /* Commandes d'un joueur : kl/kr/kb = clavier, tl/tr/tb = boutons tactiles, fire = objet, boost = boost,
    sm/sa = joystick en direction absolue (vue de dessus), rel/sx = joystick en volant (vue poursuite). */
@@ -68,11 +68,11 @@ function startRace(nHumans, newState, on) {
   cars = [];
   for (let k = 0; k < 4; k++) {
     if (!carVis[k]) carVis[k] = makeCarVis(k);
-    const vis = carVis[k], g = track.grid(order[k]), human = on ? k === on.seat : k < nHumans; resetCarVis(vis); dynGroup.add(vis.root, vis.ring);
+    const vis = carVis[k], g = track.grid(order[k]), human = on ? k === on.seat : k < nHumans; resetCarVis(vis); undent(vis, 0); dynGroup.add(vis.root, vis.ring);
     // human : joueur sur cet appareil ; pl : voiture pilotée par une personne (ici ou à distance) ; net : voiture simulée sur un autre appareil
     cars.push({ id: k, human, pl: on ? !!on.pl[k] : human, inp: on ? 0 : k, net: on ? !on.local[k] : false, nt: null, auto: !human, color: CAR_COLORS[k], vis,
       x: g.x, z: g.z, a: g.a, vx: 0, vz: 0, y: g.y, vy: 0, gy: g.y, gy0: null, vg: 0, slope: 0, pitchG: 0, rollG: 0, airT: 0, carry: null, hand: 0, drift: 0, driftT: 0, driftOff: 0, spin: 0, air: false, ramp: null, loop: null, tumble: 0, tumbleRate: 0, sus: 0, susV: 0, pitchV: 0, rollV: 0, steerV: 0, steerH: 0, slip: 0,
-      prog: g.i, lap: 0, hp: 100, stage: 0, wheelOff: -1, item: null, pending: null, roul: 0, itemT: 0, boost: 0, boostPow: 0, gauge: .3, cleanT: 0, cut: null, rampA: 0,
+      prog: g.i, lap: 0, hp: 100, stage: 0, wheelOff: -1, wing: 0, poops: [], wrongT: 0, wrongA: 0, hist: [], histK: -1, badWheel: Math.floor(Math.random() * 4), zone: [0, 0, 0, 0], mud: 0, mudC: 0x6b4a2c, item: null, pending: null, roul: 0, itemT: 0, boost: 0, boostPow: 0, gauge: .3, cleanT: 0, cut: null, rampA: 0,
       shield: 0, spinOut: 0, spinDir: 1, oilImm: 0, dead: 0, inv: 0, hitT: 0, wallCd: 0, msg: null, lastLapSaid: false,
       finished: false, time: 0, rank: k + 1, offT: 0, stuckT: 0, revN: 0, dustT: 0, smokeT: 0, skidT: 0,
       power: human ? 1 : skills[k], base: skills[k], aiOff: rnd(90), aiLat: 0, aiLook: 13 + Math.floor(Math.random() * 5), aiRev: 0, aiItemT: 1 + Math.random() * 3, aiSave: null, aiPlan: -1, aiVia: null });
@@ -108,14 +108,30 @@ function applyStage(c, st, wheel) {
     if (v.model) { const holder = loosePart(v, true); holder.rotation.y = -c.a; addDebris(holder, c.x, c.y + 30, c.z, c.vx * .5 + rnd(160), 400 + Math.random() * 120, c.vz * .5 + rnd(160), holder.userData.rest); debris[debris.length - 1].flat = true; }
     else { const sh = v.shell.clone(); sh.material = v.shellMat.clone(); sh.position.y = -26; sh.rotation.set(0, 0, 0); const holder = grp(sh); holder.rotation.y = -c.a; addDebris(holder, c.x, c.y + 28, c.z, c.vx * .5 + rnd(160), 400 + Math.random() * 120, c.vz * .5 + rnd(160), 9); debris[debris.length - 1].flat = true; }
     puff(c.x, c.y + 30, c.z, 0xffffff, 8, 170, 4, .4, 140, 600); sfx.part();
-  } else if (st === 3) { c.wheelOff = wheel >= 0 ? wheel : Math.floor(Math.random() * 4); throwWheel(c, c.wheelOff, 170); puff(c.x, c.y + 14, c.z, 0xffd24a, 8, 190, 3, .4, 150, 700); sfx.part(); }
+  } else if (st === 3) { c.wheelOff = wheel >= 0 ? wheel : c.badWheel; throwWheel(c, c.wheelOff, 170); puff(c.x, c.y + 14, c.z, 0xffd24a, 8, 190, 3, .4, 150, 700); sfx.part(); }
+  if (st === 2) say(c, 'shell'); else if (st === 3) say(c, 'wheel');
   stats.parts++; if (st < 4) refreshVis(c); else wreck(c);
 }
+/* L'aileron suit l'état de la voiture : il se tord d'abord, puis s'arrache. */
+function checkWing(c) {
+  const w = c.hp < 60 ? 2 : c.hp < 84 ? 1 : 0; if (w === c.wing) return; const was = c.wing; c.wing = w; if (w < was || !c.vis.model || c.dead > 0) return;
+  if (w === 2 && c.stage < 2) { const m = looseWing(c.vis); m.rotation.y = -c.a; addDebris(m, c.x - Math.cos(c.a) * 38, c.y + 40, c.z - Math.sin(c.a) * 38, c.vx * .4 + rnd(140), 330 + Math.random() * 120, c.vz * .4 + rnd(140), m.userData.rest); debris[debris.length - 1].flat = true; say(c, 'wing'); if (c.human) sfx.part(); stats.parts++; }
+  else if (w === 1 && c.human) sfx.part();
+}
+/* Ce qu'on voit à chaque choc : une bosse à l'endroit touché, des étincelles et des éclats de peinture. force : de 0 à 1. */
+function showHit(c, px, pz, force) {
+  if (px === undefined) { const a = Math.random() * TAU; px = c.x + Math.cos(a) * 44; pz = c.z + Math.sin(a) * 44; }
+  dentCar(c, px, pz, 2.2 + 6.5 * force); const ca = Math.cos(c.a), sa = Math.sin(c.a), u = ((px - c.x) * ca + (pz - c.z) * sa) / CAR_HL, w = ((pz - c.z) * ca - (px - c.x) * sa) / CAR_HW, z = Math.abs(u) > Math.abs(w) ? (u > 0 ? 0 : 1) : w < 0 ? 2 : 3; c.zone[z] = Math.min(1, c.zone[z] + .12 + .4 * force);
+  if (!inSight(px, pz)) return; const n = Math.round(3 + 12 * force), dx = c.x - px, dz = c.z - pz, d = Math.hypot(dx, dz) || 1;
+  puff(px, c.y + 16, pz, 0xffd24a, Math.round(3 + 7 * force), 150 + 160 * force, 2.6, .3, 130, 700);
+  for (let i = 0; i < n; i++) clod(px + rnd(14), c.y + 14 + Math.random() * 16, pz + rnd(14), c.vx * .4 + dx / d * 90 * force + rnd(260), 120 + Math.random() * 260 * (.5 + force), c.vz * .4 + dz / d * 90 * force + rnd(260), 1.2 + Math.random() * 2.6, .8, c.stage >= 2 ? 0x24262b : i % 4 ? c.color.hex : 0xd9dadf, 900);
+}
 /* Retourne true si le coup a porté (false : bouclier, invulnérabilité...). */
-function damageCar(c, amt) {
+function damageCar(c, amt, px, pz) {
   if (c.net || c.dead > 0 || c.inv > 0 || c.loop) return false;   // une voiture distante ne subit de dégâts que sur l'appareil de son joueur
   if (c.shield > 0) { if (amt >= 6) { c.shield = 0; sfx.shieldPop(); puff(c.x, c.y + 24, c.z, 0x9fe8ff, 10, 170, 6, .4, 80, 300); } return false; }
-  c.hp -= amt; c.hitT = .3;
+  if (c.hp < 30 && amt < 8) amt *= .6;            // presque en miettes : elle tient encore un peu
+  c.hp -= amt; c.hitT = .3; showHit(c, px, pz, Math.min(1, amt / 11)); checkWing(c);
   const st = c.hp <= 0 ? 4 : c.hp < 24 ? 3 : c.hp < 48 ? 2 : c.hp < 72 ? 1 : 0;
   while (c.stage < st && c.dead <= 0) { c.stage++; applyStage(c, c.stage); }
   return true;
@@ -133,10 +149,12 @@ function respawn(c, repaired) {
   if ((j - c.prog + N * 1.5) % N - N / 2 < 0 && j > c.prog) c.lap--;       // il a reculé de l'autre côté de la ligne d'arrivée : pas de tour gratuit en la repassant
   c.x = q.x; c.z = q.z; c.a = q.a; c.prog = j; c.vx = c.vz = c.vy = 0; c.y = c.gy = q.y; c.gy0 = null; c.vg = 0; c.spin = 0; c.tumble = 0; c.tumbleRate = 0; c.air = false; c.airT = 0; c.ramp = null; c.loop = null; c.cut = null; c.drift = c.driftT = 0;
   c.offT = c.stuckT = 0; c.revN = 0; c.aiRev = 0; c.dead = 0; c.inv = 2; c.steerH = 0; c.aiPlan = -1; if (c.carry) c.hand = .001; c.carry = null;
-  if (repaired) { c.hp = 100; c.stage = 0; c.wheelOff = -1; refreshVis(c); if (c.human) sfx.repair(); }
+  if (repaired) { healCar(c, 100, true); c.stage = 0; c.wheelOff = -1; refreshVis(c); if (c.human) sfx.repair(); }
 }
+/* Rend des points de vie. full : voiture remise à neuf ; sinon (croix verte) les bosses et les rayures s'atténuent seulement, on garde les traces de la course. */
+function healCar(c, amt, full) { c.hp = Math.min(100, c.hp + amt); const k = full ? 0 : .7; undent(c.vis, k); c.zone = c.zone.map(z => z * k); c.wing = c.hp < 60 ? 2 : c.hp < 84 ? 1 : 0; if (!k) { c.mud = 0; c.badWheel = Math.floor(Math.random() * 4); } }
 function repairCar(c, amt) {
-  c.hp = Math.min(100, c.hp + amt); const st = c.hp < 24 ? 3 : c.hp < 48 ? 2 : c.hp < 72 ? 1 : 0;
+  healCar(c, amt); const st = c.hp < 24 ? 3 : c.hp < 48 ? 2 : c.hp < 72 ? 1 : 0;
   if (st < c.stage) { c.stage = st; refreshVis(c); }
 }
 function toss(c, nx, nz, push, up) {
@@ -155,7 +173,7 @@ function explode(x, z, y, i) {
   scorchMark(x, z, R * .46, undefined, y, i); scorchMark(x + rnd(30), z + rnd(30), R * .26, undefined, y, i); knockBlocks(track, x, z, R * .55, 0, 0, 320, y);
   for (const c of cars) {
     if (c.dead > 0 || c.loop || Math.abs(c.y - y) > 110) continue; const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz); if (d > R) continue;
-    const f = 1 - d / R; if (damageCar(c, 8 + 20 * f) && c.dead <= 0) toss(c, d > 1 ? dx / d : 1, d > 1 ? dz / d : 0, 120 + 420 * f, 250 + 270 * f);
+    const f = 1 - d / R; if (damageCar(c, 8 + 20 * f, x, z) && c.dead <= 0) toss(c, d > 1 ? dx / d : 1, d > 1 ? dz / d : 0, 120 + 420 * f, 250 + 270 * f);
   }
   for (const p of props) {
     if (!p.alive || Math.abs(p.y - y) > 110) continue; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d > R) continue; const f = 1 - d / R;
@@ -180,7 +198,7 @@ function spawnWrench(x, z, id, y) { const vis = makeWrenchVis(); y = y || 0; vis
 function shockAt(x, z, src, y) {
   y = y || 0; sfx.shock(); shake = Math.max(shake, .25); flash(x, y + 6, z, 300, 0x9fe8ff, .45, true); flash(x, y + 12, z, 200, 0xffffff, .3, true);
   knockBlocks(track, x, z, 130, 0, 0, 260, y);
-  for (const o of cars) { if (o === src || o.dead > 0 || o.loop || Math.abs(o.y - y) > 140) continue; const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz); if (d > 300) continue; const f = 1 - d / 300; if (damageCar(o, 5 + 12 * f) && o.dead <= 0) toss(o, dx / (d || 1), dz / (d || 1), 200 + 420 * f, 160 + 240 * f); }
+  for (const o of cars) { if (o === src || o.dead > 0 || o.loop || Math.abs(o.y - y) > 140) continue; const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz); if (d > 300) continue; const f = 1 - d / 300; if (damageCar(o, 5 + 12 * f, x, z) && o.dead <= 0) toss(o, dx / (d || 1), dz / (d || 1), 200 + 420 * f, 160 + 240 * f); }
   for (const p of props) { if (!p.alive || Math.abs(p.y - y) > 140) continue; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < 260) { const f = 1 - d / 260; p.vx += dx / (d || 1) * 500 * f; p.vz += dz / (d || 1) * 500 * f; p.vy = 150 + 250 * f; } }
 }
 function useItem(c) {
@@ -239,7 +257,7 @@ function aiControl(c, dt, go) {
     const q = (c.prog + c.aiLook) % N, lim = tr.half[q] - 46, lat = clamp(c.aiLat, -lim, lim);
     tgx = tr.sx[q] - tr.tz[q] * lat; tgz = tr.sz[q] + tr.tx[q] * lat;
   }
-  const diff = wrapPi(Math.atan2(tgz - c.z, tgx - c.x) - c.a);
+  const diff = wrapPi(Math.atan2(tgz - c.z, tgx - c.x) - wayOf(c));
   let steer = clamp(diff * 3, -1, 1); if (Math.abs(diff) > 1.1) throttle *= .5;
   if (c.aiRev > 0) { c.aiRev -= dt; throttle = -.65; steer = -steer; }
   else if (go && c.stuckT > .8 && !c.air) { c.aiRev = .75; c.stuckT = 0; c.revN++; }
@@ -257,24 +275,47 @@ function assistSteer(c) {
   else { const i = c.prog, j = (i + 10) % tr.N; tx = tr.tx[j]; tz = tr.tz[j]; lat = -(c.x - tr.sx[i]) * tr.tz[i] + (c.z - tr.sz[i]) * tr.tx[i]; half = tr.half[i];
     for (const L of tr.loops) { const d = (L.i - i + tr.N * 1.5) % tr.N - tr.N / 2; if (d < 45 && d > -24) goal = d > 0 && lat - L.lat < 62 ? L.lat : L.bypass; } }   // devant un looping : l'aide garde la voie choisie par le joueur
   const e = clamp((lat - goal) / (half - 46), -1.3, 1.3);
-  return clamp(wrapPi(Math.atan2(tz, tx) - c.a) * 1.9 - e * e * e * 1.2, -1, 1);
+  return clamp(wrapPi(Math.atan2(tz, tx) - wayOf(c)) * 1.9 - e * e * e * 1.2, -1, 1);
 }
 
 /* ---------- turbo au dérapage ----------
    Tenir un virage serré à bonne vitesse fait glisser la voiture et charge un turbo ; il part quand on redresse. Trois niveaux : étincelles bleues, orange, violettes.
-   Toucher un mur annule la charge. Retourne la part d'adhérence qui reste. */
+   Toucher un mur annule la charge.
+   Pendant le dérapage, la voiture part de l'arrière et garde sa vitesse : c'est sa direction qui tourne vers le nez de la voiture, d'autant moins vite que le sol est meuble.
+   SOIL.slide = à quelle vitesse (petit = grand angle), loss = vitesse perdue en travers, dig = creusement des sillons, clod et dust = couleurs projetées, n = quantité projetée, fog = épaisseur du nuage. */
+const SOIL = {
+  dirt: { slide: 3.5, loss: .55, dig: .13, clod: 0x7a5230, dust: 0xcfa878, n: 1, fog: .4, bumpy: 1 }, sand: { slide: 2.9, loss: .7, dig: .19, clod: 0xdcb878, dust: 0xecd49c, n: 2.6, fog: .27, bumpy: .6 },
+  road: { slide: 5.2, loss: .5, dig: .16, hard: true, dust: 0xd8dade, n: .5, fog: .4, bumpy: 0 }, wood: { slide: 5, loss: .5, dig: 0, hard: true, dust: 0xd9c3a2, n: .35, fog: .34, bumpy: 0 }, slide: { slide: 4.4, loss: .3, dig: 0, hard: true, dust: 0xfff2c0, n: .2, fog: .3, bumpy: 0 },
+};
+function soilOf(c) {
+  const tr = track; if (!tr.relief) return tr.def.key === 'parking' ? SOIL.road : tr.def.key === 'sand' ? SOIL.sand : SOIL.dirt; if (c.cut) return SOIL.dirt;
+  const s = tr.surf[c.prog]; return s === SURF.sand ? SOIL.sand : s === SURF.wood ? SOIL.wood : s === SURF.slide ? SOIL.slide : SOIL.dirt;
+}
+/* La carrosserie se salit en roulant, surtout en dérapage. */
+function muddy(c, soil, sp, k, dt) { if (soil.clod && sp > 120) { if (c.mud < .6) c.mud += dt * (.006 + .035 * k); c.mudC = soil === SOIL.sand ? 0xb99055 : 0x6b4a2c; } }
+/* Direction dans laquelle la voiture avance vraiment : en dérapage, ce n'est plus celle de son nez. */
+function wayOf(c) { return c.drift && Math.hypot(c.vx, c.vz) > 150 ? c.a + wrapPi(Math.atan2(c.vz, c.vx) - c.a) * .85 : c.a; }
+/* Gerbes de terre ou de sable arrachées par les roues arrière : k = force, de 0 à 1. */
+function roost(c, soil, k, dt) {
+  if ((c.roostT = (c.roostT || 0) - dt) > 0 || !inSight(c.x, c.z)) return; c.roostT = c.human ? .016 : .032; const fx = Math.cos(c.a), fz = Math.sin(c.a), sl = clamp(c.slipS || 0, -1, 1), sp = Math.hypot(c.vx, c.vz), ux = sp > 30 ? c.vx / sp : fx, uz = sp > 30 ? c.vz / sp : fz;
+  for (const s of [-1, 1]) {
+    const x = c.x - fx * 33 - fz * 29 * s, z = c.z - fz * 33 + fx * 29 * s, y = c.gy + 5, out = sl * 170;      // la terre part vers l'arrière et vers l'extérieur du virage
+    if (soil.clod) for (let q = k * soil.n * .8; Math.random() < q; q--) { const b = 70 + Math.random() * 190 * k; clod(x, y, z, c.vx * .35 - fx * b - fz * out + rnd(110), 90 + Math.random() * 230 * k, c.vz * .35 - fz * b + fx * out + rnd(110), 1 + Math.random() * Math.random() * 3.6, .7, soil.clod); }
+    if (Math.random() < k * .42) { puff(x, y + 3, z, soil.dust, 1, 34, (soil.hard ? 9 : 13) * (.7 + .5 * k), soil.hard ? .5 : .6, 40 + 40 * k, 20, soil.fog * (.6 + .4 * k)); const p = puffs[puffs.length - 1]; p.vx += c.vx * .12 - fz * out * 1.1 - ux * 20; p.vz += c.vz * .12 + fx * out * 1.1 - uz * 20; }
+  }
+}
 const DRIFT = [{ t: .55, col: 0x4fd8ff, dur: .5, pow: 1.5 }, { t: 1.15, col: 0xff9a2a, dur: .85, pow: 1.75 }, { t: 1.9, col: 0xb57bff, dur: 1.25, pow: 2 }];
 function driftLevel(c) { let l = -1; for (let k = 0; k < 3; k++) if (c.driftT >= DRIFT[k].t) l = k; return l; }
 function stepDrift(c, dt, steer, sp, go) {
-  const hard = go && Math.abs(steer) > (c.drift ? .34 : .5) && sp > 270 && c.spinOut <= 0 && (!c.drift || steer * c.drift > 0);
+  const want = go && Math.abs(steer) > (c.drift ? .3 : .52) && sp > (c.drift ? 200 : 255) && c.spinOut <= 0 && (!c.drift || steer * c.drift > 0);
+  c.hardT = want ? (c.hardT || 0) + dt : 0; const hard = want && (c.drift || c.hardT > .09);
   if (hard && c.wallCd <= 0) {
-    c.driftOff = 0; if (!c.drift) c.drift = Math.sign(steer); const was = driftLevel(c); c.driftT += dt * (.55 + .45 * Math.min(1, Math.abs(steer) / .85)); const now = driftLevel(c); if (now > was && c.human) sfx.drift(now);
+    c.driftOff = 0; if (!c.drift) { c.drift = Math.sign(steer); if (c.human) sfx.slide(); } const was = driftLevel(c); c.driftT += dt * (.55 + .45 * Math.min(1, Math.abs(steer) / .85)); const now = driftLevel(c); if (now > was && c.human) sfx.drift(now);
     if (now >= 0 && Math.random() < dt * 55) { const s = c.drift > 0 ? -1 : 1, fx = Math.cos(c.a), fz = Math.sin(c.a); puff(c.x - fx * 32 - fz * 28 * s, c.gy + 6, c.z - fz * 32 + fx * 28 * s, DRIFT[now].col, 2, 90, 4.5, .28, 110, 420); }
   } else if (c.drift) {
-    if (c.wallCd > 0) { c.drift = c.driftT = 0; return 1; }
-    if ((c.driftOff += dt) > .1) { const l = driftLevel(c); if (l >= 0 && sp > 200) { c.boost = Math.max(c.boost, DRIFT[l].dur); c.boostPow = Math.max(c.boostPow, DRIFT[l].pow); stats.drifts++; if (c.human) { sfx.nitro(false); if (l > 0) say(c, 'drift' + l); } } c.drift = c.driftT = 0; }
+    if (c.wallCd > 0) { c.drift = c.driftT = 0; return; }
+    if ((c.driftOff += dt) > .13) { const l = driftLevel(c); if (l >= 0 && sp > 200) { c.boost = Math.max(c.boost, DRIFT[l].dur); c.boostPow = Math.max(c.boostPow, DRIFT[l].pow); stats.drifts++; if (c.human) { sfx.nitro(false); if (l > 0) say(c, 'drift' + l); } } c.drift = c.driftT = 0; c.align = .32; }
   } else c.driftT = 0;
-  return c.drift && c.driftT > .2 ? .56 : 1;
 }
 /* Gerbe d'eau en traversant une flaque, et quelques gouttes qui suivent la voiture. */
 function splash(c, h, dt, sp) {
@@ -367,8 +408,8 @@ function wallCollide(c) {
   if (hitV > 170 && c.y - c.gy < 30 && c.wallCd <= 0) {
     c.wallCd = .18; c.cleanT = 0;                // on a touché un mur : la jauge de boost repasse à sa vitesse de recharge normale
     puff(hx, c.y + 12, hz, 0xffffff, 4, 120, 3, .3, 100, 500);
-    if (hitV > 250) { damageCar(c, 1 + (hitV - 250) * .035); if (hitV > 300) knockBlocks(tr, hx, hz, 30, hnx, hnz, hitV, c.gy); if (c.human) { sfx.crash(); shake = Math.max(shake, .16); } }
-    else if (c.human) sfx.bump();
+    if (hitV > 215) { if (!damageCar(c, 1.6 + (hitV - 215) * .036, hx, hz) && c.dead <= 0) puff(hx, c.y + 14, hz, 0xffd24a, 4, 160, 2.6, .3, 120, 700); if (hitV > 300) knockBlocks(tr, hx, hz, 30, hnx, hnz, hitV, c.gy); if (c.human) { sfx.crash(); shake = Math.max(shake, .16); } }
+    else { if (c.inv <= 0 && c.shield <= 0) showHit(c, hx, hz, .02); if (c.human) sfx.bump(); }
   }
 }
 /* Tremplin sous la voiture : chaque essieu est à sa propre hauteur, la caisse suit la pente. Retourne le tremplin (ou null) et note la hauteur dans RMP. */
@@ -397,15 +438,30 @@ function trackProgress(c, dt, go) {
   const sp = Math.hypot(c.vx, c.vz);
   if (go && sp < 25 && !c.loop) c.stuckT += dt; else c.stuckT = 0; if (sp > 220) c.revN = 0;
   if (c.offT > 2 || (c.auto && c.revN >= 3) || (tr.relief && GND.off && !c.air && c.y < 6)) { if (c.offT <= 2 && GND.off) { stats.falls++; say(c, 'fall'); } pickUp(c, false); return; }
+  wrongWay(c, dt, sp);
   if (gstate === 'race' && !c.finished) {
     if (c.lap === LAPS && !c.lastLapSaid) { c.lastLapSaid = true; say(c, 'lastLap'); if (c.human) sfx.lastLap(); }
     if (c.lap > LAPS) { c.finished = true; c.time = raceTime; if (c.human) sfx.finish(); c.auto = true; c.power = c.base = Math.min(c.base, .8); }
   }
 }
+/* À contresens depuis un moment ? wrongT > .6 affiche la flèche « demi-tour » ; wrongA = angle à rattraper (positif : tourner à droite). */
+function wrongWay(c, dt, sp) {
+  const tr = track, cu = c.cut && tr.cuts[c.cut.k], j = cu ? Math.min(c.cut.j, cu.M - 2) : 0; let tx = tr.tx[c.prog], tz = tr.tz[c.prog]; if (cu) { tx = cu.sx[j + 1] - cu.sx[j]; tz = cu.sz[j + 1] - cu.sz[j]; }
+  const d = wrapPi(Math.atan2(tz, tx) - c.a), bad = gstate === 'race' && !c.finished && !c.auto && !c.air && !c.loop && c.spinOut <= 0 && Math.abs(d) > (c.wrongT > .6 ? 1.35 : 1.9), was = c.wrongT;
+  c.wrongT = bad ? Math.min(9, c.wrongT + dt) : Math.max(0, Math.min(c.wrongT, .9) - dt * 3); if (Math.abs(d) < 2.7 || !c.wrongA) c.wrongA = d || .01;      // presque dos à la route : on garde le côté déjà indiqué
+  if (bad && c.human && c.wrongT > .6 && Math.floor((c.wrongT - .6) / 1.3) !== Math.floor((was - .6) / 1.3)) sfx.wrong();
+}
+/* Heure de passage de chaque voiture à chaque endroit du parcours : c'est ce qui donne les écarts en secondes. */
+const HSTEP = 6;
+function logPass(c) { const k = Math.floor(carKey(c) / HSTEP); if (k <= c.histK) return; for (let q = c.histK < 0 ? k : c.histK + 1; q <= k; q++) if (q >= 0) c.hist[q] = raceTime; c.histK = k; }
+/* Secondes entre la voiture a (devant) et la voiture b (derrière). Quand a n'est jamais passée là où est b (au départ), on estime avec la distance. */
+function gapTime(a, b) {
+  const kb = carKey(b), t = a.hist[Math.floor(kb / HSTEP)], v = Math.max(300, Math.hypot(b.vx, b.vz)); return t === undefined ? Math.max(0, carKey(a) - kb) * track.L / track.N / v : Math.max(0, raceTime - t);
+}
 function stepCar(c, dt, go) {
   const tr = track;
   if (c.msg && (c.msg.t -= dt) <= 0) c.msg = null;
-  if (c.dead > 0) { if (c.carry) stepCarry(c, dt); if ((c.dead -= dt) <= 0) respawn(c, !c.carry || c.carry.drop); return; }
+  if (c.dead > 0) { if (c.carry) stepCarry(c, dt); if ((c.dead -= dt) <= 0) respawn(c, !c.carry || c.carry.fix); return; }
   if (c.hand > 0 && (c.hand += dt) > .7) c.hand = 0;
   if (c.inv > 0) c.inv -= dt; if (c.shield > 0) c.shield -= dt; if (c.boost > 0) c.boost -= dt; if (c.spinOut > 0) c.spinOut -= dt; if (c.oilImm > 0) c.oilImm -= dt; if (c.hitT > 0) c.hitT -= dt; if (c.wallCd > 0) c.wallCd -= dt; if (c.itemT > 0) c.itemT -= dt;
   if (c.boost <= 0) c.boostPow = 0;
@@ -421,7 +477,7 @@ function stepCar(c, dt, go) {
     const i = input[c.inp]; if (i.fire) { fire = go; i.fire = false; } if (i.boost) { if (go) useBoost(c); i.boost = false; } if (go && (i.kb || i.tb)) throttle = -.65;
     if (i.sm > 0) {
       // joystick en vue de dessus : on pointe la direction voulue à l'écran, la voiture s'oriente d'elle-même vers elle
-      const vf0 = c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a), diff = wrapPi(i.sa - c.a);
+      const vf0 = c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a), diff = wrapPi(i.sa - wayOf(c));
       steer = clamp(diff * 2.6, -1, 1) * i.sm; if (vf0 < -20) steer = -steer;
       if (Math.abs(diff) > 1.5 && vf0 > 260 && throttle > 0) throttle = .35;
       c.steerH = steer;
@@ -459,7 +515,7 @@ function stepCar(c, dt, go) {
   } else {
     if (c.tumble) { c.tumble = wrapPi(c.tumble) * Math.exp(-14 * dt); if (Math.abs(c.tumble) < .01) c.tumble = 0; }
     let grip = tr.def.grip, drag = 1.1 + .3 * Math.abs(steer), accel = 520 * c.power * (1 - .05 * c.stage); const sf = tr.surf[c.prog];
-    if (sf === SURF.sand && !c.cut) { grip *= .78; drag += .22; } else if (sf === SURF.slide) { grip *= .8; c.boost = Math.max(c.boost, .12); c.boostPow = Math.max(c.boostPow, 1.25); }
+    if (sf === SURF.sand && !c.cut) { grip *= .78; drag += .1; } else if (sf === SURF.slide) { grip *= .8; c.boost = Math.max(c.boost, .12); c.boostPow = Math.max(c.boostPow, 1.25); }
     // raccourcis : il faut la jauge pleine pour les traverser à fond ; sinon le terrain freine fortement
     const hit = trackHit(tr, c.x, c.z, tr.relief && !c.cut ? c.prog : undefined, c.gy), hc = hit.cut, hj = hit.j, mainM = hit.mainM, mi = hit.mi;
     if (hc >= 0 && mainM > 4) {
@@ -474,25 +530,37 @@ function stepCar(c, dt, go) {
     } else if (c.cut && mainM < -14) { c.cut = null; c.prog = mi; }   // revenu sur la piste : on se recale sur le point de piste le plus proche
     for (const h of tr.hazards) {
       const dx = c.x - h.x, dz = c.z - h.z; if (dx * dx + dz * dz > h.r * h.r || Math.abs(c.gy - h.y) > 30) continue;
-      if (h.kind === 'mud') drag += 2.3; else if (h.kind === 'water') { grip *= tr.relief ? .45 : .2; drag += .4; if (tr.relief && sp > 90) splash(c, h, dt, sp); } else if (sp > 130) slipOut(c);
+      if (h.kind === 'mud') drag += 2.3; else if (h.kind === 'water') { grip *= tr.relief ? .45 : .2; drag += .4; if (sp > 90) { c.mud = Math.max(0, c.mud - dt * .9); washPoops(c); if (tr.relief) splash(c, h, dt, sp); } } else if (sp > 130) slipOut(c);
       if (Math.random() < dt * 28 && sp > 70) puff(c.x, c.gy + 5, c.z, h.kind === 'water' ? 0x8fd0f2 : h.kind === 'mud' ? 0x75502f : 0x2a2b33, 1, 90, 5, .4, 130, 600);
     }
     for (const o of oils) { const dx = c.x - o.x, dz = c.z - o.z; if (dx * dx + dz * dz < o.r * o.r && sp > 130 && Math.abs(c.gy - o.y) < 40) slipOut(c); }
-    grip *= stepDrift(c, dt, steer, sp, go);
+    stepDrift(c, dt, steer, sp, go); const soil = soilOf(c), sliding = c.drift && c.driftT > .05;
+    // sillons : dans le sable, rouler dans une trace déjà tassée freine moins ; en traverser une secoue la voiture
+    if (soil.dig && !soil.hard && !c.cut) { const d = (rutDepth(tr, c.x - fx * 30 - fz * 29, c.z - fz * 30 + fx * 29, c.prog) + rutDepth(tr, c.x - fx * 30 + fz * 29, c.z - fz * 30 - fx * 29, c.prog)) / 2; if (soil === SOIL.sand) drag += .16 * (1 - Math.min(1, d * 1.6)); const j = d - (c.rutP || 0); c.rutP = (c.rutP || 0) + j * Math.min(1, dt * 14); if (sp > 160 && Math.abs(j) > .1) c.susV -= j * 420 * soil.bumpy * dt * 60 * .12; }
     if (c.spinOut > 0) { grip *= .06; c.a += c.spinDir * 10 * dt; throttle *= .3; }
     if (c.boost > 0) accel *= c.boostPow || 1.9;
     let vf = c.vx * fx + c.vz * fz, vl = -c.vx * fz + c.vz * fx;
     if (c.boost <= 0 && vf > 470) drag += 1.6;                                     // après un boost, la vitesse retombe vite à la normale
-    vf += (accel * throttle - drag * vf - (tr.relief ? tr.grav * c.slope * (c.slope * vf > 0 ? .45 : .8) : 0)) * dt; vl *= Math.exp(-grip * dt); c.slip = Math.abs(vl);
+    vf += (accel * throttle - drag * vf - (tr.relief ? tr.grav * c.slope * (c.slope * vf > 0 ? .45 : .8) : 0)) * dt; 
+    if (sliding && vf > 100) { const v0 = Math.hypot(vf, vl), b = Math.atan2(vl, vf), k = v0 * (1 - soil.loss * Math.sin(b) ** 2 * dt), nb = b * Math.exp(-soil.slide * grip / tr.def.grip * dt); vf = k * Math.cos(nb); vl = k * Math.sin(nb); }
+    else vl *= Math.exp(-(c.align > 0 ? grip * .62 : grip) * dt);
+    c.slip = Math.abs(vl); c.slipS = clamp(vl / 260, -1, 1);
     let st = steer; if (c.wheelOff >= 0) st += (c.wheelOff % 2 ? .25 : -.25) * Math.min(1, Math.abs(vf) / 200);
     const turn = 2.6 - .6 * clamp((Math.abs(vf) - 320) / 320, 0, 1);                 // direction plus douce qu'avant, et un peu moins vive à pleine vitesse
-    c.a += (st * turn * clamp(vf / 120, -1, 1) + c.spin) * dt; c.spin *= Math.exp(-5 * dt);
+    let yaw = st * turn * clamp(vf / 120, -1, 1);
+    if (sliding && vf > 100) {                   // en travers : le braquage choisit l'angle, donc le rayon du virage ; contre-braquer le referme
+      const b = Math.atan2(-vl, vf), rate = turn * (.3 + .82 * clamp(st * c.drift, -1, 1)), goal = c.drift * clamp(rate / soil.slide, .1, .84); yaw = soil.slide * b + clamp((goal - b) * 7, -4.5, 4.5);
+    } else if (c.align > 0) { c.align -= dt; yaw += clamp(Math.atan2(vl, Math.max(60, vf)) * 9, -4, 4); }      // sortie de dérapage : la voiture se remet dans l'axe
+    c.a += (yaw + c.spin) * dt; c.spin *= Math.exp(-5 * dt);
     c.vx = fx * vf - fz * vl; c.vz = fz * vf + fx * vl;
     for (const p of tr.pads) { const dx = c.x - p.x, dz = c.z - p.z; if (Math.abs(dx * p.ca + dz * p.sa) < p.len / 2 && Math.abs(-dx * p.sa + dz * p.ca) < p.w / 2 + 10 && Math.abs(c.gy - p.y) < 40) { if (c.boost < .4 && c.human) sfx.pad(); c.boost = Math.max(c.boost, .95); c.boostPow = Math.max(c.boostPow, 1.9); } }
     loopApproach(c, dt); if (c.loop) { stepLoop(c, 0); trackProgress(c, dt, go); return; }
     // poussière, traces de pneus, fumée et étincelles quand la voiture est abîmée
-    if ((c.slip > 80 || c.boost > 0) && (c.dustT -= dt) <= 0) { c.dustT = .035; puff(c.x - fx * 38, c.gy + 8, c.z - fz * 38, c.boost > 0 ? 0xffcf5a : dustOf(c), 1, 40, c.boost > 0 ? 6 : 8, c.boost > 0 ? .38 : .5, 30, -30); }
-    if (c.slip > 75 && (c.skidT -= dt) <= 0) { c.skidT = .035; const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 13 + sv * .036, c.gy - Math.sin(c.pitchG) * 30 - Math.sin(c.rollG) * 29 * s, c.pitchG, c.rollG); }
+    if (c.boost > 0 && (c.dustT -= dt) <= 0) { c.dustT = .035; puff(c.x - fx * 38, c.gy + 8, c.z - fz * 38, 0xffcf5a, 1, 40, 6, .38, 30, -30); }
+    const spray = Math.max(clamp((c.slip - 60) / 170, 0, 1), go && throttle > 0 && sp < 210 && !soil.hard ? .55 : 0, !soil.hard && sp > 240 ? .1 : 0); if (spray > 0) roost(c, soil, spray, dt);
+    if (soil.dig && !c.cut) rutCar(tr, c, soil, dt);
+    muddy(c, soil, sp, spray, dt);
+    if (c.slip > 75 && (soil.hard || c.cut) && (c.skidT -= dt) <= 0) { c.skidT = .035; const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 13 + sv * .036, c.gy - Math.sin(c.pitchG) * 30 - Math.sin(c.rollG) * 29 * s, c.pitchG, c.rollG); }
     if (c.wheelOff >= 0 && Math.abs(vf) > 80 && Math.random() < dt * 30) puff(c.x + fx * (c.wheelOff < 2 ? 27 : -27) - fz * (c.wheelOff % 2 ? 25 : -25), c.gy + 3, c.z + fz * (c.wheelOff < 2 ? 27 : -27) + fx * (c.wheelOff % 2 ? 25 : -25), 0xffd24a, 1, 90, 2.5, .3, 110, 700);
   }
   if (c.stage >= 1 && (c.smokeT -= dt) <= 0) { c.smokeT = .2 - .04 * c.stage; damageSmoke(c); }
@@ -503,7 +571,7 @@ function stepCar(c, dt, go) {
     if (Math.abs(b.x - c.x) + Math.abs(b.z - c.z) > 130 || carDist(c, b.x, b.z) >= b.r) continue;
     const nx = -OV.nx, nz = -OV.nz, over = b.r - OV.d, px = OV.px, pz = OV.pz, vn = c.vx * nx + c.vz * nz; c.x += nx * over; c.z += nz * over;
     c.spin = clamp(c.spin + ((px - c.x) * nz - (pz - c.z) * nx) * .05, -4, 4); if (vn < 0) { c.vx -= 2 * vn * nx; c.vz -= 2 * vn * nz; } c.vx += nx * 360; c.vz += nz * 360;
-    b.pulse = 1; puff(px, 16, pz, 0xffd24a, 5, 150, 4, .3, 120, 500); damageCar(c, 1.5); if (c.human) { sfx.boing(); shake = Math.max(shake, .1); }
+    b.pulse = 1; puff(px, 16, pz, 0xffd24a, 5, 150, 4, .3, 120, 500); damageCar(c, 1.5, px, pz); if (c.human) { sfx.boing(); shake = Math.max(shake, .1); }
   }
   wallCollide(c);
   trackProgress(c, dt, go);
@@ -529,7 +597,7 @@ function carCollisions() {
     hit(a, jv, ka); hit(b, -jv, kb);
     if (rel < -110) {
       puff(px, a.y + 16, pz, 0xffffff, 5, 130, 3, .3, 100, 500);
-      if (rel < -210) { const dmg = Math.min(6, (-rel - 210) * .025 + 1); damageCar(a, dmg); damageCar(b, dmg); }
+      if (rel < -160) { const dmg = Math.min(9, (-rel - 160) * .03 + 1.5); damageCar(a, dmg, px, pz); damageCar(b, dmg, px, pz); } else for (const q of [a, b]) if (q.inv <= 0 && q.shield <= 0) showHit(q, px, pz, .02);
       if (a.human || b.human) { rel < -210 ? sfx.crash() : sfx.bump(); shake = Math.max(shake, .12); }
     }
   }
@@ -542,7 +610,7 @@ function stepProps(dt) {
     for (const c of cars) {
       if (c.dead > 0 || c.loop || Math.abs(c.y - p.y) > (ball ? 46 : 29) || Math.abs(p.x - c.x) + Math.abs(p.z - c.z) > 130 || carDist(c, p.x, p.z) > p.r) continue;
       const s = Math.hypot(c.vx, c.vz), nx = OV.nx, nz = OV.nz;
-      if (p.kind === 'crate' && s > 230) { breakCrate(p); c.vx *= .85; c.vz *= .85; damageCar(c, 3); if (c.human) sfx.crash(); break; }
+      if (p.kind === 'crate' && s > 230) { breakCrate(p); c.vx *= .85; c.vz *= .85; damageCar(c, 3, p.x, p.z); if (c.human) sfx.crash(); break; }
       if (p.kind === 'barrel' && s > 310) { p.alive = false; dynGroup.remove(p.vis); booms.push({ x: p.x, z: p.z, y: p.y, i: p.i, t: .01 }); break; }
       p.x = OV.px + nx * (p.r + .5); p.z = OV.pz + nz * (p.r + .5); const kick = ball ? 1.35 : 1.05; p.vx = c.vx * kick + nx * 90; p.vz = c.vz * kick + nz * 90; if (s > 150) p.vy = Math.min(ball ? 420 : 360, s * (ball ? .6 : .45));
       if (!c.net) { const k = 1 - PROP[p.kind].slow; c.vx *= k; c.vz *= k; } if (s > 150 && c.human) ball ? sfx.boing() : sfx.bump();
@@ -603,13 +671,13 @@ function stepItems(dt, go) {
       if (!c.item && c.roul <= 0) { c.pending = rollItem(c.rank); c.roul = .8; } break;
     }
   }
-  if (go && (!NET.on || NET.host) && (wrenchT -= dt) <= 0 && wrenches.length < 3) {   // en ligne, c'est l'hôte qui fait apparaître les croix de réparation
-    wrenchT = 6; const i = Math.floor(Math.random() * track.N), lat = rnd(track.half[i]), x = track.sx[i] - track.tz[i] * lat, z = track.sz[i] + track.tx[i] * lat;
+  if (go && (!NET.on || NET.host) && (wrenchT -= dt) <= 0 && wrenches.length < 2) {   // en ligne, c'est l'hôte qui fait apparaître les croix de réparation
+    wrenchT = 9; const i = Math.floor(Math.random() * track.N), lat = rnd(track.half[i]), x = track.sx[i] - track.tz[i] * lat, z = track.sz[i] + track.tx[i] * lat;
     if (!track.loops.some(L => Math.hypot(L.x - x, L.z - z) < 260) && !track.noSpawn[i]) { const id = netId(), y = groundY(track, x, z, i); spawnWrench(x, z, id, y); netEv('w', id, x, z, r1(y)); } else wrenchT = .5;
   }
   for (let k = wrenches.length - 1; k >= 0; k--) {
     const w = wrenches[k]; w.vis.rotation.y = simTime * 2.5; w.vis.position.y = w.y + 28 + Math.sin(simTime * 3 + w.x) * 5;
-    for (const c of cars) if (!c.net && c.dead <= 0 && !c.loop && Math.abs(c.y - w.y) < 44 && carDist(c, w.x, w.z) < 15) { repairCar(c, 50); if (c.human) sfx.repair(); netEv('wp', w.id); takeWrench(k); break; }
+    for (const c of cars) if (!c.net && c.dead <= 0 && !c.loop && Math.abs(c.y - w.y) < 44 && carDist(c, w.x, w.z) < 15) { repairCar(c, 35); if (c.human) sfx.repair(); netEv('wp', w.id); takeWrench(k); break; }
   }
   for (let k = booms.length - 1; k >= 0; k--) { const b = booms[k]; if ((b.t -= dt) <= 0) { booms.splice(k, 1); explode(b.x, b.z, b.y, b.i); } }
 }
@@ -632,7 +700,7 @@ function update(dt) {
   for (const c of cars) if (c.net) stepRemote(c, dt); else stepCar(c, dt, go);
   carCollisions(); stepProps(dt); stepMissiles(dt); stepItems(dt, go);
   const sorted = cars.slice().sort((a, b) => (a.finished && b.finished) ? a.time - b.time : a.finished ? -1 : b.finished ? 1 : carKey(b) - carKey(a));
-  sorted.forEach((c, i) => c.rank = i + 1);
+  sorted.forEach((c, i) => c.rank = i + 1); if (gstate === 'race') for (const c of cars) { logPass(c); if (c.poops.length) stepPoops(c, dt); }
   if (gstate === 'race' && (!NET.on || NET.host)) {
     // la course s'arrête quand tous les joueurs ont fini, ou 25 s après l'arrivée du premier joueur
     const hum = cars.filter(c => c.pl), fin = hum.filter(c => c.finished).length;

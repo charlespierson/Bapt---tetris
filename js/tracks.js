@@ -8,6 +8,8 @@ const CAR_COLORS = [
   { fr: 'jaune', en: 'yellow', hex: 0xf6b40e, css: '#f6b40e' }, { fr: 'vert', en: 'green', hex: 0x2fb26a, css: '#2fb26a' },
 ];
 const SURF = { dirt: 0, wood: 1, slide: 2, sand: 3 };   // nature du sol, point par point (circuits en relief)
+/* Place prise par un passant qui marche, bras compris : largeur de chaque côté de son chemin, et avancée au-delà de ses points de demi-tour (mesurées sur l'animation). */
+const REACH = { boy: { x: 122, z: 138 }, dad: { x: 202, z: 224 } }, HAND_R = 92;   // HAND_R : rayon de la main géante
 const NEAR = { d: 0, i: 0 }, HIT = { m: 0, mainM: 0, mi: 0, d: 0, x: 0, z: 0, cut: -1, j: 0 };
 
 function seeded(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -79,11 +81,12 @@ const PARK = (() => {
     saws: [{ p: [800, 790], hl: 205, h: 44 }],                                             // planche à bascule, sur toute la largeur
     swing: { p: [2800, 2110], L: 545, top: 590, amp: .84, T: 4.3, w: 92 },                 // balançoire : le siège traverse la piste
     fall: { x: 1499, z: 1700, w: 164, y: 214 },                                             // cascade : l'eau tombe du bord du pont dans la flaque
+    /* passants : chacun a son couloir, plus large que ses bras tendus (REACH), à l'écart de la spirale, du pont et des autres passants */
     walkers: [
-      { who: 'boy', x: 1560, z0: -260, z1: 860, v: 150, ph: .173 }, { who: 'dad', x: 1690, z0: -330, z1: 900, v: 168, ph: .238 },
-      { who: 'dad', x: 1010, z0: 1190, z1: 2010, v: 150, ph: .3 }, { who: 'boy', x: 2430, z0: 1560, z1: 2620, v: 160, ph: .75 },
+      { who: 'boy', x: 1210, z0: -260, z1: 575, v: 150, ph: .42 }, { who: 'dad', x: 1530, z0: -330, z1: 850, v: 168, ph: .238 },
+      { who: 'dad', x: 1010, z0: 1190, z1: 1878, v: 150, ph: .3 }, { who: 'boy', x: 2430, z0: 1560, z1: 2620, v: 160, ph: .75 },
     ],
-    pigeons: [{ p: [3450, 2110], n: 9 }, { p: [560, 2240], n: 8 }],
+    pigeons: [{ p: [1740, 370], n: 8 }, { p: [3450, 2110], n: 10 }, { p: [660, 1700], n: 7 }, { p: [560, 2240], n: 9 }],
     sandbox: { x0: 3240, x1: 4372, z0: 76, z1: 1196 },
   };
 })();
@@ -170,6 +173,26 @@ function loopPose(L, th, lat, o) {
   o.fx = fx; o.fy = fy; o.fz = fz; o.ux = ux; o.uy = uy; o.uz = uz; return o;
 }
 
+/* Portique d'un raccourci : au premier endroit où les deux poteaux tombent dans les barrières (aucun ne doit se dresser sur la piste). */
+function gateHalf(tr, cu) { return cu.half + (tr.relief ? 15 : 6); }
+function gateSpot(tr, cu) {
+  const W2 = gateHalf(tr, cu), clear = k => [-W2, W2].every(w => trackHit(tr, cu.sx[k] - cu.tz[k] * w, cu.sz[k] + cu.tx[k] * w, undefined, tr.relief ? 0 : undefined).m > (tr.relief ? 12 : 4));
+  let j = Math.min(cu.M - 1, cu.g0 + 2); while (j < cu.g1 && !clear(j)) j++; return j;
+}
+/* Écarts où la main peut reposer une voiture au point i : au milieu ou de chaque côté, mais seulement au milieu entre deux rambardes. */
+function spawnLats(tr, i) { return !tr.relief ? [0, 85, -85] : tr.surf[i] === SURF.wood || tr.surf[i] === SURF.slide ? [0] : [0, 62, -62]; }
+/* La main géante, qui descend du ciel jusqu'au point (x, z) à la hauteur y, toucherait-elle quelque chose ? Tablier ou rambarde plus haut ou tout près, portiques, balançoire, passants. */
+function overhead(tr, x, z, y) {
+  if (!tr.relief) return false; const i0 = nearestOn(tr, x, z, y).i, deck = i => tr.surf[i] === SURF.wood || tr.surf[i] === SURF.slide;
+  if (deck(i0) && Math.abs(tr.sy[i0] - y) < 60 && NEAR.d > tr.half[i0] + 12 - HAND_R) return true;      // sur le bois : la main doit tenir entre les rambardes
+  for (let i = 0; i < tr.N; i++) {
+    if (!deck(i) || Math.abs((i - i0 + tr.N * 1.5) % tr.N - tr.N / 2) < 45) continue; const dx = tr.sx[i] - x, dz = tr.sz[i] - z, r = tr.half[i] + 12 + HAND_R; if (Math.abs(dx) > r || Math.abs(dz) > r) continue; if (tr.sy[i] - y > -75 && Math.hypot(dx, dz) < r) return true;      // un autre tablier, plus haut ou voisin
+  }
+  for (const cu of tr.cuts) { const j = cu.gate, W2 = gateHalf(tr, cu), dx = x - cu.sx[j], dz = z - cu.sz[j], w = Math.max(-W2, Math.min(W2, -dx * cu.tz[j] + dz * cu.tx[j])); if (Math.hypot(dx + cu.tz[j] * w, dz - cu.tx[j] * w) < HAND_R + 12) return true; }
+  const box = (cx, cz, hx, hz) => Math.abs(x - cx) < hx + HAND_R && Math.abs(z - cz) < hz + HAND_R, s = tr.swing;
+  return box(2347, 370, 130, 190) || (!!s && box(s.x, s.z, 222, 306)) || (!!tr.LY.fall && box(1590, 1560, 180, 110));   // portique du toboggan, balançoire, cascade et son tuyau
+}
+
 /* Relief d'un tracé : hauteurs, dévers, nature du sol et largeur, point par point. Les changements de pente sont arrondis, sauf au bord d'un saut. */
 function reliefOf(LY, P, cum, step, o) {
   const { N, sx, sz, sy, bk, surf, open, lip, half } = o, n = P.length; let h = 0, sf = 'dirt', w = LY.half; const K = [];
@@ -249,7 +272,9 @@ function buildTrack(def, index) {
   if (LY.swing) tr.swing = Object.assign(at(LY.swing.p), LY.swing);
   tr.walkers = (LY.walkers || []).map(r => Object.assign({ x: r.x, z0: r.z0, z1: r.z1 }, r)); tr.flocks = (LY.pigeons || []).map(r => Object.assign(at(r.p), { n: r.n }));
   tr.noSpawn = new Uint8Array(N);                // là où l'on ne repose jamais une voiture : toboggan, saut, pont sans bord, tourniquet, bascule
-  if (relief) for (let i = 0; i < N; i++) { const near = (q, d) => q && Math.hypot(sx[i] - q.x, sz[i] - q.z) < d && sy[i] < 60; if (surf[i] === SURF.slide || open[i] || (surf[i] === SURF.sand && sx[i] < 3760) || near(tr.disc, 330) || near(tr.saws[0], 320) || near(tr.swing, 230) || tr.walkers.some(w => Math.abs(sx[i] - w.x) < 110 && sz[i] > w.z0 && sz[i] < w.z1 && sy[i] < 60)) tr.noSpawn[i] = 1; }
+  if (relief) for (let i = 0; i < N; i++) { const near = (q, d) => q && Math.hypot(sx[i] - q.x, sz[i] - q.z) < d && sy[i] < 60; if (surf[i] === SURF.slide || open[i] || (surf[i] === SURF.sand && sx[i] < 3760) || near(tr.disc, 330) || near(tr.saws[0], 320) || near(tr.swing, 230)) tr.noSpawn[i] = 1; }
+  for (const cu of tr.cuts) cu.gate = gateSpot(tr, cu);
+  if (relief) for (let i = 0; i < N; i++) if (!tr.noSpawn[i] && (Math.abs(sy[(i + 8) % N] - sy[(i - 8 + N) % N]) > 16 * step * .3 || spawnLats(tr, i).some(w => overhead(tr, sx[i] - tz[i] * w, sz[i] + tx[i] * w, sy[i])))) tr.noSpawn[i] = 1;
   tr.obst = tr.bumpers.map(b => ({ i: b.i, lat: b.lat })).concat(tr.hazards.map(h => ({ i: h.i, lat: h.lat })));
   tr.grid = slot => { const i = N - 9 - 13 * (slot >> 1), lat = (slot % 2 ? 1 : -1) * 58; return { i, x: sx[i] - tz[i] * lat, z: sz[i] + tx[i] * lat, y: sy[i], a: Math.atan2(tz[i], tx[i]) }; };
 

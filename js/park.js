@@ -11,7 +11,7 @@ const FALL = { road: speckle('#a57a4e', 'rgba(60,34,14,.25)', 'rgba(255,230,190,
 function parkMats() {
   if (PK.mats) return PK.mats; const off = u => ({ polygonOffset: true, polygonOffsetFactor: -u, polygonOffsetUnits: -u });
   return PK.mats = {
-    road: new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, transparent: true, depthWrite: false }, off(2))), sand: new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, transparent: true, depthWrite: false }, off(1))),
+    road: rutMat(new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, transparent: true, depthWrite: false }, off(2))), 'dirt', TRACKS[4].L), sand: rutMat(new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, transparent: true, depthWrite: false }, off(1))), 'sand', TRACKS[4].L),
     deck: new THREE.MeshLambertMaterial(), beam: new THREE.MeshLambertMaterial({ color: 0xd9b48a }), dark: new THREE.MeshLambertMaterial({ color: 0xc9b39a, emissive: 0x20160e, side: THREE.DoubleSide }),
     slide: new THREE.MeshStandardMaterial({ map: slideTex(), roughness: .22, metalness: 0, side: THREE.DoubleSide, envMapIntensity: .42 }),
     water: new THREE.MeshStandardMaterial(Object.assign({ color: 0x2f3a3c, roughness: .04, metalness: .25, envMapIntensity: .95, transparent: true, opacity: .8, depthWrite: false }, off(4))),
@@ -50,13 +50,13 @@ function paintCut(m, tr) {
 /* ---------- rubans en relief ----------
    cols(i) donne la coupe du ruban au point i : une liste de [décalage, hauteur ajoutée, u, transparence]. */
 function ribbon(tr, i0, n, cols, vLen, absY) {
-  const pos = [], uv = [], col = [], idx = [], N = tr.N, step = tr.L / N; let K = 0;
+  const pos = [], uv = [], col = [], idx = [], rut = [], N = tr.N, step = tr.L / N; let K = 0;
   for (let k = 0; k <= n; k++) {
     const i = (i0 + k) % N, C = cols(i, k / n), y0 = tr.sy[i]; K = C.length;
-    for (const [w, h, u, al] of C) { const wb = clampBank(w, tr.half[i]); pos.push(tr.sx[i] - tr.tz[i] * w, absY ? h : y0 + tr.bk[i] * wb + h, tr.sz[i] + tr.tx[i] * w); uv.push(u, k * step / vLen); const c = 1; col.push(c, c, c, al === undefined ? 1 : al); }
+    for (const [w, h, u, al] of C) { const wb = clampBank(w, tr.half[i]); pos.push(tr.sx[i] - tr.tz[i] * w, absY ? h : y0 + tr.bk[i] * wb + h, tr.sz[i] + tr.tx[i] * w); uv.push(u, k * step / vLen); rut.push(...rutAttr(tr, i, w, i0 + k)); const c = 1; col.push(c, c, c, al === undefined ? 1 : al); }
     if (k < n) for (let q = 0; q < K - 1; q++) { const a = k * K + q; idx.push(a, a + 1, a + K + 1, a, a + K + 1, a + K); }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setAttribute('aRut', new THREE.Float32BufferAttribute(rut, 4)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 function clampBank(w, h) { return Math.max(-h, Math.min(h, w)); }
 function runsOf(tr, test) { const N = tr.N, out = []; let i = 0; while (i < N && test(i)) i++; if (i === N) return [[0, N]]; for (let k = 0, s = -1; k <= N; k++) { const j = (i + k) % N, t = k < N && test(j); if (t && s < 0) s = k; else if (!t && s >= 0) { out.push([(i + s) % N, k - s]); s = -1; } } return out; }
@@ -110,7 +110,7 @@ function buildPark(tr) {
     const mesh = own(new THREE.Mesh(ribbon(tr, i0, n, i => { const w = tr.half[i], y = tr.sy[i], o = 40 + y * 1.1, wob = 7 * Math.sin(i * .9) + 6 * Math.sin(i * .37), U = q => .5 + q / 300 * .5; return [[-w - o - wob, .5 - y, U(-w - o), 0], [-w - 12, .5 - y * .1, U(-w - 12), .95], [-w + 6, .6, U(-w + 6), 1], [w - 6, .6, U(w - 6), 1], [w + 12, .5 - y * .1, U(w + 12), .95], [w + o + wob, .5 - y, U(w + o), 0]]; }, 420), m.road), false); mesh.renderOrder = -3; g.add(mesh);
   }
   // bac à sable : une étendue de sable, la piste et ses dunes par-dessus, un rebord bleu
-  const sx = (SB.x0 + SB.x1) / 2, sz = (SB.z0 + SB.z1) / 2, sl = SB.x1 - SB.x0, sw = SB.z1 - SB.z0, flat = new THREE.PlaneGeometry(sl, sw).rotateX(-Math.PI / 2), uv = flat.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sl / 330, uv.getY(i) * sw / 330); flat.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(1), 4));
+  const sx = (SB.x0 + SB.x1) / 2, sz = (SB.z0 + SB.z1) / 2, sl = SB.x1 - SB.x0, sw = SB.z1 - SB.z0, flat = new THREE.PlaneGeometry(sl, sw).rotateX(-Math.PI / 2), uv = flat.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sl / 330, uv.getY(i) * sw / 330); flat.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(1), 4)); flat.setAttribute('aRut', new THREE.Float32BufferAttribute(new Float32Array(16).map((v, k) => k % 4 ? 0 : 1e4), 4));      // hors de la carte des sillons
   const base = own(new THREE.Mesh(flat, m.sand), false); base.position.set(sx, .35, sz); base.renderOrder = -4; g.add(base);
   for (const [i0, n] of runsOf(tr, i => tr.surf[i] === S.sand)) {
     const mesh = own(new THREE.Mesh(ribbon(tr, i0, n, i => { const w = tr.half[i], y = tr.sy[i], o = 26 + y * 1.6, U = q => q / 330; return [[-w - o, .5 - y, U(-w - o), .0], [-w, .6 - y * .15, U(-w), 1], [-w * .4, .7, U(-w * .4), 1], [w * .4, .7, U(w * .4), 1], [w, .6 - y * .15, U(w), 1], [w + o, .5 - y, U(w + o), 0]]; }, 330), m.sand), false); mesh.renderOrder = -2; g.add(mesh);
@@ -213,9 +213,11 @@ function makePuddle(h) {
   const ring = (k, al) => { const P = [0, 0, 0], C = [1, 1, 1, al ? al[0] : 1], I = [], n = 40; for (let i = 0; i <= n; i++) { const a = i / n * TAU, r = h.r * k * (1 + .13 * Math.sin(a * 2 + h.x) + .08 * Math.sin(a * 3 + 1 + h.z) + .04 * Math.sin(a * 7)); P.push(Math.cos(a) * r * 1.22, 0, Math.sin(a) * r * .86); C.push(1, 1, 1, al ? al[1] : 1); if (i < n) I.push(0, i + 2, i + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); g.computeVertexNormals(); return g; };
   const wet = own(new THREE.Mesh(ring(1.3, [1, 0]), matCache.wet || (matCache.wet = new THREE.MeshBasicMaterial({ color: 0x38220f, vertexColors: true, transparent: true, opacity: .6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))), false, false), water = own(new THREE.Mesh(ring(1), parkMats().water), false); wet.renderOrder = 1; water.renderOrder = 2; wet.position.y = .9; water.position.y = 1.2; const g = grp(wet, water); g.position.set(h.x, 0, h.z); g.rotation.y = -h.a; return g;
 }
+/* Un objet de rayon r posé là gênerait-il les bras d'un passant ? */
+function inWalk(tr, x, z, r) { return tr.walkers.some(w => { const R = REACH[w.who]; return Math.abs(x - w.x) < R.x + r + 6 && z > w.z0 - R.z - r - 6 && z < w.z1 + R.z + r + 6; }); }
 /* Plantes et objets peints : touffes au bord du chemin, parterres, arbres tout autour. put(x, z, numéro, échelle). */
 function parkSpots(tr, R, put, art) {
-  const SB = tr.LY.sandbox, taken = [], solid = (x, z, r) => (x > SB.x0 - 40 - r && x < SB.x1 + 40 + r && z > SB.z0 - 40 - r && z < SB.z1 + 40 + r) || Math.hypot(x - 2200, z - 700) < 470 || (x > 2150 && x < 3260 && z > 190 && z < 560) || (Math.abs(x - 2800) < 260 && Math.abs(z - 2110) < 330) || tr.walkers.some(w => Math.abs(x - w.x) < 60 && z > w.z0 - 60 && z < w.z1 + 60);
+  const SB = tr.LY.sandbox, taken = [], solid = (x, z, r) => (x > SB.x0 - 40 - r && x < SB.x1 + 40 + r && z > SB.z0 - 40 - r && z < SB.z1 + 40 + r) || Math.hypot(x - 2200, z - 700) < 470 || (x > 2150 && x < 3260 && z > 190 && z < 560) || (Math.abs(x - 2800) < 260 && Math.abs(z - 2110) < 330) || inWalk(tr, x, z, r * 1.7);      // r = 30 % de la largeur du dessin ; un panneau pivote : il lui faut la moitié de sa largeur
   const spot = (x, z, k, s, gap) => { const w = art[k].h * s * art[k].ar; if (trackHit(tr, x, z).m < 26 + w * .36 || solid(x, z, w * .3) || taken.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 * gap)) return false; put(x, z, k, s); taken.push([x, z, w]); return true; };
   // gros objets
   for (const [x, z, k, s] of [[1000, 1050, 1, 1], [2900, 1250, 1, 1.05], [2050, 1420, 0, .8], [3080, 800, 2, 1], [2560, 1390, 3, 1], [760, 575, 3, .9], [820, 1985, 3, 1], [2830, 1640, 2, 1], [1330, 575, 2, .95], [640, 1200, 0, .62], [3320, 1500, 3, 1]]) spot(x, z, k, s, .6);
@@ -223,7 +225,7 @@ function parkSpots(tr, R, put, art) {
   let n = 0; for (let t = 0; t < 4000 && n < 300; t++) { const i = Math.floor(R() * tr.N); if (tr.sy[i] > 30) continue; const s = R() < .5 ? -1 : 1, w = (tr.half[i] + 52 + R() * R() * 150) * s, q = R(), k = q < .42 ? 6 : q < .72 ? 4 : q < .9 ? 5 : 7; if (spot(tr.sx[i] - tr.tz[i] * w, tr.sz[i] + tr.tx[i] * w, k, .55 + R() * .75, .55)) n++; }
   for (let t = 0; t < 1500 && n < 430; t++) { const k = 4 + Math.floor(R() * 4); if (spot(60 + R() * (WW - 120), 60 + R() * (WH - 120), k, .7 + R() * .8, .7)) n++; }
   // arbres, buissons et bancs tout autour
-  const P = 2 * (WW + WH); for (let k = 0; k < 64; k++) { let d = (k + R() * .7) / 64 * P, off = 420 + R() * 1500, x, z; if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); } const q = R(); if (q < .36) put(x, z, 0, .62 + R() * .5); else if (q < .41) put(x, z, 2, 1); else put(x, z, 4 + Math.floor(R() * 4), 1 + R() * .7); }
+  const P = 2 * (WW + WH); for (let k = 0; k < 64; k++) { let d = (k + R() * .7) / 64 * P, off = 420 + R() * 1500, x, z; if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); } if (inWalk(tr, x, z, 260)) x += x < 1370 ? -520 : 620; const q = R(); if (q < .36) put(x, z, 0, .62 + R() * .5); else if (q < .41) put(x, z, 2, 1); else put(x, z, 4 + Math.floor(R() * 4), 1 + R() * .7); }
 }
 
 /* ---------- modèles (personnages, pigeons, seau, château, main) ---------- */

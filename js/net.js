@@ -5,7 +5,7 @@
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
   off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0 };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-v3-';   // à changer quand le circuit change : deux versions différentes du jeu ne doivent pas se rejoindre
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-v4-';   // à changer quand le circuit change : deux versions différentes du jeu ne doivent pas se rejoindre
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 
@@ -75,7 +75,7 @@ function netStart(code, asHost) {
   const tx = NET.tx = txOpen(code, asHost, {
     open(id) {
       if (NET.tx !== tx) return; NET.me = id; NET.on = true; NET.dirty = true;
-      if (asHost) { NET.seat = 0; NET.hs = { ph: 'lobby', n: 1, lv: 1, tr: trackIdx, seats: { [id]: 0 }, grid: netShuffle() }; netEnterLobby(); } else netWait();
+      if (asHost) { NET.seat = 0; NET.hs = { ph: 'lobby', n: 1, lv: 1, tr: trackIdx, lp: lapsSet, seats: { [id]: 0 }, grid: netShuffle() }; netEnterLobby(); } else netWait();
     },
     peer(id, g) { if (NET.tx === tx) netRecv(id, g); },
     leave(id) { if (NET.tx === tx) { NET.peers.delete(id); NET.dirty = true; } },
@@ -122,6 +122,7 @@ function netDrop(id) {
   c.spin = 0; c.tumble = 0; c.tumbleRate = 0; c.vy = 0; c.air = c.y > 1; c.spinOut = 0; c.stuckT = 0; c.offT = 0; c.aiPlan = -1;
 }
 function netHostTrack(i) { const hs = NET.hs; if (!NET.host || hs.ph !== 'lobby' || !TRACKS[i] || hs.tr === i) return; hs.tr = i; hs.lv++; netEnterLobby(); }
+function netHostLaps(n) { const hs = NET.hs; if (!NET.host || hs.ph !== 'lobby' || !LAP_CHOICES.includes(n) || hs.lp === n) return; hs.lp = n; hs.lv++; netEnterLobby(); }
 function netHostLobby() {                         // après une course : retour au salon pour tout le monde
   const hs = NET.hs; if (!NET.host) return; hs.ph = 'lobby'; hs.n++; hs.lv++; hs.grid = netShuffle(); delete hs.T0; delete hs.pl; delete hs.res; netEnterLobby();
 }
@@ -129,11 +130,11 @@ function netHostDone(sorted) { const hs = NET.hs; hs.ph = 'done'; hs.res = sorte
 
 /* ---------- un joueur : suit ce que l'hôte annonce ---------- */
 function netHostState(hs) {
-  if (!hs || typeof hs !== 'object' || !hs.seats || typeof hs.seats !== 'object' || !Array.isArray(hs.grid) || hs.grid.slice().sort().join('') !== '0123' || !TRACKS[hs.tr] || !fin(hs.n) || !fin(hs.lv)) return;
+  if (!hs || typeof hs !== 'object' || !hs.seats || typeof hs.seats !== 'object' || !Array.isArray(hs.grid) || hs.grid.slice().sort().join('') !== '0123' || !TRACKS[hs.tr] || !LAP_CHOICES.includes(hs.lp) || !fin(hs.n) || !fin(hs.lv)) return;
   NET.hs = hs; const s = hs.seats[NET.me]; NET.seat = s === 0 || s === 1 || s === 2 || s === 3 ? s : -1;
   const roster = JSON.stringify(hs.seats) + hs.ph; if (roster !== NET.roster) { NET.roster = roster; NET.dirty = true; }
   if (hs.ph === 'lobby') {
-    const scene = hs.n + '|' + hs.lv + '|' + hs.tr + '|' + hs.grid.join('') + '|' + NET.seat;
+    const scene = hs.n + '|' + hs.lv + '|' + hs.tr + '|' + hs.lp + '|' + hs.grid.join('') + '|' + NET.seat;
     if (NET.seat < 0) { if (NET.phase !== 'wait') netWait(); } else if (NET.phase !== 'lobby' || NET.scene !== scene) { NET.scene = scene; netEnterLobby(); }
   } else if (hs.ph === 'go') {
     if (NET.raceN === hs.n && netLive() && NET.seat >= 0) { for (const c of cars) c.pl = Array.isArray(hs.pl) && hs.pl.includes(c.id); }   // un joueur parti en cours de route devient un ordinateur
@@ -185,11 +186,11 @@ function netApplyCar(c, s, t) {
   c.nt = n; c.lap = s[12] | 0; c.prog = ((s[13] | 0) % track.N + track.N) % track.N; c.finished = !!(f & 8); c.time = s[14];
   const hp = s[10], wasDead = c.dead > 0;
   if (f & 4) { if (!wasDead) { c.hp = 0; c.stage = 4; wreck(c); } c.dead = 1; return; }
-  if (wasDead) { c.dead = 0; c.hp = 100; c.stage = 0; c.wheelOff = -1; refreshVis(c); n.snap = true; }
+  if (wasDead) { c.dead = 0; healCar(c, 100, true); c.hp = 100; c.stage = 0; c.wheelOff = -1; refreshVis(c); n.snap = true; }
   const st = hp < 24 ? 3 : hp < 48 ? 2 : hp < 72 ? 1 : 0;
   while (c.stage < st) { c.stage++; applyStage(c, c.stage, s[11] >= 0 && s[11] < 4 ? s[11] | 0 : 0); }
   if (st < c.stage) { c.stage = st; refreshVis(c); }
-  if (hp < c.hp - .5) c.hitT = .3; c.hp = hp;
+  if (hp < c.hp - .5) { c.hitT = .3; const d = c.hp - hp; c.hp = hp; showHit(c, undefined, undefined, Math.min(1, d / 11)); checkWing(c); } else if (hp > c.hp + 5) healCar(c, hp - c.hp); c.hp = hp;
 }
 function netEvent(e) {
   const t = e[1], ok = (a, b) => { for (let i = a; i <= b; i++) if (!fin(e[i])) return false; return true; };
@@ -230,9 +231,11 @@ function stepRemote(c, dt) {
   const ramp = c.air ? null : onRamp(c); if (ramp) c.rampA = RMP.pitch;
   c.ramp = ramp; if (c.dead > 0) return;
   const fx = Math.cos(c.a), fz = Math.sin(c.a);
+  const vl = -c.vx * fz + c.vz * fx, soil = soilOf(c); c.slip = c.air || !live ? 0 : Math.abs(vl); c.slipS = clamp(vl / 260, -1, 1);
+  if (live && !c.air) { muddy(c, soil, Math.hypot(c.vx, c.vz), clamp((c.slip - 60) / 170, 0, 1), dt); const k = Math.max(clamp((c.slip - 60) / 170, 0, 1), !soil.hard && Math.hypot(c.vx, c.vz) > 240 ? .1 : 0); if (k > 0) roost(c, soil, k, dt); if (soil.dig && !c.cut) rutCar(track, c, soil, dt); }
   if (((f & 64) || c.boost > 0) && live && !c.air && (c.dustT -= dt) <= 0) {
-    c.dustT = .05; puff(c.x - fx * 38, c.gy + 8, c.z - fz * 38, c.boost > 0 ? 0xffcf5a : dustOf(c), 1, 40, 8, .5, 30, -30);
-    if (f & 64) { const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 13 + sv * .036, c.gy - Math.sin(c.pitchG) * 30 - Math.sin(c.rollG) * 29 * s, c.pitchG, c.rollG); }
+    c.dustT = .05; if (c.boost > 0) puff(c.x - fx * 38, c.gy + 8, c.z - fz * 38, 0xffcf5a, 1, 40, 8, .5, 30, -30);
+    if ((f & 64) && soil.hard) { const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 13 + sv * .036, c.gy - Math.sin(c.pitchG) * 30 - Math.sin(c.rollG) * 29 * s, c.pitchG, c.rollG); }
   }
   if (c.stage >= 1 && (c.smokeT -= dt) <= 0) { c.smokeT = .2 - .04 * c.stage; damageSmoke(c); }
 }

@@ -34,18 +34,22 @@ function stepLife(dt) {
     let m = -30; for (const c of cars) { if (c.dead > 0 || Math.abs(c.x - w.x) + Math.abs(c.z - w.z) > 800 || c.y > 170) continue; const a = (c.x - w.x) * w.ca + (c.z - w.z) * w.sa, l = -(c.x - w.x) * w.sa + (c.z - w.z) * w.ca; if (Math.abs(l) > w.w + 20 || a < -w.hl - 190 || a > w.hl - 8) continue; m += a < -w.hl ? -w.hl * 1.4 : a; }
     const to = m > 0 ? -1 : 1, st = dt / .16; w.tilt += clamp(to - w.tilt, -st, st);
   }
-  // pigeons : ils picorent, s'envolent à l'approche d'une voiture, reviennent quand la voie est libre
+  // pigeons : ils picorent et ne s'envolent qu'au dernier moment ; on peut leur foncer dedans (plumes, et du boost), mais ils se vengent. Ils reviennent quand la voie est libre
   for (const b of birds) {
     let near = null, d = 1e9; for (const c of cars) { if (c.dead > 0) continue; const q = Math.hypot(c.x - b.x, c.z - b.z) + Math.abs(c.y - (b.fly ? 0 : b.y)) * 2; if (q < d) { d = q; near = c; } }
     if (!b.fly) {
-      if (near && d < 175 + b.ph * 9 && Math.hypot(near.vx, near.vz) > 60) {
-        b.fly = .01; const a = Math.atan2(b.z - near.z, b.x - near.x) + rnd(1.4); b.a = a; b.vx = Math.cos(a) * (150 + b.ph * 12) + near.vx * .45; b.vz = Math.sin(a) * (150 + b.ph * 12) + near.vz * .45;
-        if (near.human && lifeT - (near.birdT || -9) > 4) { near.birdT = lifeT; near.gauge = Math.min(1, near.gauge + .12); say(near, 'birds'); sfx.flap(); }
-        if (Math.random() < .5) puff(b.x, 22, b.z, 0xe9ecf2, 1, 50, 3.4, .9, 60, 20);
+      const v = near ? Math.hypot(near.vx, near.vz) : 0, dx = near ? b.x - near.x : 0, dz = near ? b.z - near.z : 0, ahead = v > 60 ? (dx * near.vx + dz * near.vz) / v : 0, off = v > 60 ? Math.abs(dx * near.vz - dz * near.vx) / v : 1e9;
+      if (near && v > 60 && (d < 66 + b.ph * 5 || (ahead > 0 && off < 58 && ahead < 60 + v * .1 + b.ph * 6))) {
+        b.fly = .01; const a = Math.atan2(b.z - near.z, b.x - near.x) + rnd(1.4); b.a = a; b.vx = Math.cos(a) * (150 + b.ph * 12) + near.vx * .45; b.vz = Math.sin(a) * (150 + b.ph * 12) + near.vz * .45; b.up = 1;
+        if (off < 58 && ahead > -40) {             // en plein dedans : il part devant la voiture dans un nuage de plumes
+          b.vx = near.vx * .95 + Math.cos(a) * 130; b.vz = near.vz * .95 + Math.sin(a) * 130; b.up = 2.6; if (near.human) scareBirds(near);
+          for (let i = 0; i < 5; i++) clod(b.x + rnd(16), 16 + Math.random() * 20, b.z + rnd(16), near.vx * .55 + rnd(220), 90 + Math.random() * 190, near.vz * .55 + rnd(220), 2.2 + Math.random() * 2.6, 1.5, i % 3 ? 0xdfe3ea : 0x8e97a6, 95, 2.2);
+        }
+        if (near.human && lifeT - (near.flapT || -9) > .5) { near.flapT = lifeT; sfx.flap(); }
       } else if (Math.random() < dt * .12) b.a += rnd(2.4);
     } else {
       b.fly += dt; const t = b.fly;
-      if (t < 5.2) { b.x += b.vx * dt; b.z += b.vz * dt; b.y = Math.min(520, 40 + 230 * t) * Math.min(1, t * 2.2); b.a = Math.atan2(b.vz, b.vx); const k = Math.exp(-.25 * dt); b.vx *= k; b.vz *= k; }
+      if (t < 5.2) { b.x += b.vx * dt; b.z += b.vz * dt; b.y = Math.min(520, 40 + 230 * t) * Math.min(1, t * 2.2 * (b.up || 1)); b.a = Math.atan2(b.vz, b.vx); const k = Math.exp(-.25 * dt); b.vx *= k; b.vz *= k; }
       else {                                      // retour en vol plané jusqu'à sa place, si personne n'est là
         const dx = b.hx - b.x, dz = b.hz - b.z, q = Math.hypot(dx, dz); if (q > 14) { const s = Math.min(330, 90 + q * .9); b.x += dx / q * s * dt; b.z += dz / q * s * dt; b.a = Math.atan2(dz, dx); }
         const low = q < 500 && cars.some(c => c.dead <= 0 && Math.hypot(c.x - b.hx, c.z - b.hz) < 330); b.y += ((low ? 260 : Math.min(420, q * .62)) - b.y) * Math.min(1, dt * 2.4); if (q < 16 && b.y < 5) { b.y = 0; b.x = b.hx; b.z = b.hz; b.fly = 0; }
@@ -53,6 +57,26 @@ function stepLife(dt) {
     }
   }
 }
+/* Un joueur a foncé dans un pigeon : la volée donne du boost, puis se venge. Plus il en a dérangé, plus il prend de crottes sur l'écran. */
+function scareBirds(c) {
+  if (gstate !== 'race' || c.finished) return; const fresh = !(lifeT - (c.birdT === undefined ? -9 : c.birdT) < 6); if (fresh) { c.birdT = lifeT; c.birdN = 0; c.gauge = Math.min(1, c.gauge + .2); say(c, 'birds'); }
+  if (fresh) { c.birdMad = !(lifeT - (c.poopT === undefined ? -99 : c.poopT) < 13); if (c.birdMad) c.poopT = lifeT; }      // les pigeons ne se vengent pas à chaque volée
+  const n = ++c.birdN; if (n > 5 || !c.birdMad) return; if (fresh) for (let k = 0; k < 2; k++) addPoop(c, .55 + k * .4); else addPoop(c, .5 + n * .3 + Math.random() * .2);
+}
+/* Une crotte sur l'écran : wait = délai avant l'impact, x et y = endroit (part de l'écran), s = taille, v = dessin, t = temps depuis l'impact. */
+function addPoop(c, wait) {
+  let x = .5, y = .4, far = -1; for (let k = 0; k < 6; k++) { const X = .14 + Math.random() * .72, Y = .16 + Math.random() * .42, q = Math.min(1, ...c.poops.map(p => Math.hypot(p.x - X, (p.y - Y) * 1.4))); if (q > far) { far = q; x = X; y = Y; } }      // elles ne tombent pas toutes au même endroit
+  c.poops.push({ wait, x, y, s: .8 + Math.random() * .45, v: Math.floor(Math.random() * 4), rot: rnd(1), t: 0, end: 2.9 + Math.random() * .6 });
+}
+function stepPoops(c, dt) {
+  for (const p of c.poops) {
+    if (p.wait > 0) { if ((p.wait -= dt) <= .28 && !p.seen) { p.seen = true; clod(c.x + c.vx * .4 + rnd(60), c.y + 260, c.z + c.vz * .4 + rnd(60), c.vx * .9, -260, c.vz * .9, 4.5, .6, 0xf6f4ea, 700); } if (p.wait <= 0 && c.human) sfx.splat(); }
+    else p.t += dt;
+  }
+  if (c.poops.length && c.poops[0].t > c.poops[0].end) c.poops = c.poops.filter(p => p.t < p.end);
+}
+/* L'eau (flaque, cascade) rince l'écran. */
+function washPoops(c) { for (const p of c.poops) if (p.wait <= 0) p.end = Math.min(p.end, p.t + .5); }
 /* Tout ce qui agit sur une voiture simulée ici : le plateau qui tourne, les pieds des passants, le siège de la balançoire. */
 function lifeCar(c, dt) {
   const tr = track; if (!tr.relief) return; const low = c.y - c.gy < 30;
@@ -60,7 +84,7 @@ function lifeCar(c, dt) {
   if (D && c.y < 70) {
     const dx = c.x - D.x, dz = c.z - D.z, r = Math.hypot(dx, dz);
     if (r < D.R && !c.air) { c.x -= dz * D.w * dt; c.z += dx * D.w * dt; c.a += D.w * dt; }
-    if (r < 130 && carDist(c, D.x, D.z) < D.hub) { const o = D.hub - OV.d, nx = -OV.nx, nz = -OV.nz, px = OV.px, pz = OV.pz; c.x += nx * o; c.z += nz * o; const v = bounceOff(c, nx, nz, px, pz); if (v > 170 && c.wallCd <= 0) { c.wallCd = .2; c.cleanT = 0; if (c.human) sfx.bump(); if (v > 300) damageCar(c, 2); } }
+    if (r < 130 && carDist(c, D.x, D.z) < D.hub) { const o = D.hub - OV.d, nx = -OV.nx, nz = -OV.nz, px = OV.px, pz = OV.pz; c.x += nx * o; c.z += nz * o; const v = bounceOff(c, nx, nz, px, pz); if (v > 170 && c.wallCd <= 0) { c.wallCd = .2; c.cleanT = 0; if (c.human) sfx.bump(); if (v > 230) damageCar(c, 1.5 + (v - 230) * .03, px, pz); } }
   }
   if (tr.walkers.length && c.gy < 40) for (let k = 0; k < tr.walkers.length; k++) {
     const w = tr.walkers[k]; if (Math.abs(c.x - w.x) > 330) continue; const W = walkerAt(w, lifeT), sh = SHOE[w.who], near = c.near || (c.near = []), N = near[k] || (near[k] = { on: false, hit: 0, side: 0, between: false });
@@ -72,7 +96,7 @@ function lifeCar(c, dt) {
       if (c.wallCd > 0 || trackHit(tr, c.x, c.z, c.prog, c.gy).m > -52) { const g = (c.x - W.x) * tr.tx[c.prog] + (c.z - W.z) * tr.tz[c.prog] < 0 ? -1 : 1, q = 420 * dt * g; c.x += tr.tx[c.prog] * q; c.z += tr.tz[c.prog] * q; BA.x = c.x; BA.z = c.z;
         if (dd > 7 && !(N.kick > lifeT - 1 && N.kick <= lifeT)) { N.kick = lifeT; const v0 = (c.vx * tr.tx[c.prog] + c.vz * tr.tz[c.prog]) * g; toss(c, tr.tx[c.prog] * g, tr.tz[c.prog] * g, clamp(330 - v0, 0, 330), 210); puff(c.x, c.y + 14, c.z, 0xffffff, 6, 140, 4, .3, 120, 400); } }   // coincée entre un pied et le bord : un petit coup de pied la fait sauter plus loin
       const v = bounceOff(c, nx, nz, px, pz);
-      if (v > 120 && N.hit <= 0) { puff(px, 20, pz, 0xffffff, 5, 130, 3, .3, 110, 500); c.cleanT = 0; if (v > 230) { damageCar(c, 2 + v * .008); say(c, 'ouch'); } if (c.human) { sfx.ouch(w.who === 'dad'); shake = Math.max(shake, .14); } N.hit = 1.2; }
+      if (v > 120 && N.hit <= 0) { puff(px, 20, pz, 0xffffff, 5, 130, 3, .3, 110, 500); c.cleanT = 0; if (v > 230) { say(c, 'ouch'); damageCar(c, 2 + v * .012, px, pz); } if (c.human) { sfx.ouch(w.who === 'dad'); shake = Math.max(shake, .14); } N.hit = 1.2; }
     }
     if (touched) N.hit = Math.max(N.hit, 1.2);
     // frôler un passant sans le toucher remplit la jauge ; passer entre ses jambes déclenche un turbo
@@ -84,13 +108,13 @@ function lifeCar(c, dt) {
   }
   const f = tr.LY.fall;                          // la cascade : une douche qui recharge un peu la jauge
   if (f && c.y < 150 && Math.abs(c.x - f.x) < 30 && Math.abs(c.z - f.z) < f.w / 2 + 25 && !(c.showerT > lifeT - 3 && c.showerT <= lifeT)) {
-    c.showerT = lifeT; c.gauge = Math.min(1, c.gauge + .12); say(c, 'shower'); for (let k = 0; k < 14; k++) puff(c.x + rnd(40), c.y + 40, c.z + rnd(40), 0xe9f6ff, 1, 150, 6, .5, 160, 700, .75); if (c.human) sfx.splash();
+    c.showerT = lifeT; c.mud = 0; washPoops(c); c.gauge = Math.min(1, c.gauge + .12); say(c, 'shower'); for (let k = 0; k < 14; k++) puff(c.x + rnd(40), c.y + 40, c.z + rnd(40), 0xe9f6ff, 1, 150, 6, .5, 160, 700, .75); if (c.human) sfx.splash();
   }
   const s = tr.swing;
   if (s && c.gy < 40 && Math.abs(c.x - s.x) < s.w / 2 + 60 && Math.abs(c.z - s.z) < 420) {
     if (c.swT > 0) c.swT -= dt; const q = swingAt(s, lifeT), dz = c.z - (s.z + q.z);
     if (!(c.swT > 0) && Math.abs(dz) < 60 && q.y < c.y + 46 && c.inv <= 0) {
-      c.swT = 1.4; const g = q.v < 0 ? -1 : 1, k = Math.min(1, Math.abs(q.v) / 620); c.vx *= .8; toss(c, 0, g, 150 + 330 * k, 170 + 190 * k); damageCar(c, 4 + 5 * k); puff(c.x, c.y + 24, c.z, 0xffffff, 7, 170, 4, .35, 130, 500); say(c, 'swing'); if (c.human) { sfx.crash(); shake = Math.max(shake, .25); }
+      c.swT = 1.4; const g = q.v < 0 ? -1 : 1, k = Math.min(1, Math.abs(q.v) / 620); c.vx *= .8; toss(c, 0, g, 150 + 330 * k, 170 + 190 * k); damageCar(c, 5 + 6 * k, c.x, c.z - g * 35); puff(c.x, c.y + 24, c.z, 0xffffff, 7, 170, 4, .35, 130, 500); say(c, 'swing'); if (c.human) { sfx.crash(); shake = Math.max(shake, .25); }
     }
   }
 }
@@ -107,18 +131,27 @@ function aiAvoidWalkers(c, want) {
 /* ---------- la main d'enfant ----------
    Une voiture coincée, tombée ou détruite est reprise par une main géante, qui la repose un peu plus haut sur la piste.
    carry = { t, T, wait (temps avant que la main apparaisse), p0, p1 : départ et arrivée, drop : la main descend du ciel avec une voiture réparée }. */
+/* Un passant est-il, ou sera-t-il dans les deux secondes, là où la main doit descendre ? */
+function walkerNear(x, z) {
+  return track.walkers.some(w => { const R = REACH[w.who]; if (Math.abs(x - w.x) > R.x + HAND_R) return false; for (let t = 0; t <= 2.1; t += .35) if (Math.abs(walkerAt(w, lifeT + t).z - z) < R.z + HAND_R) return true; return false; });
+}
 function respawnSpot(c) {
   const tr = track, N = tr.N; let j = c.prog, x = c.x, z = c.z, base = 0; while (tr.noSpawn && tr.noSpawn[(c.prog - base + N) % N] && base < 400) base++;
   // la première place libre : au milieu, sur les côtés, sinon un peu plus en arrière
-  search: for (let back = base; back < base + 60; back += 15) for (const w of [0, 85, -85]) {
-    const q = (c.prog - back + 2 * N) % N, by = besideLoop(q); if ((by && w) || (tr.noSpawn && tr.noSpawn[q])) continue; j = q; const sl = by || clamp(w, -tr.half[j] + 50, tr.half[j] - 50); x = tr.sx[j] - tr.tz[j] * sl; z = tr.sz[j] + tr.tx[j] * sl;
+  search: for (let back = base; back < base + 60; back += 15) for (const w of spawnLats(tr, (c.prog - back + 2 * N) % N)) {
+    const q = (c.prog - back + 2 * N) % N, by = besideLoop(q); if ((by && w) || (tr.noSpawn && tr.noSpawn[q])) continue; const sl = by || clamp(w, -tr.half[q] + 50, tr.half[q] - 50), X = tr.sx[q] - tr.tz[q] * sl, Z = tr.sz[q] + tr.tx[q] * sl; if (tr.sy[q] < 60 && walkerNear(X, Z)) continue; j = q; x = X; z = Z;
     if (!cars.some(o => o !== c && Math.abs(o.y - tr.sy[j]) < 90 && ((o.dead <= 0 && Math.hypot(o.x - x, o.z - z) < 122) || (o.carry && Math.hypot(o.carry.p1.x - x, o.carry.p1.z - z) < 122)))) break search;
   }
   return { j, x, z, y: groundY(tr, x, z, j), a: Math.atan2(tr.tz[j], tr.tx[j]) };
 }
+/* La main peut-elle prendre la voiture là où elle est et la porter jusqu'à p1 sans rien traverser ? Sinon la voiture disparaît dans un nuage, et la main la rapporte du ciel. */
+function openSky(c, p1) {
+  const tr = track; if (!tr.relief) return true; const i = nearestOn(tr, c.x, c.z, c.y).i; if (NEAR.d > tr.half[i] - 62 || walkerNear(c.x, c.z)) return false;      // tout au bord : la main serait dans les plantes
+  for (let k = 0; k <= 8; k++) { const f = k / 8; if (overhead(tr, c.x + (p1.x - c.x) * f, c.z + (p1.z - c.z) * f, c.y + (p1.y - c.y) * f)) return false; } return true;
+}
 function pickUp(c, drop, wait) {
-  if (c.carry) return; const p1 = respawnSpot(c); c.boost = 0; c.shield = 0; c.spinOut = 0; c.vx = c.vz = c.vy = 0; c.cut = null; c.loop = null; c.drift = 0;
-  c.carry = { t: 0, T: drop ? 1.15 : 1.75, wait: wait || 0, drop: !!drop, p0: { x: c.x, y: c.y, z: c.z, a: c.a }, p1, tum: wrapPi(c.tumble) }; c.dead = c.carry.T + c.carry.wait;
+  if (c.carry) return; const p1 = respawnSpot(c), sky = !drop && !openSky(c, p1); if (sky) { puff(c.x, c.y + 20, c.z, 0xffffff, 12, 130, 11, .6, 90, -40); drop = true; } c.boost = 0; c.shield = 0; c.spinOut = 0; c.vx = c.vz = c.vy = 0; c.cut = null; c.loop = null; c.drift = 0;
+  c.carry = { t: 0, T: drop ? 1.15 : 1.75, wait: wait || 0, drop: !!drop, fix: !!drop && !sky, p0: { x: c.x, y: c.y, z: c.z, a: c.a }, p1, tum: wrapPi(c.tumble) }; c.dead = c.carry.T + c.carry.wait;
 }
 /* Position de la voiture portée. u = avancement de 0 à 1. */
 function stepCarry(c, dt) {
