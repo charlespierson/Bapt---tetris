@@ -285,7 +285,7 @@ function setCarDetail(lite) {
   setCarEnv(envI);
 }
 function syncCar(c, dt, time) {
-  const v = c.vis, dead = c.dead > 0 && !(c.carry && c.carry.wait <= 0);
+  const v = c.vis, dead = c.dead > 0 && !(c.carry && c.carry.wait <= 0) && !c.ghost;
   v.root.visible = !dead && !(c.inv > 0 && Math.floor(time * 14) % 2 === 0); v.ring.visible = !dead;
   v.root.position.set(c.x, c.y + c.sus, c.z); v.ring.position.set(c.x, c.gy + 1.6, c.z); v.ring.scale.setScalar(c.human ? 1.12 : .92); v.ring.visible = !dead && !v.model;
   const sp = Math.hypot(c.vx, c.vz); let pitch = 0, roll = 0, lean = 0, squat = 0;
@@ -299,7 +299,8 @@ function syncCar(c, dt, time) {
     const l = c.loop; loopPose(l.L, l.th, (l.w0 || 0) * Math.max(0, 1 - Math.max(0, l.th) / 1.2), _lp); v.root.position.set(_lp.x, _lp.y, _lp.z);
     _s.set(_lp.fx, _lp.fy, _lp.fz); _p.set(_lp.ux, _lp.uy, _lp.uz); _m.makeBasis(_s, _p, new THREE.Vector3().crossVectors(_s, _p)); v.root.quaternion.setFromRotationMatrix(_m);
   } else {
-    v.root.rotation.set(c.rollV + c.tumble, -c.a, c.pitchV);
+    v.root.rotation.set(c.rollV + c.tumble, -c.a, c.pitchV + (c.flip || 0));
+    if (c.flip) { const s = Math.sin(c.flip), k = Math.cos(c.flip); v.root.position.y = Math.max(c.y + 16, (c.gy || 0) + Math.max(47 * Math.abs(s) + 16 * k, 45 * Math.abs(s) - 24 * k)) - 16 * k; v.root.position.x += 16 * s * Math.cos(c.a); v.root.position.z += 16 * s * Math.sin(c.a); }      // salto : autour du milieu de la voiture
     if (c.tumble) {                               // tonneau : la voiture tourne autour de son milieu, et jamais à travers le sol
       const st = Math.sin(c.tumble), ct = Math.cos(c.tumble), low = Math.max(35 * Math.abs(st) + 16 * ct, 21 * Math.abs(st) - 24 * ct);
       v.root.position.y = Math.max(c.y + 16, (c.gy || 0) + low) - 16 * ct; v.root.position.x += 16 * st * Math.sin(c.a); v.root.position.z -= 16 * st * Math.cos(c.a);
@@ -402,7 +403,7 @@ function flash(x, y, z, r, hex, dur, ring) {
 /* ---------- barrières ---------- */
 function setBlockMatrix(tr, i) {
   const b = tr.blocks[i];
-  _e.set(0, -b.a, b.p, 'YZX'); _q.setFromEuler(_e); const h = b.alive ? 17 : 5, log = tr.def.deco === 'park'; _p.set(b.x, b.y + (log ? (b.alive ? 6.5 : -2) : h / 2), b.z); _s.set(b.len - (log ? 1 : 2), log ? 17 : h, log ? 17 : b.alive ? 11 : 9);   // un bloc arraché laisse son socle
+  _e.set(0, -b.a, b.p, 'YZX'); _q.setFromEuler(_e); const h = b.alive ? (tr.arena ? 36 : 17) : 5, log = tr.def.deco === 'park'; _p.set(b.x, b.y + (log ? (b.alive ? 6.5 : -2) : h / 2), b.z); _s.set(b.len - (log ? 1 : 2), log ? 17 : h, log ? 17 : b.alive ? 11 : 9);   // un bloc arraché laisse son socle
   blockMesh.setMatrixAt(i, _m.compose(_p, _q, _s));
 }
 /* Arrache les blocs autour d'un point : ils deviennent des débris. Retourne le nombre de blocs arrachés. */
@@ -561,11 +562,12 @@ function buildSprites(tr) {
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3); spots.push([x, z, w]);
     const m = new THREE.Mesh(flatCircle(), lam(0)); m.scale.set(w * .42, 1, w * .2); m.position.set(x, 1.2, z); blobs.add(m);
   };
-  if (tr.def.deco === 'park') parkSpots(tr, R, put, art); else {
+  if (tr.def.deco === 'park') parkSpots(tr, R, put, art); else if (tr.arena) arenaSpots(tr, R, put, art); else {
+  const sea = z => tr.tide && z > tr.tide.high - 60;
   // à l'intérieur du terrain, à l'écart de la piste
   for (let k = 0; k < 6000 && spots.length < 170; k++) {
     const x = 40 + R() * (WW - 80), z = 40 + R() * (WH - 80), ki = bag[Math.floor(R() * bag.length)], s = art[ki], sc = .85 + R() * .4, w = s.h * sc * s.ar;
-    if (trackHit(tr, x, z).m < 70 + w * .5 || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 + 40) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 280)) continue;
+    if (sea(z) || trackHit(tr, x, z).m < 70 + w * .5 || tr.jets.some(j => Math.hypot(j.x - x, j.z - z) < 170) || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 + 40) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 280)) continue;
     put(x, z, ki, sc);
   }
   // une ceinture de grands décors tout autour, pour fermer l'horizon
@@ -573,7 +575,7 @@ function buildSprites(tr) {
   for (let k = 0; k < 130; k++) {
     let d = (k + R() * .7) / 130 * P, off = 150 + R() * 620, x, z;
     if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); }
-    put(x, z, R() < .7 ? 0 : bag[Math.floor(R() * bag.length)], 1.1 + R() * .8);
+    if (!sea(z)) put(x, z, R() < .55 ? 0 : bag[Math.floor(R() * bag.length)], 1.1 + R() * .8);
   }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('corner', new THREE.Float32BufferAttribute(cor, 2)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
@@ -651,7 +653,7 @@ function refreshTextures(tr) {
   if (IMG.ground[i] && !TEX.ground[i]) { const t = new THREE.Texture(IMG.ground[i]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(GROUND_SIZE / GROUND_TILE, GROUND_SIZE / GROUND_TILE); t.anisotropy = maxAniso; t.needsUpdate = true; TEX.ground[i] = t; }
   groundMat.map = TEX.ground[i] || null; groundMat.color.set(TEX.ground[i] ? th.groundTint || 0xffffff : th.ground); groundMat.needsUpdate = true;
   for (const m of runMesh) runTexture(m.material, tr);
-  if (tr.def.deco === 'park') parkTextures(tr); else if (roadMesh) { if (roadMesh.material.map) roadMesh.material.map.dispose(); roadMesh.material.map = makeRoadTex(tr); roadMesh.material.needsUpdate = true; }
+  if (tr.def.deco === 'park') parkTextures(tr); else if (tr.arena) arenaTextures(tr); else if (roadMesh) { if (roadMesh.material.map) roadMesh.material.map.dispose(); roadMesh.material.map = makeRoadTex(tr); roadMesh.material.needsUpdate = true; }
   if (IMG.sky[i] && !TEX.sky[i]) {
     const t = new THREE.Texture(IMG.sky[i]); t.wrapS = THREE.MirroredRepeatWrapping; t.repeat.set(2, 1); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; TEX.sky[i] = t;
     // couleur de la brume : celle du bas du ciel peint, pour que le sol lointain se fonde dans l'horizon
@@ -674,11 +676,11 @@ function loadTrackWorld(tr) {
   hemiLight.color.set(th.hemi || 0xffffff); hemiLight.groundColor.set(th.hemiG || 0x9a917f); hemiLight.intensity = th.hemiI || .8; sunLight.color.set(th.sun || 0xfff2dc); sunLight.intensity = th.sunI || .62;
   // route et raccourcis : des rubans posés sur le sol
   const step = tr.L / tr.N, vLen = tr.L / (2 * Math.round(tr.L / 560));
-  if (tr.def.deco === 'park') { roadMesh = null; buildPark(tr); } else {
+  if (tr.def.deco === 'park') { roadMesh = null; buildPark(tr); } else if (tr.arena) roadMesh = buildArena(tr); else {
   roadMesh = new THREE.Mesh(stripGeo(tr.N, true, tr.sx, tr.sz, tr.tx, tr.tz, tr.rd, .7, step, vLen, tr), rutMat(new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), tr.def.key === 'parking' ? 'road' : tr.def.key === 'garden' ? 'pale' : 'dirt', tr.L));
   roadMesh.receiveShadow = true; roadMesh.userData.own = true; worldGroup.add(roadMesh);
   }
-  buildEdges(tr);
+  if (!tr.arena) buildEdges(tr); else runMesh = []; buildSurprises(tr);
   const cutMat = new THREE.MeshLambertMaterial({ map: makeCutTex(tr), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   gateVis = [];
   for (const cu of tr.cuts) {
@@ -687,7 +689,7 @@ function loadTrackWorld(tr) {
   }
   const chk = matCache.chk || (matCache.chk = canvasTex(32, 160, (c, W, H) => { for (let r = 0; r < 10; r++) for (let k = 0; k < 2; k++) { c.fillStyle = (r + k) % 2 ? '#1c1c22' : '#f7f7f2'; c.fillRect(k * 16, r * 16, 16, 16); } }));
   chk.magFilter = THREE.NearestFilter;
-  worldGroup.add(flatMesh(chk, 40, tr.rd[0] * 2, tr.sx[0], tr.sz[0], Math.atan2(tr.tz[0], tr.tx[0]), 1));
+  if (!tr.arena) worldGroup.add(flatMesh(chk, 40, tr.rd[0] * 2, tr.sx[0], tr.sz[0], Math.atan2(tr.tz[0], tr.tx[0]), 1));
   padTex = matCache.padTex || (matCache.padTex = canvasTex(128, 64, (c, W, H) => { c.fillStyle = '#10b6f2'; c.fillRect(0, 0, W, H); c.fillStyle = '#fffbe0'; for (let x = 6; x < W; x += 43) { c.beginPath(); c.moveTo(x, 6); c.lineTo(x + 20, H / 2); c.lineTo(x, H - 6); c.lineTo(x + 11, H - 6); c.lineTo(x + 31, H / 2); c.lineTo(x + 11, 6); c.closePath(); c.fill(); } }));
   padTex.wrapS = THREE.RepeatWrapping;
   for (const p of tr.pads) worldGroup.add(layOn(flatMesh(padTex, p.len, p.w, p.x, p.z, p.a, p.y + 1), tr, p.x, p.z, p.i));
@@ -755,7 +757,7 @@ function updateWorldFx(dt, time, tr) {
   tr.bumpers.forEach((b, i) => { if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - dt * 4); const v = bumperVis[i]; if (!v) return; v.ring.scale.setScalar(1 + b.pulse * .35); v.cap.material.emissive.setScalar(b.pulse * .9); });
   if (RUT.dirty && (RUT.t -= dt) <= 0) { RUT.t = .17; RUT.dirty = false; RUT.tex.needsUpdate = true; }
   if (padTex) padTex.offset.x = -(time * 1.6 % 1);
-  syncPark(tr, dt);
+  syncPark(tr, dt); syncSurprises(tr, dt); syncCoins(time);
 }
 
 /* ---------- caméras : une par joueur ----------

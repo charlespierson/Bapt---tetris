@@ -103,7 +103,7 @@ function lifeCar(c, dt) {
     const A = W.feet[0], B = W.feet[1], ex = B.x - A.x, ez = B.z - A.z, el = Math.hypot(ex, ez), side = Math.sign((c.x - A.x) * ez - (c.z - A.z) * ex), al = ((c.x - A.x) * ex + (c.z - A.z) * ez) / (el || 1), close = Math.hypot(c.x - W.x, c.z - W.z) < 150;
     if (close && N.side && side !== N.side && al > 0 && al < el && el > 90) N.between = true; N.side = side;
     if (close && !N.on) { N.on = true; N.between = false; } else if (!close && N.on) {
-      N.on = false; if (N.hit <= 0 && Math.hypot(c.vx, c.vz) > 260 && gstate === 'race') { stats.near++; if (N.between) { c.boost = Math.max(c.boost, .9); c.boostPow = Math.max(c.boostPow, 1.9); say(c, 'legs'); if (c.human) sfx.nitro(true); } else { c.gauge = Math.min(1, c.gauge + .12); say(c, 'near'); if (c.human) sfx.itemReady(); } }
+      N.on = false; if (N.hit <= 0 && Math.hypot(c.vx, c.vz) > 260 && gstate === 'race') { stats.near++; if (N.between) { c.boost = Math.max(c.boost, .9); c.boostPow = Math.max(c.boostPow, 1.9); figure(c, 'legs'); if (c.human) sfx.nitro(true); } else figure(c, 'near'); }
     }
   }
   const f = tr.LY.fall;                          // la cascade : une douche qui recharge un peu la jauge
@@ -135,8 +135,12 @@ function aiAvoidWalkers(c, want) {
 function walkerNear(x, z) {
   return track.walkers.some(w => { const R = REACH[w.who]; if (Math.abs(x - w.x) > R.x + HAND_R) return false; for (let t = 0; t <= 2.1; t += .35) if (Math.abs(walkerAt(w, lifeT + t).z - z) < R.z + HAND_R) return true; return false; });
 }
-function respawnSpot(c) {
-  const tr = track, N = tr.N; let j = c.prog, x = c.x, z = c.z, base = 0; while (tr.noSpawn && tr.noSpawn[(c.prog - base + N) % N] && base < 400) base++;
+function respawnSpot(c, far) {
+  const tr = track, N = tr.N; let j = c.prog, x = c.x, z = c.z, base = far || 0;
+  if (tr.arena) {                                // dans l'arène : l'endroit le plus éloigné des autres
+    let best = -1; for (let k = 0; k < 14; k++) { const q = Math.floor(Math.random() * N), d = Math.min(...cars.map(o => o === c || o.dead > 0 && !o.carry ? 1e4 : Math.hypot((o.carry ? o.carry.p1.x : o.x) - tr.sx[q], (o.carry ? o.carry.p1.z : o.z) - tr.sz[q])), ...tr.bumpers.map(b => Math.hypot(b.x - tr.sx[q], b.z - tr.sz[q]) * 2), ...tr.ramps.map(b => Math.hypot(b.x - tr.sx[q], b.z - tr.sz[q]) * 1.6)); if (d > best) { best = d; j = q; } }
+    return { j, x: tr.sx[j], z: tr.sz[j], y: 0, a: Math.atan2(tr.LY.cz - tr.sz[j], tr.LY.cx - tr.sx[j]) };
+  } while (tr.noSpawn && tr.noSpawn[(c.prog - base + N) % N] && base < 400 + (far || 0)) base++;
   // la première place libre : au milieu, sur les côtés, sinon un peu plus en arrière
   search: for (let back = base; back < base + 60; back += 15) for (const w of spawnLats(tr, (c.prog - back + 2 * N) % N)) {
     const q = (c.prog - back + 2 * N) % N, by = besideLoop(q); if ((by && w) || (tr.noSpawn && tr.noSpawn[q])) continue; const sl = by || clamp(w, -tr.half[q] + 50, tr.half[q] - 50), X = tr.sx[q] - tr.tz[q] * sl, Z = tr.sz[q] + tr.tx[q] * sl; if (tr.sy[q] < 60 && walkerNear(X, Z)) continue; j = q; x = X; z = Z;
@@ -149,13 +153,14 @@ function openSky(c, p1) {
   const tr = track; if (!tr.relief) { for (let k = 0; k <= 8; k++) if (underArch(tr, c.x + (p1.x - c.x) * k / 8, c.z + (p1.z - c.z) * k / 8)) return false; return true; } const i = nearestOn(tr, c.x, c.z, c.y).i; if (NEAR.d > tr.half[i] - 62 || walkerNear(c.x, c.z)) return false;      // tout au bord : la main serait dans les plantes
   for (let k = 0; k <= 8; k++) { const f = k / 8; if (overhead(tr, c.x + (p1.x - c.x) * f, c.z + (p1.z - c.z) * f, c.y + (p1.y - c.y) * f)) return false; } return true;
 }
-function pickUp(c, drop, wait) {
-  if (c.carry) return; const p1 = respawnSpot(c), sky = !drop && !openSky(c, p1); if (sky) { puff(c.x, c.y + 20, c.z, 0xffffff, 12, 130, 11, .6, 90, -40); drop = true; } c.boost = 0; c.shield = 0; c.spinOut = 0; c.vx = c.vz = c.vy = 0; c.cut = null; c.loop = null; c.drift = 0;
+function pickUp(c, drop, wait, far) {
+  if (c.carry) return; const p1 = respawnSpot(c, far), sky = !drop && !openSky(c, p1); if (sky) { puff(c.x, c.y + 20, c.z, 0xffffff, 12, 130, 11, .6, 90, -40); drop = true; } c.boost = 0; c.shield = 0; c.spinOut = 0; c.vx = c.vz = c.vy = 0; c.cut = null; c.loop = null; c.drift = 0; c.flipA = null; c.flip = 0;
   c.carry = { t: 0, T: drop ? 1.15 : 1.75, wait: wait || 0, drop: !!drop, fix: !!drop && !sky, p0: { x: c.x, y: c.y, z: c.z, a: c.a }, p1, tum: wrapPi(c.tumble) }; c.dead = c.carry.T + c.carry.wait;
 }
 /* Position de la voiture portée. u = avancement de 0 à 1. */
 function stepCarry(c, dt) {
   const k = c.carry; if (k.wait > 0) { k.wait -= dt; return; } if (k.t === 0 && c.human) sfx.whoosh(); k.t += dt; c.gy0 = null; c.tumble = k.tum * Math.max(0, 1 - k.t * 2.5); c.tumbleRate = 0; c.air = false;
+  if (k.gone) { const u = clamp((k.t - .4) / 1.4, 0, 1); c.y = k.p0.y + 950 * u * u; if (k.t > k.T) c.carry = null; return; }      // éliminé : la main l'emporte vers le ciel
   const ez = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
   if (k.drop) { const u = ez(k.t / 1); c.x = k.p1.x; c.z = k.p1.z; c.a = k.p1.a; c.y = k.p1.y + 620 * (1 - u) + 10; }
   else { const u = ez((k.t - .38) / 1.05), up = Math.sin(Math.PI * clamp((k.t - .34) / 1.2, 0, 1)); c.x = k.p0.x + (k.p1.x - k.p0.x) * u; c.z = k.p0.z + (k.p1.z - k.p0.z) * u; c.a = k.p0.a + wrapPi(k.p1.a - k.p0.a) * u; c.y = k.p0.y + (k.p1.y + 8 - k.p0.y) * u + 210 * up; }

@@ -4,8 +4,8 @@ const glCanvas = document.getElementById('gl'), hud = document.getElementById('h
 const $ = id => document.getElementById(id);
 const FONT = '"Outfit",system-ui,sans-serif';
 const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-const ITEM_COL = { recharge: '#12b5f5', missile: '#e5383b', oil: '#30323c', mine: '#565c6b', shield: '#1fb7b0', shock: '#a04be0' };
-const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', birds: '#dfe9ff', near: '#ffe08a', tow: '#9fe8ff', shower: '#9fe0ff', legs: '#7dffb0', ouch: '#ff8a5b', swing: '#ff8a5b', fall: '#ff8a5b', wing: '#ff8a5b', shell: '#ff8a5b', wheel: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff' };
+const ITEM_COL = { recharge: '#12b5f5', missile: '#e5383b', oil: '#30323c', mine: '#565c6b', shield: '#1fb7b0', shock: '#a04be0', jam: '#7a3bdc', battery: '#c2452a', hand: '#d98a4a' };
+const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', birds: '#dfe9ff', near: '#ffe08a', tow: '#9fe8ff', shower: '#9fe0ff', legs: '#7dffb0', ouch: '#ff8a5b', swing: '#ff8a5b', fall: '#ff8a5b', wing: '#ff8a5b', shell: '#ff8a5b', wheel: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff', cart: '#ff8a5b', rock: '#ff8a5b', spray: '#9fe0ff', tide: '#9fe0ff', sent: '#c79bff', p_jam: '#c79bff', p_battery: '#ff8a5b', p_hand: '#ffcf9a', danger: '#ff5b5b', elim: '#ff5b5b', ko: '#7dffb0', life: '#ff8a5b', record: '#ffd24a', flop: '#ff8a5b' };
 let CW = 1, CH = 1, dpr = 1, dprCap = 2, safe = { t: 0, r: 0, b: 0, l: 0 };
 let lang = 'fr', humans = 1, online = false, lowShadow = false, liteCars = false, perfT = 0, perfN = 0, lastSorted = null, cardKind = null, setOpen = false;
 const cardHtml = ['', ''];
@@ -14,11 +14,11 @@ const VIEW = { m: newView(), 0: newView(), 1: newView() }, miniCache = {};
 
 /* ---------- nombre de tours ---------- */
 const LAP_CHOICES = [3, 5, 7]; let lapsSet = 3; try { const n = +localStorage.getItem('mb-laps'); if (LAP_CHOICES.includes(n)) lapsSet = n; } catch (e) {} LAPS = lapsSet;
-function setLaps(n) { lapsSet = LAPS = n; try { localStorage.setItem('mb-laps', n); } catch (e) {} for (const k of LAP_CHOICES) $('laps-' + k).setAttribute('aria-pressed', k === n); }
+function setLaps(n) { lapsSet = n; if (gstate === 'menu') LAPS = n; try { localStorage.setItem('mb-laps', n); } catch (e) {} for (const k of LAP_CHOICES) $('laps-' + k).setAttribute('aria-pressed', k === n); }
 
 /* ---------- langue ---------- */
 const I18N = {
-  fr: { sub: 'Buggies télécommandés : 4 voitures, tous les coups sont permis', laps: 'Tours', uturn: 'DEMI-TOUR !', sec: ',', players: 'Joueurs', p1: '1 joueur', p2: '2 joueurs, face à face', decor: 'Décor', language: 'Langue', next: 'Continuer',
+  fr: { sub: 'Buggies télécommandés : 4 voitures, tous les coups sont permis', laps: 'Tours', uturn: 'DEMI-TOUR !', sec: ',', players: 'Joueurs', p1: '1 joueur', p2: '2 face à face', decor: 'Décor', language: 'Langue', next: 'Continuer',
     help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Tiens un virage serré : la voiture dérape et charge un turbo, qui part quand tu redresses. Un raccourci coûte 50 %, 75 % ou 100 % de la jauge : avec assez de jauge tu le traverses à fond, sinon tu y roules moins vite. En ligne droite, la voiture prend de l\'élan ; colle une autre voiture pour profiter de l\'aspiration. Dans le gravier, tu ralentis, mais tu ne tapes pas tout de suite le mur. Les caisses « ? » donnent un objet, la croix verte répare la voiture. Fonce dans les pigeons pour gagner du boost, mais gare à leur vengeance : une flaque ou la cascade rince l\'écran.',
     keys: 'Clavier : J1 ← → tourner, ↑ boost, Espace objet, ↓ marche arrière · J2 A D, W, E, S (positions d\'un clavier QWERTY).',
     player: 'Joueur', cpu: 'Ordi', ctrl: 'Commandes', arrows: 'Flèches ◀ ▶', arrowsSub: 'débutant', stick: 'Volant', stickSub: 'expert', side: 'Boost', left: 'À droite', right: 'À gauche', assist: 'Aide', aOn: 'Oui', aOnSub: 'garde l\'axe', aOff: 'Non', size: 'Taille', cam: 'Caméra', near: 'Proche', far: 'Lointaine', top: 'Dessus',
@@ -33,7 +33,7 @@ const I18N = {
     e_net: 'Connexion impossible. Vérifie ta connexion internet. Le jeu en ligne ne marche pas dans l\'aperçu sur claude.ai : utilise l\'adresse web du jeu ou l\'appli.',
     install: 'Installer l\'appli', iosHint: 'Pour installer le jeu sur iPhone ou iPad : dans Safari, touche le bouton Partager, puis « Sur l\'écran d\'accueil ».',
     win: 'Victoire !', again: 'Rejouer', settings: 'Réglages', racing: 'en course', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
-  en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', uturn: 'U-TURN!', sec: '.', players: 'Players', p1: '1 player', p2: '2 players, face to face', decor: 'Scenery', language: 'Language', next: 'Continue',
+  en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', uturn: 'U-TURN!', sec: '.', players: 'Players', p1: '1 player', p2: '2 face to face', decor: 'Scenery', language: 'Language', next: 'Continue',
     help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. A shortcut costs 50%, 75% or 100% of the gauge: with enough gauge you fly through it, otherwise you go slower. On straights the car builds up speed; tuck in behind another car to use its slipstream. Gravel slows you down before you reach the wall. "?" crates give an item, the green cross repairs the car. Charge the pigeons to gain boost, but beware of their revenge: a puddle or the waterfall rinses the screen.',
     keys: 'Keyboard: P1 ← → steer, ↑ boost, Space item, ↓ reverse · P2 A D, W, E, S.',
     player: 'Player', cpu: 'CPU', ctrl: 'Controls', arrows: 'Arrows ◀ ▶', arrowsSub: 'beginner', stick: 'Wheel', stickSub: 'expert', side: 'Boost', left: 'On the right', right: 'On the left', assist: 'Assist', aOn: 'On', aOnSub: 'keeps you on track', aOff: 'Off', size: 'Size', cam: 'Camera', near: 'Close', far: 'Far', top: 'Top',
@@ -49,6 +49,7 @@ const I18N = {
     install: 'Install the app', iosHint: 'To install the game on iPhone or iPad: in Safari, tap the Share button, then "Add to Home Screen".',
     win: 'You win!', again: 'Play again', settings: 'Settings', racing: 'racing', sndOn: 'Sound: on', sndOff: 'Sound: off', nogl: 'This browser cannot display 3D (WebGL unavailable). Try a recent version of Chrome or Safari.' },
 };
+for (const l in TXT) Object.assign(I18N[l], TXT[l]);
 const T = k => I18N[lang][k] || k;
 function ord(n) { return lang === 'fr' ? (n === 1 ? '1er' : n + 'e') : n + (['th', 'st', 'nd', 'rd'][n] || 'th'); }
 function carName(c) { return NET.on ? (c.pl ? T('player') + ' ' + c.color[lang] + (c.human ? ' (' + T('you') + ')' : '') : T('cpu') + ' ' + c.color[lang]) : c.human ? T('player') + ' ' + (c.id + 1) : T('cpu') + ' ' + c.color[lang]; }
@@ -156,6 +157,7 @@ function itemIcon(c, it, s) {
   } else if (it === 'oil') { c.beginPath(); c.moveTo(0, -s * .72); c.bezierCurveTo(s * .1, -s * .3, s * .5, 0, s * .5, s * .25); c.arc(0, s * .25, s * .5, 0, Math.PI); c.bezierCurveTo(-s * .5, 0, -s * .1, -s * .3, 0, -s * .72); c.fill(); }
   else if (it === 'mine') { c.beginPath(); c.arc(0, 0, s * .42, 0, TAU); c.fill(); c.lineWidth = s * .16; for (let i = 0; i < 8; i++) { const a = i * TAU / 8; c.beginPath(); c.moveTo(Math.cos(a) * s * .4, Math.sin(a) * s * .4); c.lineTo(Math.cos(a) * s * .72, Math.sin(a) * s * .72); c.stroke(); } }
   else if (it === 'shield') { c.lineWidth = s * .16; c.beginPath(); c.moveTo(0, -s * .68); c.lineTo(s * .56, -s * .42); c.lineTo(s * .5, s * .15); c.quadraticCurveTo(s * .3, s * .6, 0, s * .74); c.quadraticCurveTo(-s * .3, s * .6, -s * .5, s * .15); c.lineTo(-s * .56, -s * .42); c.closePath(); c.stroke(); }
+  else if (it === 'jam' || it === 'battery' || it === 'hand') prankIcon(c, it, s);
   else if (it === 'shock') { c.lineWidth = s * .13; for (const r of [.2, .47, .74]) { c.beginPath(); c.arc(0, 0, s * r, 0, TAU); c.stroke(); } }
   c.restore();
 }
@@ -164,17 +166,18 @@ function outlined(c, txt, x, y, size, col) { c.font = `800 ${Math.round(size)}px
 function paintMini(x, tr, flat) {
   const th = tr.def.theme, line = (sx, sz, n, closed) => { x.beginPath(); x.moveTo(sx[0], sz[0]); for (let i = 1; i < n; i++) x.lineTo(sx[i], sz[i]); if (closed) x.closePath(); x.stroke(); };
   x.lineJoin = 'round'; x.lineCap = 'butt';
-  if (flat) { x.fillStyle = 'rgba(15,18,30,.55)'; rr(x, 0, 0, WW, WH, 230); x.fill(); x.strokeStyle = '#ffb21f'; x.lineWidth = 120; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 180; line(tr.sx, tr.sz, tr.N, true); return; }
+  if (flat) { x.fillStyle = 'rgba(15,18,30,.55)'; { const B = miniBox(tr); rr(x, B.x, B.z, B.w, B.h, .033 * B.w); x.fill(); if (tr.arena) { const Y = tr.LY, r = Y.rz; x.fillStyle = 'rgba(255,255,255,.18)'; x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 60; rr(x, Y.cx - Y.rx, Y.cz - Y.rz, 2 * Y.rx, 2 * Y.rz, r); x.fill(); x.stroke(); x.fillStyle = '#ffb21f'; for (const b of tr.bumpers) { x.beginPath(); x.arc(b.x, b.z, 50, 0, TAU); x.fill(); } return; } } x.strokeStyle = '#ffb21f'; x.lineWidth = 120; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 180; line(tr.sx, tr.sz, tr.N, true); return; }
   x.fillStyle = th.ground; x.fillRect(0, 0, WW, WH); const gi = IMG.ground[tr.index]; if (gi) { const q = WW / 5; for (let a = 0; a < 5; a++) for (let b = 0; b * q < WH; b++) x.drawImage(gi, a * q, b * q, q, q); }
   x.strokeStyle = '#ffb21f'; x.lineWidth = 240; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false);
   x.strokeStyle = th.kerbDark; x.lineWidth = 440; line(tr.sx, tr.sz, tr.N, true); x.strokeStyle = th.road; x.lineWidth = 370; line(tr.sx, tr.sz, tr.N, true);
   x.fillStyle = '#fff'; x.fillRect(tr.sx[0] - 26, tr.sz[0] - 185, 52, 370);
 }
+function miniBox(tr) { if (!tr.arena) return { x: 0, z: 0, w: WW, h: WH }; const Y = tr.LY, w = Math.max(2 * Y.rx + 300, (2 * Y.rz + 260) * WW / WH), h = w * WH / WW; return { x: Y.cx - w / 2, z: Y.cz - h / 2, w, h }; }
 function drawMini(c, V, P) {
-  const beside = V.w > 560, w = beside ? clamp(V.w * .19, 84, 168) : P.w, h = w * WH / WW, x0 = beside ? P.x - 8 - w : P.x, y0 = beside ? P.y : P.y + P.h + 7, k = w / WW, key = Math.round(w * dpr);
-  let m = miniCache[key]; if (!m) { m = miniCache[key] = document.createElement('canvas'); m.width = key; m.height = Math.round(h * dpr); const x = m.getContext('2d'); x.scale(key / WW, key / WW); paintMini(x, track, true); }
+  const beside = V.w > 560, w = beside ? clamp(V.w * .19, 84, 168) : P.w, h = w * WH / WW, x0 = beside ? P.x - 8 - w : P.x, y0 = beside ? P.y : P.y + P.h + 7, B = miniBox(track), k = w / B.w, key = Math.round(w * dpr);
+  let m = miniCache[key]; if (!m) { m = miniCache[key] = document.createElement('canvas'); m.width = key; m.height = Math.round(h * dpr); const x = m.getContext('2d'); x.scale(key / B.w, key / B.w); x.translate(-B.x, -B.z); paintMini(x, track, true); }
   c.drawImage(m, x0, y0, w, h);
-  for (const q of cars) { if (q.dead > 0) continue; c.fillStyle = q.color.css; c.beginPath(); c.arc(x0 + q.x * k, y0 + q.z * k, q.id === V.ci ? 5 : 3.4, 0, TAU); c.fill(); if (q.id === V.ci) { c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.stroke(); } }
+  for (const q of cars) { if (q.dead > 0 && !(q.ghost && !q.gone && gstate === 'race')) continue; c.fillStyle = q.ghost ? 'rgba(255,255,255,.6)' : q.color.css; c.beginPath(); c.arc(x0 + (q.x - B.x) * k, y0 + (q.z - B.z) * k, q.id === V.ci ? 5 : 3.4, 0, TAU); c.fill(); if (q.id === V.ci) { c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.stroke(); } }
 }
 function drawButtons(c, V) {
   const car = cars[V.ci], inp = input[V.p], col = car.color.css;
@@ -248,14 +251,15 @@ function hudMargin(V, side, h) {
   let m = (side > 0 ? V.ins.r : V.ins.l) + 10; for (const b of V.buttons) if ((b.x - V.w / 2) * side > 0 && b.y - b.r < V.ins.t + 14 + h) m = Math.max(m, (side > 0 ? V.w - b.x : b.x) + b.r + 9); return m;
 }
 function drawRank(c, V, car, u) {
+  if (MODE === 'arena') return drawArenaPanel(c, V, car, u); if (MODE === 'time') return drawClockPanel(c, V, car, u); const TOT = '/' + (car.out ? 4 : alive().length);
   const w = 104 * u, x = V.w - hudMargin(V, 1, 84 * u) - w, y = V.ins.t + 10, fs = 13.5 * u, rh = 20 * u, top = 38 * u, h = top + 2 * rh + 6 * u;
   if (!V.gap || V.gap.car !== car || !(simTime - V.gap.at < .25 && simTime >= V.gap.at)) {      // rafraîchi quatre fois par seconde, pour rester lisible
-    const near = d => { const o = cars.find(q => q.rank === car.rank + d); if (!o) return null; const a = d < 0 ? o : car, b = d < 0 ? car : o, laps = Math.floor((carKey(a) - carKey(b)) / track.N), s = gapTime(a, b); return { col: o.color.css, txt: laps > 0 ? '+' + laps + ' ' + T('lap').toLowerCase() : (s < 10 ? s.toFixed(1).replace('.', T('sec')) : Math.round(s)) + ' s' }; };
+    const near = d => { const o = cars.find(q => q.rank === car.rank + d); if (!o || o.out) return null; const a = d < 0 ? o : car, b = d < 0 ? car : o, laps = Math.floor((carKey(a) - carKey(b)) / track.N), s = gapTime(a, b); return { col: o.color.css, txt: laps > 0 ? '+' + laps + ' ' + T('lap').toLowerCase() : (s < 10 ? s.toFixed(1).replace('.', T('sec')) : Math.round(s)) + ' s' }; };
     V.gap = { car, at: simTime, rows: [near(-1), near(1)] };
   }
   c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x, y, w, h, 12 * u); c.fill(); c.textBaseline = 'middle';
-  const big = 34 * u, small = 19 * u; c.font = `800 ${Math.round(big)}px ${FONT}`; const w1 = c.measureText(car.rank).width; c.font = `800 ${Math.round(small)}px ${FONT}`; const w2 = c.measureText('/4').width, x1 = x + (w - w1 - w2 - 2) / 2;
-  c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText('/4', x1 + w1 + 2, y + top * .5 + 7 * u); c.font = `800 ${Math.round(big)}px ${FONT}`; c.fillStyle = car.rank === 1 ? '#ffd24a' : '#fff'; c.fillText(car.rank, x1, y + top * .5 + 3 * u);
+  const big = 34 * u, small = 19 * u; c.font = `800 ${Math.round(big)}px ${FONT}`; const w1 = c.measureText(car.rank).width; c.font = `800 ${Math.round(small)}px ${FONT}`; const w2 = c.measureText(TOT).width, x1 = x + (w - w1 - w2 - 2) / 2;
+  c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText(TOT, x1 + w1 + 2, y + top * .5 + 7 * u); c.font = `800 ${Math.round(big)}px ${FONT}`; c.fillStyle = car.rank === 1 ? '#ffd24a' : '#fff'; c.fillText(car.rank, x1, y + top * .5 + 3 * u);
   V.gap.rows.forEach((g, i) => {
     const yy = y + top + rh * (i + .5) + 1 * u, q = 5 * u, xx = x + 14 * u, s = i ? 1 : -1; c.globalAlpha = g ? 1 : .35; c.fillStyle = i ? '#ff9c7a' : '#8fe3a8'; c.beginPath(); c.moveTo(xx - q, yy - s * q * .8); c.lineTo(xx + q, yy - s * q * .8); c.lineTo(xx, yy + s * q); c.closePath(); c.fill();
     if (g) { c.fillStyle = g.col; c.beginPath(); c.arc(xx + 17 * u, yy, 5 * u, 0, TAU); c.fill(); c.lineWidth = 1.4; c.strokeStyle = '#fff'; c.stroke(); } c.fillStyle = '#fff'; c.font = `800 ${Math.round(fs)}px ${FONT}`; c.textAlign = 'right'; c.fillText(g ? g.txt : '–', x + w - 11 * u, yy + 1); c.globalAlpha = 1;
@@ -289,33 +293,30 @@ function drawKmh(c, V, car, u) {
   const x = V.w / 2 + 12 * u; c.strokeText(n, x, y); c.fillStyle = col; c.fillText(n, x, y); c.font = `800 ${Math.round(11.5 * u)}px ${FONT}`; c.textAlign = 'left'; c.lineWidth = 3 * u; c.strokeText('km/h', x + 4 * u, y); c.fillText('km/h', x + 4 * u, y);
 }
 function drawViewHud(V) {
-  const c = hctx, car = cars[V.ci]; if (!car) return;
+  const c = hctx, car = viewCar(V), own = car === cars[V.ci]; if (!car) return;
   c.save(); if (V.flip) { c.translate(V.x + V.w, V.y + V.h); c.rotate(Math.PI); } else c.translate(V.x, V.y);
   c.beginPath(); c.rect(0, 0, V.w, V.h); c.clip();
   if (gstate === 'race' || gstate === 'done') { drawSpeed(c, V, car); drawTags(c, V, car); }
-  if (car.poops.length) drawPoops(c, V, car);
-  drawButtons(c, V);
+  drawDrops(c, V, car); if (car.poops.length) drawPoops(c, V, car); drawJam(c, V, car); drawSlow(c, V);
+  if (own && !car.out) drawButtons(c, V); else if (!own) { const s = clamp(V.w * .026, 12, 18), t = Tn('outMe', { c: carName(car) }); c.font = `800 ${Math.round(s)}px ${FONT}`; const w = c.measureText(t).width + s * 1.8; c.fillStyle = 'rgba(15,18,30,.8)'; rr(c, V.w / 2 - w / 2, V.h - V.ins.b - s * 5.2, w, s * 2.1, s); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, V.w / 2, V.h - V.ins.b - s * 4.1); }
   if (gstate !== 'setup') {
     const ins = V.ins, u = clamp(Math.min(V.w, V.h * 1.6) / 420, .8, 1.25), fs = Math.round(14 * u), ch = fs * 1.8; let y = ins.t + 10, x0 = hudMargin(V, -1, 74 * u);
     // en haut à gauche : le tour, l'état de la voiture, jauge de boost avec les repères 50 % et 75 % (coût des raccourcis)
-    const txt = car.finished ? T('finished') : T('lap') + ' ' + clamp(car.lap, 1, LAPS) + '/' + LAPS;
-    c.font = `800 ${fs}px ${FONT}`; const cw = c.measureText(txt).width + fs * 2.2;
-    c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0, y, cw, ch, ch / 2); c.fill(); c.fillStyle = car.color.css; c.beginPath(); c.arc(x0 + fs * .85, y + ch / 2, fs * .33, 0, TAU); c.fill();
-    c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(txt, x0 + fs * 1.5, y + ch / 2 + 1); y += ch + 7;
+    drawLapChip(c, V, car, x0, y, fs, ch); y += ch + 7;
     const ih = 40 * u, iw = 30 * u; c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, iw + 6, ih + 4, 8 * u); c.fill(); drawCarState(c, car, x0 + iw / 2, y, ih * .92); x0 += iw + 11;
     const bw = 124 * u, hp = Math.max(0, car.hp) / 100, hh = 7 * u, gh = 14 * u, g = car.gauge, full = g >= .995;
     c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, bw + 6, hh + 6, (hh + 6) / 2); c.fill();
     c.fillStyle = car.hitT > 0 ? '#fff' : hp > .5 ? '#35d873' : hp > .25 ? '#ffc23d' : '#ff4b4b'; if (hp > 0) { rr(c, x0, y, Math.max(hh, bw * hp), hh, hh / 2); c.fill(); } y += hh + 8;
-    c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, bw + 6, gh + 6, (gh + 6) / 2); c.fill();
+    c.fillStyle = car.flat > 0 ? (Math.floor(simTime * 3) % 2 ? 'rgba(176,34,34,.9)' : 'rgba(90,20,24,.9)') : 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, bw + 6, gh + 6, (gh + 6) / 2); c.fill();
     c.fillStyle = full ? (Math.floor(simTime * 6) % 2 ? '#ffd24a' : '#fff3b0') : '#12b5f5'; if (g > .01) { rr(c, x0, y, Math.max(gh, bw * g), gh, gh / 2); c.fill(); }
     c.fillStyle = 'rgba(255,255,255,.95)'; for (const q of [.5, .75]) c.fillRect(x0 + bw * q - 1, y - 2, 2, gh + 4);
     c.fillStyle = full ? '#7a4a00' : '#fff'; c.save(); c.translate(x0 + gh * .75, y + gh / 2); bolt(c, gh / 24); c.restore();
     if (car.cleanT > 5 && !full && car.boost <= 0) { c.font = `800 ${Math.round(12 * u)}px ${FONT}`; c.fillStyle = '#9fe8ff'; c.textAlign = 'left'; c.strokeStyle = 'rgba(15,18,30,.8)'; c.lineWidth = 3; c.strokeText('×2', x0 + bw + 9, y + gh / 2 + 1); c.fillText('×2', x0 + bw + 9, y + gh / 2 + 1); }
-    drawMini(c, V, drawRank(c, V, car, u)); drawKmh(c, V, car, u);
+    if (own) drawFigs(c, V, car, u); drawMini(c, V, drawRank(c, V, car, u)); drawKmh(c, V, car, u); drawNews(c, V); drawLapTime(c, V, car);
     if (gstate === 'countdown') outlined(c, String(Math.ceil(countT)), V.w / 2, V.h * .36, Math.min(V.h * .3, V.w * .22), '#fff');
     else if (goT > 0) outlined(c, T('start'), V.w / 2, V.h * .36, Math.min(V.h * .18, V.w * .12), '#fff');
-    else if (car.wrongT > .6) drawUturn(c, V, car);
-    else if (car.msg) { const ms = Math.min(V.h * .11, V.w * .08); c.globalAlpha = Math.min(1, car.msg.t * 3); outlined(c, T('m_' + car.msg.k), V.w / 2, Math.max(V.h * .3, V.w > 560 ? 0 : V.top + ms * .7), ms, MSG_COL[car.msg.k] || '#fff'); c.globalAlpha = 1; }
+    else if (!own) {} else if (car.wrongT > .6) drawUturn(c, V, car);
+    else if (car.msg) { const ms = Math.min(V.h * .11, V.w * .08); c.globalAlpha = Math.min(1, car.msg.t * 3); outlined(c, T('m_' + car.msg.k), V.w / 2, Math.max(V.h * .3, V.w > 560 ? 0 : V.top + ms * .7 + (news ? 34 : 0)), ms, MSG_COL[car.msg.k] || '#fff'); c.globalAlpha = 1; }
   }
   c.restore();
 }
@@ -341,15 +342,15 @@ function setupCard(p) {
 function lobbyCard() {
   const me = NET.seat, rd = netIsReady(me);
   const rows = [0, 1, 2, 3].map(k => { const taken = netSeatTaken(k), col = CAR_COLORS[k]; return `<li${k === me ? ' class="me"' : ''}><span class="chip" style="background:${col.css}"></span><span class="who">${taken ? T('player') + ' ' + col[lang] + (k === me ? ' (' + T('you') + ')' : '') + (netSeatHost(k) ? ' · ' + T('hostTag') : '') : T('cpu') + ' ' + col[lang]}</span><span class="time">${taken ? (netIsReady(k) ? T('readyOk') : '…') : ''}</span></li>`; }).join('');
-  const decor = NET.host ? `<div class="seg">${TRACK_ORDER.map(i => `<button type="button" data-act="on-track" data-v="${i}" aria-pressed="${i === trackIdx}">${TRACKS[i].def.name[lang]}</button>`).join('')}</div>` : `<b>${track.def.name[lang]}</b>`;
+  const hs = NET.hs, seg = (f, L, name) => NET.host ? `<div class="seg">${L.map(v => `<button type="button" data-act="on-set" data-f="${f}" data-v="${v}" aria-pressed="${v === hs[f]}">${name(v)}</button>`).join('')}</div>` : `<b>${name(hs[f])}</b>`, fld = (k, f, L, name) => `<div class="field${f === 'tr' || f === 'm' ? ' wide' : ''}"><div class="label">${T(k)}</div>${seg(f, L, name)}</div>`;
+  const rules = fld('mode', 'm', NET_MODES, m => T('md_' + m)) + (hs.m === 'arena' ? fld('lives', 'lf', LIFE_CHOICES, n => n) : fld('decor', 'tr', TRACK_ORDER, i => TRACKS[i].def.name[lang])) + (hs.m === 'race' ? fld('laps', 'lp', LAP_CHOICES, n => n) : '') + fld('level', 'df', LV, l => T('lv_' + l));
   return `<div class="card lobbycard"><div class="chead"><span class="dot" style="background:${CAR_COLORS[me].css}"></span><b>${T('onTitle')}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div>
     <div class="lobby"><div class="lcol">
       <div class="codebox"><span class="label">${T('onCode')}</span><b class="code">${NET.code}</b><button type="button" class="ghost mini" data-act="on-copy">${T('onCopy')}</button></div>
       <div class="wait left">${T('onShare')}</div>
       <ol class="rank">${rows}</ol>
     </div><div class="lcol">
-      <div class="field wide"><div class="label">${T('decor')}</div>${decor}</div>
-      <div class="field"><div class="label">${T('laps')}</div>${NET.host ? `<div class="seg">${LAP_CHOICES.map(n => `<button type="button" data-act="on-laps" data-v="${n}" aria-pressed="${n === LAPS}">${n}</button>`).join('')}</div>` : `<b>${LAPS}</b>`}</div>
+      ${rules}
       <details class="more"${setOpen ? ' open' : ''}><summary>${T('mySet')}</summary><div class="fields">${settingsRows(0)}</div></details>
       <button type="button" class="go${rd ? ' on' : ''}" data-p="0" data-act="ready">${rd ? T('readyOk') : T('ready')}</button>
       <div class="wait">${T('onStart')}</div>
@@ -358,12 +359,6 @@ function lobbyCard() {
 function waitCard() {
   const hs = NET.hs, txt = !hs ? T('onJoining') : hs.ph === 'lobby' ? T('onFull') : T('onRacing');
   return `<div class="card"><div class="chead"><b>${T('onTitle')} · ${NET.code}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div><div class="wait">${txt}</div></div>`;
-}
-function resultCard(p) {
-  const me = cars[VIEW[p].ci], pos = lastSorted.indexOf(me) + 1, rows = lastSorted.map((c, i) => `<li${c === me ? ' class="me"' : ''}><span class="pos">${ord(i + 1)}</span><span class="chip" style="background:${c.color.css}"></span><span class="who">${carName(c)}</span><span class="time">${c.finished ? fmt(c.time) : T('racing')}</span></li>`).join('');
-  const btns = NET.on ? (NET.host ? `<button type="button" class="go" data-act="again">${T('again')}</button>` : `<div class="wait grow">${T('onWaitHost')}</div>`) + `<button type="button" class="ghost" data-act="menu">${T('leave')}</button>`
-    : `<button type="button" class="go" data-act="again">${T('again')}</button><button type="button" class="ghost" data-act="setup">${T('settings')}</button><button type="button" class="ghost" data-act="menu">${T('menu')}</button>`;
-  return `<div class="card"><div class="chead"><span class="dot" style="background:${me.color.css}"></span><b>${pos === 1 ? T('win') : ord(pos)}</b></div><ol class="rank">${rows}</ol><div class="row">${btns}</div></div>`;
 }
 /* Ne réécrit une carte que si son contenu change : un bouton n'est jamais remplacé sous le doigt du joueur. */
 function renderCards(kind) {
@@ -378,11 +373,11 @@ function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' +
 function applyLang() {
   document.documentElement.lang = lang; document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T(el.dataset.t); }); if (cardKind) renderCards(cardKind);
   $('lang-fr').setAttribute('aria-pressed', lang === 'fr'); $('lang-en').setAttribute('aria-pressed', lang === 'en');
-  $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); TRACKS.forEach(tr => { if (tr.label) tr.label.textContent = tr.def.name[lang]; });
+  $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); TRACKS.forEach(tr => { if (tr.label) tr.label.textContent = tr.def.name[lang]; }); refreshMenu();
 }
 function refreshPlayers() {
   $('pl-1').setAttribute('aria-pressed', !online && humans === 1); $('pl-2').setAttribute('aria-pressed', !online && humans === 2); $('pl-on').setAttribute('aria-pressed', online);
-  $('row-next').hidden = online; $('row-online').hidden = !online; $('on-hint').hidden = !online; if (!online) onMsg('');
+  $('row-next').hidden = online; $('row-online').hidden = !online; $('on-hint').hidden = !online; if (!online) onMsg(''); if (!modeOk(uiMode)) setMode('race'); else refreshMenu();
 }
 function onMsg(txt) { const el = $('on-msg'); el.textContent = txt; el.hidden = !txt; }
 function setTrack(i) { if (trackIdx === i || !TRACKS[i]) return; trackIdx = i; track = TRACKS[i]; [...$('tracks').children].forEach(el => el.setAttribute('aria-pressed', el.id === 'track-' + i)); loadTheme(i); loadTrackWorld(track); }
@@ -393,13 +388,13 @@ function buildTrackButtons() {
     const tr = TRACKS[i], b = document.createElement('button'); b.type = 'button'; b.id = 'track-' + i; b.setAttribute('aria-pressed', i === trackIdx);
     const cv = document.createElement('canvas'); cv.width = 324; cv.height = 180; tr.thumb = cv; paintThumb(tr);
     const s = document.createElement('span'); s.textContent = tr.def.name[lang]; tr.label = s; b.append(cv, s);
-    b.onclick = () => { if (trackIdx === i) return; setTrack(i); startRace(0, 'menu'); };
+    b.onclick = () => { if (trackPick === i && trackIdx === i) return; trackPick = i; menuScene(); refreshMenu(); };
     box.appendChild(b);
   });
 }
-function toMenu() { if (NET.tx) netLeave(); LAPS = lapsSet; clearTouches(); topbar.hidden = true; menu.hidden = false; startRace(0, 'menu'); renderCards(null); }
+function toMenu() { if (NET.tx) netLeave(); clearTouches(); topbar.hidden = true; menu.hidden = false; menuScene(); refreshMenu(); renderCards(null); }
 function toSetup() {
-  clearTouches(); menu.hidden = true; topbar.hidden = true; READY[0] = READY[1] = false; setShadowSize(humans === 2 ? 1024 : 2048);
+  clearTouches(); menu.hidden = true; topbar.hidden = true; READY[0] = READY[1] = false; setShadowSize(humans === 2 ? 1024 : 2048); prepare();
   startRace(humans, 'setup'); renderCards('setup'); for (const V of views) V.snap = true;
 }
 /* À faire sur un appui du joueur : débloquer le son, passer en plein écran, garder l'écran allumé. */
@@ -411,16 +406,16 @@ function armDevice() {
 function go() {                                   // tous les joueurs sont prêts : compte à rebours
   armDevice(); topbar.hidden = false; perfT = perfN = 0; gstate = 'countdown'; countT = 3; renderCards(null);
 }
-function again() { clearTouches(); startRace(humans, 'setup'); for (const V of views) V.snap = true; go(); }
-onRaceEnd = sorted => { lastSorted = sorted; topbar.hidden = true; clearTouches(); renderCards('results'); if (NET.on && NET.host) netHostDone(sorted); };
+function again() { clearTouches(); prepare(); startRace(humans, 'setup'); for (const V of views) V.snap = true; go(); }
+onRaceEnd = sorted => { lastSorted = sorted; slowT = 0; settle(sorted); topbar.hidden = true; clearTouches(); renderCards('results'); if (NET.on && NET.host) netHostDone(sorted); };
 
 /* ---------- partie en ligne : ce que le module réseau demande à l'interface ---------- */
 function onlineLobby() {                          // salon : les voitures sont sur la grille, chacun règle ses commandes
-  clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; onMsg(''); LAPS = NET.hs.lp; setTrack(NET.hs.tr); setShadowSize(2048);
+  clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; onMsg(''); applyHost(NET.hs); setShadowSize(2048);
   startRace(1, 'setup', netScene()); renderCards('lobby'); for (const V of views) V.snap = true;
 }
-function onlineGo() { clearTouches(); LAPS = NET.hs.lp; startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
-function onlineWait() { clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; if (gstate !== 'menu') startRace(0, 'menu'); renderCards('wait'); }
+function onlineGo() { clearTouches(); applyHost(NET.hs); startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
+function onlineWait() { clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; if (gstate !== 'menu') menuScene(); renderCards('wait'); }
 function onlineClosed(why) { toMenu(); online = true; refreshPlayers(); onMsg(T('e_' + why)); }
 
 for (const p of [0, 1]) $('card' + p).addEventListener('click', e => {
@@ -428,12 +423,13 @@ for (const p of [0, 1]) $('card' + p).addEventListener('click', e => {
   if (d.k) { PSET[q][d.k] = d.v; saveSet(q); renderCards(cardKind); }
   else if (d.act === 'size-' || d.act === 'size+') { PSET[q].size = clamp(Math.round((PSET[q].size + (d.act === 'size+' ? .1 : -.1)) * 10) / 10, .7, 1.5); saveSet(q); renderCards(cardKind); }
   else if (d.act === 'ready') { if (NET.on) { armDevice(); netToggleReady(); renderCards('lobby'); } else { READY[q] = !READY[q]; if (READY.slice(0, humans).every(Boolean)) go(); else renderCards('setup'); } }
-  else if (d.act === 'on-track') netHostTrack(+d.v);
-  else if (d.act === 'on-laps') { setLaps(+d.v); netHostLaps(+d.v); }
+  else if (d.act === 'on-set') { const v = d.f === 'm' || d.f === 'df' ? d.v : +d.v; if (d.f === 'lp') setLaps(v); if (d.f === 'tr') trackPick = v; netHostSet(d.f, v); }
   else if (d.act === 'on-copy') { try { navigator.clipboard.writeText(NET.code).then(() => { b.textContent = T('onCopied'); }).catch(() => {}); } catch (er) {} }
   else if (d.act === 'menu') toMenu(); else if (d.act === 'setup') toSetup(); else if (d.act === 'again') { if (NET.on) netHostLobby(); else again(); }
 });
 $('card0').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('more')) setOpen = e.target.open; }, true);
+for (const m of UMODES) $('mode-' + m).onclick = () => setMode(m);
+for (const l of LV) $('lv-' + l).onclick = () => setLevel(l); for (const n of LIFE_CHOICES) $('lf-' + n).onclick = () => setLives(n); $('garage-open').onclick = openGarage;
 for (const n of LAP_CHOICES) $('laps-' + n).onclick = () => setLaps(n);
 setLaps(lapsSet);
 $('next').onclick = toSetup; $('quit').onclick = toMenu;
@@ -448,14 +444,14 @@ for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { l
 /* ---------- boucle principale ---------- */
 let lastTs = 0, simAcc = 0;
 function frame(ts) {
-  const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; simAcc += dt;
+  const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; if (slowT > 0) slowT -= dt; simAcc += dt * (slowT > 0 ? .3 : 1);
   netFrame(dt); if (NET.dirty) { NET.dirty = false; if (cardKind === 'lobby' || cardKind === 'wait') renderCards(cardKind); }
   let n = 0; while (simAcc >= STEP && n < 8) { update(STEP); simAcc -= STEP; n++; } if (n === 8) simAcc = 0;
   for (const c of cars) syncCar(c, dt, simTime);
   updateWorldFx(dt, simTime, track);
   hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH);
   for (const V of views) {
-    const car = V.p >= 0 ? cars[V.ci] : null;
+    const car = V.p >= 0 ? viewCar(V) : null; if (car !== V.seen) { V.seen = car; V.snap = true; }
     if (car) { input[V.p].assist = PSET[V.p].assist !== 'off'; placeCamera(V, car, PSET[V.p].cam, dt, V.snap); V.snap = false; if (shake > 0) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else overviewCamera(V, simTime);
     renderView(V, CH, !!car && car.gauge >= .995);
     if (car) drawViewHud(V);
@@ -485,7 +481,7 @@ function loadImages() {
 let webglOk = true;
 try { initWorld(glCanvas); } catch (e) { webglOk = false; }
 if (webglOk) {
-  buildTrackButtons(); loadTrackWorld(track); startRace(0, 'menu'); refreshPlayers(); applyLang(); resize(); loadImages();
+  buildTrackButtons(); loadTrackWorld(track); menuScene(); refreshPlayers(); applyLang(); resize(); loadImages();
   addEventListener('resize', resize); requestAnimationFrame(frame);
 } else { applyLang(); $('next').disabled = true; document.querySelector('#menu .help').textContent = T('nogl'); }
 
@@ -497,4 +493,4 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = 
 addEventListener('appinstalled', () => { installEvt = null; $('row-install').hidden = true; });
 $('install').onclick = () => { if (!installEvt) return; try { installEvt.prompt(); } catch (e) {} installEvt = null; $('row-install').hidden = true; };
 if (isTop && !standalone && !window.Capacitor && location.protocol === 'https:' && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) $('ios-hint').hidden = false;
-window.__mb = { update, get cars() { return cars; }, get gstate() { return gstate; }, get debris() { return debris.length; }, get track() { return track; }, get views() { return views; }, stats, input, PSET, damageCar, explode, useItem, useBoost, TRACKS, NET };
+window.__mb = { update, setMode(m) { MODE = m; }, pickMode: setMode, get mode() { return MODE; }, setTrack, startRace, get cars() { return cars; }, get gstate() { return gstate; }, get debris() { return debris.length; }, get track() { return track; }, get views() { return views; }, stats, input, PSET, damageCar, explode, useItem, useBoost, TRACKS, NET };

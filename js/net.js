@@ -5,7 +5,7 @@
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
   off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0 };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-v5-';   // à changer quand le circuit change : deux versions différentes du jeu ne doivent pas se rejoindre
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-v6-';   // à changer quand le circuit change : deux versions différentes du jeu ne doivent pas se rejoindre
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 
@@ -75,7 +75,7 @@ function netStart(code, asHost) {
   const tx = NET.tx = txOpen(code, asHost, {
     open(id) {
       if (NET.tx !== tx) return; NET.me = id; NET.on = true; NET.dirty = true;
-      if (asHost) { NET.seat = 0; NET.hs = { ph: 'lobby', n: 1, lv: 1, tr: trackIdx, lp: lapsSet, seats: { [id]: 0 }, grid: netShuffle() }; netEnterLobby(); } else netWait();
+      if (asHost) { NET.seat = 0; NET.hs = { ph: 'lobby', n: 1, lv: 1, m: NET_MODES.includes(uiMode) ? uiMode : 'race', df: levelSet, lf: livesSet, tr: uiMode === 'arena' ? ARENA_I : trackPick, lp: lapsSet, seats: { [id]: 0 }, grid: netShuffle() }; netEnterLobby(); } else netWait();
     },
     peer(id, g) { if (NET.tx === tx) netRecv(id, g); },
     leave(id) { if (NET.tx === tx) { NET.peers.delete(id); NET.dirty = true; } },
@@ -118,26 +118,30 @@ function netDrop(id) {
   const hs = NET.hs, k = hs.seats[id]; delete hs.seats[id]; NET.peers.delete(id); NET.dirty = true; NET.sendT = 0;
   if (hs.ph === 'lobby') return; if (Array.isArray(hs.pl)) hs.pl = hs.pl.filter(q => q !== k);
   const c = netLive() ? cars[k] : null; if (!c || !c.net) return;
-  c.net = false; c.pl = false; c.human = false; c.auto = true; c.nt = null; c.loop = null; c.cut = null; c.carry = null; c.gy0 = null; c.dead = c.dead > 0 ? .5 : 0; c.boost = 0; c.shield = 0; c.inv = 1;
+  c.net = false; c.pl = false; c.human = false; c.auto = true; c.nt = null; if (c.out) return; c.jam = c.flat = 0; c.flipA = null; c.flip = 0; c.loop = null; c.cut = null; c.carry = null; c.gy0 = null; c.dead = c.dead > 0 ? .5 : 0; c.boost = 0; c.shield = 0; c.inv = 1;
   c.spin = 0; c.tumble = 0; c.tumbleRate = 0; c.vy = 0; c.air = c.y > 1; c.spinOut = 0; c.stuckT = 0; c.offT = 0; c.aiPlan = -1;
 }
-function netHostTrack(i) { const hs = NET.hs; if (!NET.host || hs.ph !== 'lobby' || !TRACKS[i] || hs.tr === i) return; hs.tr = i; hs.lv++; netEnterLobby(); }
-function netHostLaps(n) { const hs = NET.hs; if (!NET.host || hs.ph !== 'lobby' || !LAP_CHOICES.includes(n) || hs.lp === n) return; hs.lp = n; hs.lv++; netEnterLobby(); }
-function netHostLobby() {                         // après une course : retour au salon pour tout le monde
-  const hs = NET.hs; if (!NET.host) return; hs.ph = 'lobby'; hs.n++; hs.lv++; hs.grid = netShuffle(); delete hs.T0; delete hs.pl; delete hs.res; netEnterLobby();
+/* Règles de la partie, choisies par l'hôte. m : mode, tr : décor, lp : tours, df : difficulté, lf : vies. */
+function netRules(hs) { return NET_MODES.includes(hs.m) && LV.includes(hs.df) && LIFE_CHOICES.includes(hs.lf) && LAP_CHOICES.includes(hs.lp) && !!TRACKS[hs.tr] && (hs.tr === ARENA_I) === (hs.m === 'arena'); }
+function netHostSet(f, v) {
+  const hs = NET.hs; if (!NET.host || !hs || hs.ph !== 'lobby' || !['m', 'tr', 'lp', 'df', 'lf'].includes(f) || hs[f] === v) return; const q = Object.assign({}, hs, { [f]: v }); if (f === 'm') q.tr = v === 'arena' ? ARENA_I : trackPick;
+  if (!netRules(q)) return; hs[f] = v; hs.tr = q.tr; hs.lv++; netEnterLobby();
 }
-function netHostDone(sorted) { const hs = NET.hs; hs.ph = 'done'; hs.res = sorted.map(c => [c.id, c.finished ? r2(c.time) : -1]); NET.phase = 'done'; netSend(); }
+function netHostLobby() {                         // après une course : retour au salon pour tout le monde
+  const hs = NET.hs; if (!NET.host) return; hs.ph = 'lobby'; hs.n++; hs.lv++; hs.grid = netShuffle(); delete hs.T0; delete hs.pl; delete hs.res; delete hs.out; netEnterLobby();
+}
+function netHostDone(sorted) { const hs = NET.hs; hs.ph = 'done'; hs.res = sorted.map(c => [c.id, c.finished ? r2(c.time) : -1, c.out ? 1 : 0, c.kos]); NET.phase = 'done'; netSend(); }
 
 /* ---------- un joueur : suit ce que l'hôte annonce ---------- */
 function netHostState(hs) {
-  if (!hs || typeof hs !== 'object' || !hs.seats || typeof hs.seats !== 'object' || !Array.isArray(hs.grid) || hs.grid.slice().sort().join('') !== '0123' || !TRACKS[hs.tr] || !LAP_CHOICES.includes(hs.lp) || !fin(hs.n) || !fin(hs.lv)) return;
+  if (!hs || typeof hs !== 'object' || !hs.seats || typeof hs.seats !== 'object' || !Array.isArray(hs.grid) || hs.grid.slice().sort().join('') !== '0123' || !netRules(hs) || !fin(hs.n) || !fin(hs.lv)) return;
   NET.hs = hs; const s = hs.seats[NET.me]; NET.seat = s === 0 || s === 1 || s === 2 || s === 3 ? s : -1;
   const roster = JSON.stringify(hs.seats) + hs.ph; if (roster !== NET.roster) { NET.roster = roster; NET.dirty = true; }
   if (hs.ph === 'lobby') {
-    const scene = hs.n + '|' + hs.lv + '|' + hs.tr + '|' + hs.lp + '|' + hs.grid.join('') + '|' + NET.seat;
+    const scene = hs.n + '|' + hs.lv + '|' + [hs.tr, hs.lp, hs.m, hs.df, hs.lf].join() + '|' + hs.grid.join('') + '|' + NET.seat;
     if (NET.seat < 0) { if (NET.phase !== 'wait') netWait(); } else if (NET.phase !== 'lobby' || NET.scene !== scene) { NET.scene = scene; netEnterLobby(); }
   } else if (hs.ph === 'go') {
-    if (NET.raceN === hs.n && netLive() && NET.seat >= 0) { for (const c of cars) c.pl = Array.isArray(hs.pl) && hs.pl.includes(c.id); }   // un joueur parti en cours de route devient un ordinateur
+    if (NET.raceN === hs.n && netLive() && NET.seat >= 0) { for (const c of cars) c.pl = Array.isArray(hs.pl) && hs.pl.includes(c.id); if (MODE === 'elim' && Array.isArray(hs.out)) for (const k of hs.out) if (cars[k] && !cars[k].out) eliminate(cars[k]); }   // un joueur parti en cours de route devient un ordinateur
     else if (NET.seat >= 0 && Array.isArray(hs.pl) && hs.pl.includes(NET.seat) && fin(hs.T0)) netBeginRace();
     else if (NET.phase !== 'wait') netWait();
   } else if (hs.ph === 'done') {
@@ -146,7 +150,7 @@ function netHostState(hs) {
 }
 function netResults(res) {
   NET.phase = 'done'; const sorted = [];
-  if (Array.isArray(res)) for (const q of res) { const c = Array.isArray(q) ? cars[q[0]] : null; if (!c || sorted.includes(c)) continue; c.finished = fin(q[1]) && q[1] >= 0; if (c.finished) c.time = q[1]; sorted.push(c); }
+  if (Array.isArray(res)) for (const q of res) { const c = Array.isArray(q) ? cars[q[0]] : null; if (!c || sorted.includes(c)) continue; c.finished = fin(q[1]) && q[1] >= 0; if (c.finished) c.time = q[1]; c.out = !!q[2]; if (fin(q[3])) c.kos = q[3]; sorted.push(c); }
   for (const c of cars) if (!sorted.includes(c)) sorted.push(c);
   gstate = 'done'; if (onRaceEnd) onRaceEnd(sorted);
 }
@@ -161,7 +165,7 @@ function netRecv(id, g) {
   if (!NET.host && id === NET.hostId) { netClock(g, now); if (g.hs) netHostState(g.hs); }
   if (!NET.on || !netLive() || g.rn !== NET.raceN) return;
   if (Array.isArray(g.c) && fin(g.t)) for (const s of g.c) {
-    if (!Array.isArray(s) || s.length < 17 || !s.every(fin)) continue; const c = cars[s[0]];
+    if (!Array.isArray(s) || s.length < 20 || !s.every(fin)) continue; const c = cars[s[0]];
     if (c && c.net && netOwner(c.id) === id) netApplyCar(c, s, g.t);
   }
   if (Array.isArray(g.ev)) for (const e of g.ev) if (Array.isArray(e) && fin(e[0]) && e[0] > P.ev) { P.ev = e[0]; netEvent(e); }
@@ -175,13 +179,14 @@ function netClock(g, now) {
   NET.samples.push([rtt, g.k + rtt / 2 - now]); if (NET.samples.length > 16) NET.samples.shift();
   let b = NET.samples[0]; for (const q of NET.samples) if (q[0] < b[0]) b = q; NET.off = b[1]; NET.rtt = b[0];
 }
-/* État d'une voiture, en 17 nombres. */
+/* État d'une voiture, en 20 nombres. */
 function netCarState(c) {
   const f = (c.boost > 0 ? 1 : 0) | (c.shield > 0 ? 2 : 0) | (c.dead > 0 && !(c.carry && c.carry.wait <= 0) ? 4 : 0) | (c.finished ? 8 : 0) | (c.air ? 16 : 0) | (c.inv > 0 ? 32 : 0) | (c.slip > 75 && !c.air ? 64 : 0) | (c.carry && c.carry.wait <= 0 ? 128 : 0);
-  return [c.id, r1(c.x), r1(c.z), r1(c.y), r3(wrapPi(c.a)), Math.round(c.vx), Math.round(c.vz), Math.round(c.vy), r2(c.steerV), f, Math.round(c.hp), c.wheelOff, c.lap, c.prog, r2(c.time), r2(c.tumble), c.loop ? r3(c.loop.th) : -9];                  // -9 : pas dans un looping
+  return [c.id, r1(c.x), r1(c.z), r1(c.y), r3(wrapPi(c.a)), Math.round(c.vx), Math.round(c.vz), Math.round(c.vy), r2(c.steerV), f, Math.round(c.hp), c.wheelOff, c.lap, c.prog, r2(c.time), r2(c.tumble), c.loop ? r3(c.loop.th) : -9, r2(c.flip), c.lives, (c.out ? 1 : 0) | (c.jam > 0 ? 2 : 0) | (c.flat > 0 ? 4 : 0) | (c.wet > 0 ? 8 : 0)];                  // -9 : pas dans un looping
 }
 function netApplyCar(c, s, t) {
-  const p = c.nt, f = s[9], n = { t, x: s[1], z: s[2], y: s[3], a: s[4], vx: s[5], vz: s[6], vy: s[7], st: s[8], f, tu: s[15], th: s[16], w: 0, snap: !p };
+  if (c.out) return; if (MODE === 'arena') { c.lives = clamp(s[18] | 0, 0, 3); if (s[19] & 1) { if (c.dead <= 0) { c.hp = 0; c.stage = 4; wreck(c); } c.lives = 0; c.out = true; c.outAt = raceTime; c.dead = 1e9; stats.outs++; tell('outArena', c); return; } }
+  const p = c.nt, f = s[9], n = { t, x: s[1], z: s[2], y: s[3], a: s[4], vx: s[5], vz: s[6], vy: s[7], st: s[8], f, tu: s[15], th: s[16], fl: s[17], w: 0, snap: !p };
   if (p && t > p.t) { n.w = clamp(wrapPi(n.a - p.a) / ((t - p.t) / 1000), -6, 6); if (n.th > -5 && p.th > -5) n.lw = clamp((n.th - p.th) / ((t - p.t) / 1000), 0, 9); }
   c.nt = n; c.lap = s[12] | 0; c.prog = ((s[13] | 0) % track.N + track.N) % track.N; c.finished = !!(f & 8); c.time = s[14];
   const hp = s[10], wasDead = c.dead > 0;
@@ -201,6 +206,9 @@ function netEvent(e) {
   else if (t === 'o') { if (ok(2, 4) && oils.length < 16) spawnOil(e[3], e[4], e[2], fin(e[5]) ? e[5] : 0); }
   else if (t === 'n') { if (ok(2, 4) && mines.length < 16) spawnMine(e[3], e[4], e[2], fin(e[5]) ? e[5] : 0); }
   else if (t === 'nx') { const m = mines.find(q => q.id === e[2]); if (m && !m.dead) { m.dead = true; booms.push({ x: m.x, z: m.z, y: m.y, i: m.i, t: 0 }); } }
+  else if (t === 'ko') { if (cars[e[2]]) creditKo(cars[e[2]]); }
+  else if (t === 'p') { const o = cars[e[3]], q = cars[e[4]]; if (PRANKS[e[2]] && o && q && o !== q) prank(o, PRANKS[e[2]], q); }
+  else if (t === 'k') { const m = track.movers[e[2]]; if (m && m.kind === 'cart' && ok(3, 4) && !(m.hit && lifeT - m.hit.t < 4)) kickCart(m, clamp(e[3], -1500, 1500), clamp(e[4], -1500, 1500)); }
   else if (t === 's') { if (ok(2, 3)) shockAt(e[2], e[3], cars[e[4]] || null, fin(e[5]) ? e[5] : 0); }
 }
 /* Les accessoires (pneus, caisses...) suivent ceux de l'hôte quand ils sont au repos, pour que tout le monde voie les mêmes obstacles. */
@@ -220,7 +228,7 @@ function stepRemote(c, dt) {
   if (n.snap || Math.hypot(tx - c.x, tz - c.z) > 320) { c.x = tx; c.z = tz; c.y = n.y; c.a = n.a; n.snap = false; }
   else { c.x += n.vx * dt * live + (tx - c.x) * k; c.z += n.vz * dt * live + (tz - c.z) * k; c.a += wrapPi(n.a + n.w * age - c.a) * k; c.y += (n.y - c.y) * Math.min(1, dt * 18); }
   c.vx = n.vx * live; c.vz = n.vz * live; c.vy = n.vy; c.steerV += (n.st - c.steerV) * Math.min(1, dt * 12);
-  const f = n.f; c.boost = f & 1 ? .2 : 0; c.boostPow = 1.9; c.shield = f & 2 ? 1 : 0; c.air = !!(f & 16); c.inv = f & 32 ? 1 : 0; c.tumble = n.tu;
+  const f = n.f; c.boost = f & 1 ? .2 : 0; c.boostPow = 1.9; c.shield = f & 2 ? 1 : 0; c.air = !!(f & 16); c.inv = f & 32 ? 1 : 0; c.tumble = n.tu; c.flip = n.fl;
   if (n.th > -5 && track.loops.length) {
     if (!c.loop) { let L = track.loops[0]; for (const q of track.loops) if (Math.hypot(q.x - c.x, q.z - c.z) < Math.hypot(L.x - c.x, L.z - c.z)) L = q; c.loop = { L, th: n.th, v: 430, w0: 0 }; }
     // dans le looping, la voiture reste posée sur la bande : on prolonge son avancée au lieu de lisser sa position dans l'espace
