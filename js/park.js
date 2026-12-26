@@ -107,7 +107,7 @@ function buildPark(tr) {
   const m = parkMats(), S = SURF, g = worldGroup, N = tr.N, SB = tr.LY.sandbox; PK.cuts = []; PK.saws = []; PK.people = []; PK.stand = PK.flyer = null; PK.disc = PK.swing = null; parkTextures(tr);
   // chemin de terre : le bord s'efface dans l'herbe ; là où il s'élève, un talus descend jusqu'au sol
   for (const [i0, n] of runsOf(tr, i => tr.surf[i] === S.dirt)) {
-    const mesh = own(new THREE.Mesh(ribbon(tr, i0, n, i => { const w = tr.half[i], y = tr.sy[i], o = 40 + y * 1.1, wob = 7 * Math.sin(i * .9) + 6 * Math.sin(i * .37), U = q => .5 + q / 300 * .5; return [[-w - o - wob, .5 - y, U(-w - o), 0], [-w - 12, .5 - y * .1, U(-w - 12), .95], [-w + 6, .6, U(-w + 6), 1], [w - 6, .6, U(w - 6), 1], [w + 12, .5 - y * .1, U(w + 12), .95], [w + o + wob, .5 - y, U(w + o), 0]]; }, 420), m.road), false); mesh.renderOrder = -3; g.add(mesh);
+    const mesh = own(new THREE.Mesh(ribbon(tr, i0, n, i => { const w = tr.rd[i], y = tr.sy[i], o = 40 + y * 1.1, wob = 7 * Math.sin(i * .9) + 6 * Math.sin(i * .37), U = q => .5 + q / 300 * .5; return [[-w - o - wob, .5 - y, U(-w - o), 0], [-w - 12, .5 - y * .1, U(-w - 12), .95], [-w + 6, .6, U(-w + 6), 1], [w - 6, .6, U(w - 6), 1], [w + 12, .5 - y * .1, U(w + 12), .95], [w + o + wob, .5 - y, U(w + o), 0]]; }, 420), m.road), false); mesh.renderOrder = -3; g.add(mesh);
   }
   // bac à sable : une étendue de sable, la piste et ses dunes par-dessus, un rebord bleu
   const sx = (SB.x0 + SB.x1) / 2, sz = (SB.z0 + SB.z1) / 2, sl = SB.x1 - SB.x0, sw = SB.z1 - SB.z0, flat = new THREE.PlaneGeometry(sl, sw).rotateX(-Math.PI / 2), uv = flat.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sl / 330, uv.getY(i) * sw / 330); flat.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(1), 4)); flat.setAttribute('aRut', new THREE.Float32BufferAttribute(new Float32Array(16).map((v, k) => k % 4 ? 0 : 1e4), 4));      // hors de la carte des sillons
@@ -157,7 +157,7 @@ function buildSlide(tr) {
   g.add(own((() => { const b = new THREE.Mesh(new THREE.BoxGeometry(10, 14, 2 * tr.half[lipI] + 26), m.glossYellow); b.position.set(tr.sx[lipI], tr.sy[lipI] - 6, tr.sz[lipI]); b.rotation.y = -Math.atan2(tr.tz[lipI], tr.tx[lipI]); return b; })(), true));
   for (const k of [Math.round(n * .22), Math.round(n * .5), Math.round(n * .74)]) { const i = (i0 + k) % N; for (const s of [-1, 1]) { const w = (tr.half[i] + 12) * s, x = tr.sx[i] - tr.tz[i] * w, z = tr.sz[i] + tr.tx[i] * w; if (freeGround(tr, x, z, 20, tr.sy[i])) g.add(pole(x, 0, z, x, tr.sy[i] + 2, z, 9, m.glossRed)); } g.add(pole(tr.sx[i], tr.sy[i] - 14, tr.sz[i] - tr.half[i] - 14, tr.sx[i], tr.sy[i] - 14, tr.sz[i] + tr.half[i] + 14, 7, m.glossRed)); }
   // portique au départ du toboggan : quatre mâts rouges, arceaux jaunes, panneaux bleus et un toit vert
-  const y0 = 446, x0 = 2262, x1 = 2432, zc = 370, d = 137;
+  const y0 = 446, x0 = 4662, x1 = 4832, zc = 370, d = 137;
   for (const x of [x0, x1]) for (const s of [-1, 1]) { g.add(pole(x, freeGround(tr, x, zc + s * d, 24, y0) ? 0 : y0 - 34, zc + s * d, x, y0 + 262, zc + s * d, 12, m.glossRed)); const cap = own(new THREE.Mesh(sphGeo(), m.glossYellow), true); cap.scale.setScalar(16); cap.position.set(x, y0 + 266, zc + s * d); cap.userData.own = false; g.add(cap); }
   for (const s of [-1, 1]) { g.add(pole(x0, y0 + 250, zc + s * d, x1, y0 + 250, zc + s * d, 8, m.glossYellow)); const p = own(new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 24, 78, 7), s < 0 ? m.glossBlue : m.glossGreen), true); p.position.set((x0 + x1) / 2, y0 + 44, zc + s * (d + 2)); g.add(p); }
   g.add(tube([[x1, y0 + 60, zc - d], [x1, y0 + 190, zc - d + 12], [x1, y0 + 236, zc - 60], [x1, y0 + 244, zc], [x1, y0 + 236, zc + 60], [x1, y0 + 190, zc + d - 12], [x1, y0 + 60, zc + d]], 10, m.glossYellow, 40));
@@ -217,15 +217,15 @@ function makePuddle(h) {
 function inWalk(tr, x, z, r) { return tr.walkers.some(w => { const R = REACH[w.who]; return Math.abs(x - w.x) < R.x + r + 6 && z > w.z0 - R.z - r - 6 && z < w.z1 + R.z + r + 6; }); }
 /* Plantes et objets peints : touffes au bord du chemin, parterres, arbres tout autour. put(x, z, numéro, échelle). */
 function parkSpots(tr, R, put, art) {
-  const SB = tr.LY.sandbox, taken = [], solid = (x, z, r) => (x > SB.x0 - 40 - r && x < SB.x1 + 40 + r && z > SB.z0 - 40 - r && z < SB.z1 + 40 + r) || Math.hypot(x - 2200, z - 700) < 470 || (x > 2150 && x < 3260 && z > 190 && z < 560) || (Math.abs(x - 2800) < 260 && Math.abs(z - 2110) < 330) || inWalk(tr, x, z, r * 1.7);      // r = 30 % de la largeur du dessin ; un panneau pivote : il lui faut la moitié de sa largeur
+  const SB = tr.LY.sandbox, taken = [], solid = (x, z, r) => (x > SB.x0 - 40 - r && x < SB.x1 + 40 + r && z > SB.z0 - 40 - r && z < SB.z1 + 40 + r) || Math.hypot(x - 4600, z - 700) < 470 || (x > 4550 && x < 5660 && z > 190 && z < 560) || (Math.abs(x - 5200) < 260 && Math.abs(z - 2110) < 330) || inWalk(tr, x, z, r * 1.7);      // r = 30 % de la largeur du dessin ; un panneau pivote : il lui faut la moitié de sa largeur
   const spot = (x, z, k, s, gap) => { const w = art[k].h * s * art[k].ar; if (trackHit(tr, x, z).m < 26 + w * .36 || solid(x, z, w * .3) || taken.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 * gap)) return false; put(x, z, k, s); taken.push([x, z, w]); return true; };
   // gros objets
-  for (const [x, z, k, s] of [[1000, 1050, 1, 1], [2900, 1250, 1, 1.05], [2050, 1420, 0, .8], [3080, 800, 2, 1], [2560, 1390, 3, 1], [760, 575, 3, .9], [820, 1985, 3, 1], [2830, 1640, 2, 1], [1330, 575, 2, .95], [640, 1200, 0, .62], [3320, 1500, 3, 1]]) spot(x, z, k, s, .6);
+  for (const [x, z, k, s] of [[1100, 1640, 1, 1], [5300, 1250, 1, 1.05], [3950, 1420, 0, .8], [5480, 800, 2, 1], [4960, 1390, 3, 1], [900, 760, 3, .9], [1070, 2330, 3, 1], [5230, 1640, 2, 1], [3000, 850, 2, .95], [2300, 1150, 0, .62], [5720, 1500, 3, 1], [3500, 1100, 1, 1], [2650, 1500, 3, 1], [3250, 2480, 2, 1], [2000, 2500, 0, .7], [4100, 2450, 1, 1], [5900, 2560, 0, .75]]) spot(x, z, k, s, .6);
   // touffes serrées le long du chemin
-  let n = 0; for (let t = 0; t < 4000 && n < 300; t++) { const i = Math.floor(R() * tr.N); if (tr.sy[i] > 30) continue; const s = R() < .5 ? -1 : 1, w = (tr.half[i] + 52 + R() * R() * 150) * s, q = R(), k = q < .42 ? 6 : q < .72 ? 4 : q < .9 ? 5 : 7; if (spot(tr.sx[i] - tr.tz[i] * w, tr.sz[i] + tr.tx[i] * w, k, .55 + R() * .75, .55)) n++; }
-  for (let t = 0; t < 1500 && n < 430; t++) { const k = 4 + Math.floor(R() * 4); if (spot(60 + R() * (WW - 120), 60 + R() * (WH - 120), k, .7 + R() * .8, .7)) n++; }
+  let n = 0; for (let t = 0; t < 4000 && n < 330; t++) { const i = Math.floor(R() * tr.N); if (tr.sy[i] > 30) continue; const s = R() < .5 ? -1 : 1, w = (tr.half[i] + 52 + R() * R() * 150) * s, q = R(), k = q < .42 ? 6 : q < .72 ? 4 : q < .9 ? 5 : 7; if (spot(tr.sx[i] - tr.tz[i] * w, tr.sz[i] + tr.tx[i] * w, k, .55 + R() * .75, .55)) n++; }
+  for (let t = 0; t < 2500 && n < 520; t++) { const k = 4 + Math.floor(R() * 4); if (spot(60 + R() * (WW - 120), 60 + R() * (WH - 120), k, .7 + R() * .8, .7)) n++; }
   // arbres, buissons et bancs tout autour
-  const P = 2 * (WW + WH); for (let k = 0; k < 64; k++) { let d = (k + R() * .7) / 64 * P, off = 420 + R() * 1500, x, z; if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); } if (inWalk(tr, x, z, 260)) x += x < 1370 ? -520 : 620; const q = R(); if (q < .36) put(x, z, 0, .62 + R() * .5); else if (q < .41) put(x, z, 2, 1); else put(x, z, 4 + Math.floor(R() * 4), 1 + R() * .7); }
+  const P = 2 * (WW + WH); for (let k = 0; k < 84; k++) { let d = (k + R() * .7) / 84 * P, off = 420 + R() * 1500, x, z; if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); } if (inWalk(tr, x, z, 260)) x += x < 3800 ? -560 : 620; const q = R(); if (q < .36) put(x, z, 0, .62 + R() * .5); else if (q < .41) put(x, z, 2, 1); else put(x, z, 4 + Math.floor(R() * 4), 1 + R() * .7); }
 }
 
 /* ---------- modèles (personnages, pigeons, seau, château, main) ---------- */
@@ -245,7 +245,7 @@ function bakeGeo(mesh) { const g = mesh.geometry, P = g.attributes.position, k =
 function still(n, x, y, z, s, a, tilt) { const M = PK.models[n]; if (!M) return null; const m = new THREE.Mesh(M.geo, M.mat); m.castShadow = m.receiveShadow = true; m.scale.setScalar(s); m.position.set(x, y, z); m.rotation.set(tilt || 0, a || 0, 0); PK.group.add(m); return m; }
 function addModels(tr) {
   const M = PK.models, G = PK.group; while (G.children.length) G.remove(G.children[0]); for (const q of PK.people) if (q.plain && q.root.parent) q.root.parent.remove(q.root); PK.people = [];
-  still('castle', 3490, 118, 800, 340, .5); const b = still('bucket', 3772, 90, 690, 210, .8); if (b) { b.rotation.set(1.28, .6, 0); } still('bucket', 3345, 104, 1080, 220, 2.2);
+  still('castle', 5890, 118, 800, 340, .5); const b = still('bucket', 6172, 90, 690, 210, .8); if (b) { b.rotation.set(1.28, .6, 0); } still('bucket', 5745, 104, 1080, 220, 2.2);
   tr.walkers.forEach((w, k) => { const src = M[w.who]; if (!src) return; const P = { w, root: new THREE.Group(), mx: null }; G.add(P.root); PK.people.push(P); const put = g => { if (!g) return; const s = WSC[w.who] * 320; g.scene.scale.setScalar(s); g.scene.traverse(o => { if (o.isMesh) { o.material = P.mat = src.mat.clone(); o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; } }); P.root.add(g.scene); P.mx = new THREE.AnimationMixer(g.scene); P.len = g.animations[0].duration; P.mx.clipAction(g.animations[0]).play(); };
     if (src.used !== tr) { src.used = tr; if (!src.first) { src.first = true; put(src.g); return; } } PK.parse(w.who, put); });
   const n = Math.max(1, birds.length || 20), flap = M.pigfly && M.pigfly.mat; if (M.pigeon && M.pigfly) {
@@ -273,7 +273,7 @@ function buildFall(tr) {
     const M = own(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex(s), transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false })), false, false); M.position.set(f.x + dx, f.y / 2, f.z); M.rotation.y = Math.PI / 2; M.renderOrder = 4; g.add(M); PK.water.push([M.material.map, v]);
   }
   const tray = own(new THREE.Mesh(new THREE.BoxGeometry(30, 9, f.w + 26), m.glossBlue), true); tray.position.set(f.x - 4, f.y - 4, f.z); g.add(tray); for (const s of [-1, 1]) { const e = own(new THREE.Mesh(new THREE.BoxGeometry(30, 24, 7), m.glossBlue), true); e.position.set(f.x - 4, f.y + 5, f.z + s * (f.w / 2 + 11)); g.add(e); }
-  g.add(tube([[1760, 6, 1470], [1640, 6, 1500], [1560, 10, 1520], [1526, 90, 1530], [1512, 224, 1560], [1502, 236, 1596], [1498, 218, 1624]], 7, m.glossGreen, 60)); PK.foamT = 0;
+  g.add(tube([[2010, 6, 1780], [1890, 6, 1790], [1810, 10, 1800], [1776, 90, 1850], [1762, 224, 1920], [1752, 236, 1956], [1748, 218, 1984]], 7, m.glossGreen, 60)); PK.foamT = 0;
 }
 function syncPark(tr, dt) {
   const show = tr.def.deco === 'park'; syncHands(dt); if (!show || !PK.group) return; PK.uT.value = lifeT % 600;

@@ -7,7 +7,7 @@ let missiles = [], mines = [], oils = [], boxes = [], wrenches = [], props = [],
    sm/sa = joystick en direction absolue (vue de dessus), rel/sx = joystick en volant (vue poursuite). */
 const input = [0, 1].map(() => ({ kl: false, kr: false, kb: false, tl: false, tr: false, tb: false, fire: false, boost: false, sa: 0, sm: 0, rel: false, sx: 0, assist: true }));
 const carVis = [];
-const stats = { wrecks: 0, items: 0, jumps: 0, loops: 0, booms: 0, parts: 0, cuts: 0, boosts: 0, drifts: 0, near: 0, falls: 0 };
+const stats = { wrecks: 0, items: 0, jumps: 0, loops: 0, booms: 0, parts: 0, cuts: 0, boosts: 0, drifts: 0, near: 0, falls: 0, tows: 0 };
 const ITEMS = ['recharge', 'missile', 'oil', 'mine', 'shield', 'shock'];
 const ITEM_W = [[3, 1, 2, 2, 2, 1], [3, 3, 2, 2, 1, 2], [3, 4, 2, 2, 1, 2], [4, 4, 1, 1, 1, 3]];   // selon la place : les derniers reçoivent les objets les plus forts
 const PROP = { cone: { r: 11, slow: .02 }, tyre: { r: 19, slow: .12 }, crate: { r: 19, slow: .18 }, barrel: { r: 15, slow: .14 }, ball: { r: 30, slow: .015 } };
@@ -73,7 +73,7 @@ function startRace(nHumans, newState, on) {
     cars.push({ id: k, human, pl: on ? !!on.pl[k] : human, inp: on ? 0 : k, net: on ? !on.local[k] : false, nt: null, auto: !human, color: CAR_COLORS[k], vis,
       x: g.x, z: g.z, a: g.a, vx: 0, vz: 0, y: g.y, vy: 0, gy: g.y, gy0: null, vg: 0, slope: 0, pitchG: 0, rollG: 0, airT: 0, carry: null, hand: 0, drift: 0, driftT: 0, driftOff: 0, spin: 0, air: false, ramp: null, loop: null, tumble: 0, tumbleRate: 0, sus: 0, susV: 0, pitchV: 0, rollV: 0, steerV: 0, steerH: 0, slip: 0,
       prog: g.i, lap: 0, hp: 100, stage: 0, wheelOff: -1, wing: 0, poops: [], wrongT: 0, wrongA: 0, hist: [], histK: -1, badWheel: Math.floor(Math.random() * 4), zone: [0, 0, 0, 0], mud: 0, mudC: 0x6b4a2c, item: null, pending: null, roul: 0, itemT: 0, boost: 0, boostPow: 0, gauge: .3, cleanT: 0, cut: null, rampA: 0,
-      shield: 0, spinOut: 0, spinDir: 1, oilImm: 0, dead: 0, inv: 0, hitT: 0, wallCd: 0, msg: null, lastLapSaid: false,
+      off: 0, pace: 0, tow: 0, towN: 0, cutLap: -9, aiErr: 6 + Math.random() * 12, shield: 0, spinOut: 0, spinDir: 1, oilImm: 0, dead: 0, inv: 0, hitT: 0, wallCd: 0, msg: null, lastLapSaid: false,
       finished: false, time: 0, rank: k + 1, offT: 0, stuckT: 0, revN: 0, dustT: 0, smokeT: 0, skidT: 0,
       power: human ? 1 : skills[k], base: skills[k], aiOff: rnd(90), aiLat: 0, aiLook: 13 + Math.floor(Math.random() * 5), aiRev: 0, aiItemT: 1 + Math.random() * 3, aiSave: null, aiPlan: -1, aiVia: null });
   }
@@ -130,6 +130,7 @@ function showHit(c, px, pz, force) {
 function damageCar(c, amt, px, pz) {
   if (c.net || c.dead > 0 || c.inv > 0 || c.loop) return false;   // une voiture distante ne subit de dégâts que sur l'appareil de son joueur
   if (c.shield > 0) { if (amt >= 6) { c.shield = 0; sfx.shieldPop(); puff(c.x, c.y + 24, c.z, 0x9fe8ff, 10, 170, 6, .4, 80, 300); } return false; }
+  if (!c.pl) amt *= 1.35;                         // l'ordinateur évite mieux les murs que nous : ses chocs comptent plus, pour que tout le monde s'use au même rythme
   if (c.hp < 30 && amt < 8) amt *= .6;            // presque en miettes : elle tient encore un peu
   c.hp -= amt; c.hitT = .3; showHit(c, px, pz, Math.min(1, amt / 11)); checkWing(c);
   const st = c.hp <= 0 ? 4 : c.hp < 24 ? 3 : c.hp < 48 ? 2 : c.hp < 72 ? 1 : 0;
@@ -231,12 +232,12 @@ function aiWantsFire(c) {
 }
 function aiControl(c, dt, go) {
   const tr = track, N = tr.N; let throttle = go ? 1 : 0, want = c.aiOff, boost = false, tgx, tgz;
-  // à partir de 60 % de jauge, l'ordinateur choisit : garder son boost pour un raccourci, ou s'en servir en ligne droite
-  if (c.gauge >= .6) { if (c.aiSave === null) c.aiSave = Math.random() < .5; } else if (!c.cut) c.aiSave = null;
+  // à partir de 45 % de jauge, l'ordinateur choisit : garder son boost pour un raccourci (au plus un par tour), ou s'en servir en ligne droite
+  if (c.gauge >= .45) { if (c.aiSave === null) c.aiSave = c.cutLap !== c.lap && Math.random() < .4; else if (c.aiSave && (c.cutLap === c.lap || (c.gauge >= 1 && (c.aiFull = (c.aiFull || 0) + dt) > 4))) { c.aiSave = false; c.aiFull = 0; } } else if (!c.cut) c.aiSave = null;
   let plan = null, j = -1;
   if (c.cut) { plan = tr.cuts[c.cut.k]; j = c.cut.j + c.aiLook; c.aiPlan = -1; }
   else {
-    if (c.aiPlan < 0 && c.aiSave && c.gauge >= .995) for (const cu of tr.cuts) if ((cu.iA - c.prog + N) % N < 45) { c.aiPlan = cu.k; break; }
+    if (c.aiPlan < 0 && c.aiSave && c.cutLap !== c.lap) for (const cu of tr.cuts) if (c.gauge >= cu.cost && (cu.iA - c.prog + N) % N < 45) { c.aiPlan = cu.k; break; }
     if (c.aiPlan >= 0) {                          // il vise l'entrée du raccourci, et garde ce cap tant qu'il n'y est pas entré
       const cu = tr.cuts[c.aiPlan], d = (cu.iA - c.prog + N) % N, past = (c.prog - cu.iA + N) % N;
       if (d >= 45 && past > cu.g0 + 25) c.aiPlan = -1; else { plan = cu; j = c.aiLook + (d < 45 ? -d : past) + 4; }
@@ -253,16 +254,18 @@ function aiControl(c, dt, go) {
     if (tr.disc) { const d = (tr.disc.i - c.prog + N * 1.5) % N - N / 2; if (d < 60 && d > -24) want = -118; }        // tourniquet : du côté qui tourne dans le bon sens
     if (tr.walkers.length) want = aiAvoidWalkers(c, want);
     if (tr.open[(c.prog + 20) % N] || tr.open[c.prog]) want *= .3;                                                     // sur le pont, il reste au milieu
+    // il lui arrive de se rater : il sort large et mord dans le gravier
+    if (go && (c.aiErr -= dt) < 0) { if (c.aiErr < -1.1 || nearLoop) c.aiErr = 9 + Math.random() * 14 * c.base; else want = c.aiOff > 0 ? 400 : -400; }
     c.aiLat += (want - c.aiLat) * Math.min(1, dt * 4);
-    const q = (c.prog + c.aiLook) % N, lim = tr.half[q] - 46, lat = clamp(c.aiLat, -lim, lim);
+    const q = (c.prog + Math.round(c.aiLook * (1 + Math.max(0, Math.hypot(c.vx, c.vz) - 420) / 900))) % N, lim = c.aiErr < 0 ? tr.half[q] - 58 : tr.rd[q] - 46, lat = clamp(c.aiLat, -lim, lim);
     tgx = tr.sx[q] - tr.tz[q] * lat; tgz = tr.sz[q] + tr.tx[q] * lat;
   }
   const diff = wrapPi(Math.atan2(tgz - c.z, tgx - c.x) - wayOf(c));
   let steer = clamp(diff * 3, -1, 1); if (Math.abs(diff) > 1.1) throttle *= .5;
   if (c.aiRev > 0) { c.aiRev -= dt; throttle = -.65; steer = -steer; }
   else if (go && c.stuckT > .8 && !c.air) { c.aiRev = .75; c.stuckT = 0; c.revN++; }
-  if (humanKey !== null) c.power = c.base * clamp(1 - (carKey(c) - humanKey) / N * .45, .84, 1.1);   // élastique : la course reste serrée
-  if (go && !c.cut && c.boost <= 0 && !c.air && c.gauge >= .6 && c.aiSave === false && !(tr.relief && (tr.open[(c.prog + 60) % N] || tr.open[(c.prog + 30) % N]))) { const f = (c.prog + 45) % N; if (tr.tx[c.prog] * tr.tx[f] + tr.tz[c.prog] * tr.tz[f] > .97 && Math.random() < dt * 1.5) boost = true; }
+  if (humanKey !== null) c.power = c.base * clamp(1 - (carKey(c) - humanKey) / N * .45, .87, 1.14);   // élastique : la course reste serrée
+  if (go && !c.cut && c.boost <= 0 && !c.air && c.gauge >= .45 && c.aiSave === false && !(tr.relief && (tr.open[(c.prog + 60) % N] || tr.open[(c.prog + 30) % N]))) { const f = (c.prog + 45) % N; if (tr.tx[c.prog] * tr.tx[f] + tr.tz[c.prog] * tr.tz[f] > .97 && Math.random() < dt * 1.5) boost = true; }
   let fire = false; if (go && c.item) { c.aiItemT -= dt; if (c.aiItemT <= 0) fire = aiWantsFire(c); }
   AIO.steer = steer; AIO.throttle = throttle; AIO.fire = fire; AIO.boost = boost; return AIO;
 }
@@ -272,7 +275,7 @@ function aiControl(c, dt, go) {
 function assistSteer(c) {
   const tr = track; let tx, tz, lat, half, goal = 0;
   if (c.cut) { const cu = tr.cuts[c.cut.k], i = c.cut.j, j = Math.min(cu.M - 1, i + 8); tx = cu.tx[j]; tz = cu.tz[j]; lat = -(c.x - cu.sx[i]) * cu.tz[i] + (c.z - cu.sz[i]) * cu.tx[i]; half = cu.half; }
-  else { const i = c.prog, j = (i + 10) % tr.N; tx = tr.tx[j]; tz = tr.tz[j]; lat = -(c.x - tr.sx[i]) * tr.tz[i] + (c.z - tr.sz[i]) * tr.tx[i]; half = tr.half[i];
+  else { const i = c.prog, j = (i + 10) % tr.N; tx = tr.tx[j]; tz = tr.tz[j]; lat = -(c.x - tr.sx[i]) * tr.tz[i] + (c.z - tr.sz[i]) * tr.tx[i]; half = tr.rd[i];
     for (const L of tr.loops) { const d = (L.i - i + tr.N * 1.5) % tr.N - tr.N / 2; if (d < 45 && d > -24) goal = d > 0 && lat - L.lat < 62 ? L.lat : L.bypass; } }   // devant un looping : l'aide garde la voie choisie par le joueur
   const e = clamp((lat - goal) / (half - 46), -1.3, 1.3);
   return clamp(wrapPi(Math.atan2(tz, tx) - wayOf(c)) * 1.9 - e * e * e * 1.2, -1, 1);
@@ -285,10 +288,11 @@ function assistSteer(c) {
    SOIL.slide = à quelle vitesse (petit = grand angle), loss = vitesse perdue en travers, dig = creusement des sillons, clod et dust = couleurs projetées, n = quantité projetée, fog = épaisseur du nuage. */
 const SOIL = {
   dirt: { slide: 3.5, loss: .55, dig: .13, clod: 0x7a5230, dust: 0xcfa878, n: 1, fog: .4, bumpy: 1 }, sand: { slide: 2.9, loss: .7, dig: .19, clod: 0xdcb878, dust: 0xecd49c, n: 2.6, fog: .27, bumpy: .6 },
+  gravel: { slide: 3.1, loss: .9, dig: .2, clod: 0xb9ab92, dust: 0xd9ccb2, n: 2.2, fog: .34, bumpy: 1.2 }, chips: { slide: 3.2, loss: .9, dig: .2, clod: 0xb87a3c, dust: 0xcfa878, n: 2.2, fog: .2, bumpy: 1.2 },
   road: { slide: 5.2, loss: .5, dig: .16, hard: true, dust: 0xd8dade, n: .5, fog: .4, bumpy: 0 }, wood: { slide: 5, loss: .5, dig: 0, hard: true, dust: 0xd9c3a2, n: .35, fog: .34, bumpy: 0 }, slide: { slide: 4.4, loss: .3, dig: 0, hard: true, dust: 0xfff2c0, n: .2, fog: .3, bumpy: 0 },
 };
 function soilOf(c) {
-  const tr = track; if (!tr.relief) return tr.def.key === 'parking' ? SOIL.road : tr.def.key === 'sand' ? SOIL.sand : SOIL.dirt; if (c.cut) return SOIL.dirt;
+  const tr = track; if (c.off > .5) return tr.relief && tr.surf[c.prog] !== SURF.sand ? SOIL.chips : tr.relief ? SOIL.sand : SOIL.gravel; if (!tr.relief) return tr.def.key === 'parking' ? SOIL.road : tr.def.key === 'sand' ? SOIL.sand : SOIL.dirt; if (c.cut) return SOIL.dirt;
   const s = tr.surf[c.prog]; return s === SURF.sand ? SOIL.sand : s === SURF.wood ? SOIL.wood : s === SURF.slide ? SOIL.slide : SOIL.dirt;
 }
 /* La carrosserie se salit en roulant, surtout en dérapage. */
@@ -308,7 +312,7 @@ const DRIFT = [{ t: .55, col: 0x4fd8ff, dur: .5, pow: 1.5 }, { t: 1.15, col: 0xf
 function driftLevel(c) { let l = -1; for (let k = 0; k < 3; k++) if (c.driftT >= DRIFT[k].t) l = k; return l; }
 function stepDrift(c, dt, steer, sp, go) {
   const want = go && Math.abs(steer) > (c.drift ? .3 : .52) && sp > (c.drift ? 200 : 255) && c.spinOut <= 0 && (!c.drift || steer * c.drift > 0);
-  c.hardT = want ? (c.hardT || 0) + dt : 0; const hard = want && (c.drift || c.hardT > .09);
+  c.hardT = want ? (c.hardT || 0) + dt : 0; const hard = want && (c.drift || c.hardT > .2 + .16 * c.pace);      // une petite correction en ligne droite ne déclenche pas de dérapage : il faut tenir le virage
   if (hard && c.wallCd <= 0) {
     c.driftOff = 0; if (!c.drift) { c.drift = Math.sign(steer); if (c.human) sfx.slide(); } const was = driftLevel(c); c.driftT += dt * (.55 + .45 * Math.min(1, Math.abs(steer) / .85)); const now = driftLevel(c); if (now > was && c.human) sfx.drift(now);
     if (now >= 0 && Math.random() < dt * 55) { const s = c.drift > 0 ? -1 : 1, fx = Math.cos(c.a), fz = Math.sin(c.a); puff(c.x - fx * 32 - fz * 28 * s, c.gy + 6, c.z - fz * 32 + fx * 28 * s, DRIFT[now].col, 2, 90, 4.5, .28, 110, 420); }
@@ -324,6 +328,12 @@ function splash(c, h, dt, sp) {
 }
 
 /* ---------- une voiture, un pas de simulation ---------- */
+const PACE = .4;                                  // élan maximal : +40 % de vitesse de pointe au bout d'environ 2,5 s de ligne droite
+/* Aspiration : juste derrière une autre voiture, on roule un peu plus vite et la jauge se remplit mieux. */
+function slipstream(c, dt, sp, fx, fz) {
+  let on = false; if (sp > 300 && c.off < .3) for (const o of cars) { if (o === c || o.dead > 0 || o.loop) continue; const dx = o.x - c.x, dz = o.z - c.z, u = dx * fx + dz * fz; if (u > 70 && u < 520 && Math.abs(-dx * fz + dz * fx) < 46 && Math.abs(o.y - c.y) < 50 && o.vx * fx + o.vz * fz > 220) { on = true; break; } }
+  c.tow = clamp(c.tow + dt * (on ? 1.8 : -2.4), 0, 1); if (c.tow >= 1 && on && !(c.towN > simTime - 7 && c.towN <= simTime)) { c.towN = simTime; say(c, 'tow'); stats.tows++; if (c.human) sfx.whoosh(); }
+}
 const LPO = {};
 /* Dans le looping : la voiture suit la bande, essieux posés dessus. On ne s'y double pas : celle de derrière reste derrière. */
 function stepLoop(c, dt) {
@@ -374,6 +384,13 @@ function stepVertical(c, dt) {
   } else { c.y = Math.max(ny, g); if (c.y > g + 3) { if (!c.air) { c.air = true; c.airT = 0; } } if (c.air) { c.airT += dt; if (c.airT > .3 && !c.jumped) { c.jumped = true; stats.jumps++; if (c.human) sfx.jump(); } } }
   if (!c.air) c.jumped = false; c.pitchG = GND.pitch; c.rollG = GND.roll; c.slope = c.air ? 0 : Math.sin(GND.pitch);
 }
+/* Contre un mur : la voiture garde sa vitesse le long du mur et son nez se remet dans l'axe. De face, elle rebondit et se retourne vers la piste. */
+function wallBounce(c, nx, nz, px, pz) {
+  const vn = -(c.vx * nx + c.vz * nz); if (vn <= 0) return 0; const sp = Math.hypot(c.vx, c.vz), front = clamp(vn / (sp || 1) * 1.6 - .6, 0, 1);      // front : 0 = en frôlant, 1 = de face
+  const k = 1.06 + .3 * front; c.vx += nx * vn * k; c.vz += nz * vn * k; const s = 1 - .03 * front; c.vx *= s; c.vz *= s;
+  let tx = -nz, tz = nx; const i = c.prog, d0 = tx * track.tx[i] + tz * track.tz[i]; if (c.cut ? tx * c.vx + tz * c.vz < 0 : d0 < 0) { tx = -tx; tz = -tz; }
+  const da = wrapPi(Math.atan2(tz, tx) - c.a); if (Math.abs(da) < 2.4) { c.a += da * (.05 + .05 * (1 - front)); c.spin *= .9; } return vn;
+}
 /* Points du contour de la voiture testés contre le bord de la piste (dans son repère : avant, côté). */
 const RIM = [[44, 35], [44, -35], [-44, 35], [-44, -35], [0, 35], [0, -35], [47, 15], [47, -15], [-47, 21], [-47, -21]];
 function wallCollide(c) {
@@ -390,11 +407,11 @@ function wallCollide(c) {
       over = h.m - 1; nx = (h.x - px) / h.d; nz = (h.z - pz) / h.d; bx = px; bz = pz;
     }
     if (over <= .02) break; if (wedge) { over = Math.min(over, 3); pass = 3; } else if (tr.relief && c.air && over > 10) { over = 10; pass = 3; }     // elle arrive en vol par-dessus un bord : poussée en douceur, jamais d'un coup
-    c.x += nx * over; c.z += nz * over; note(bounceOff(c, nx, nz, bx + nx * over, bz + nz * over), bx, bz, -nx, -nz);
+    c.x += nx * over; c.z += nz * over; note(wallBounce(c, nx, nz, bx + nx * over, bz + nz * over), bx, bz, -nx, -nz);
   }
   carBox(c, BA);
   const fixed = b => { if (Math.abs(b.x - c.x) + Math.abs(b.z - c.z) > 90 + b.hl * 1.5 || !boxHit(BA, b)) return false; let nx = -OV.nx, nz = -OV.nz; const w = wedge ? (nx * lx + nz * lz) / ld : 0; if (w < 0) { nx -= lx / ld * w; nz -= lz / ld * w; }      // sur une pointe, on ne repousse jamais du côté opposé à la piste
-    const d = Math.min(OV.d, 9), px = OV.px, pz = OV.pz; c.x += nx * d; c.z += nz * d; BA.x = c.x; BA.z = c.z; note(bounceOff(c, nx, nz, px, pz), px, pz, -nx, -nz); return true; };
+    const d = Math.min(OV.d, 9), px = OV.px, pz = OV.pz; c.x += nx * d; c.z += nz * d; BA.x = c.x; BA.z = c.z; note(wallBounce(c, nx, nz, px, pz), px, pz, -nx, -nz); return true; };
   let tip = wedge; const lx = tr.sx[near] - c.x, lz = tr.sz[near] - c.z, ld = Math.hypot(lx, lz) || 1;
   if (m0 > -90 && !bare) for (const b of tr.ends) { if (Math.abs(b.y - c.gy) > 40) continue; BC.x = b.x; BC.z = b.z; BC.c = Math.cos(b.a); BC.s = Math.sin(b.a); BC.hl = b.len / 2 - 1; BC.hw = 5.5; if (fixed(BC)) tip = true; }
   if (tip && !bare && !c.air && Math.hypot(c.vx, c.vz) < 150) {     // coincée sur une pointe : elle glisse vers la piste et se remet dans l'axe, au lieu de rester bloquée
@@ -406,9 +423,9 @@ function wallCollide(c) {
     BC.x = r.x + r.ca * (r.len - 7); BC.z = r.z + r.sa * (r.len - 7); BC.c = r.ca; BC.s = r.sa; BC.hl = 7; BC.hw = r.w / 2; fixed(BC);
   }
   if (hitV > 170 && c.y - c.gy < 30 && c.wallCd <= 0) {
-    c.wallCd = .18; c.cleanT = 0;                // on a touché un mur : la jauge de boost repasse à sa vitesse de recharge normale
+    c.wallCd = .18; c.cleanT = 0; c.pace *= .55;                // on a touché un mur : la jauge de boost repasse à sa vitesse de recharge normale
     puff(hx, c.y + 12, hz, 0xffffff, 4, 120, 3, .3, 100, 500);
-    if (hitV > 215) { if (!damageCar(c, 1.6 + (hitV - 215) * .036, hx, hz) && c.dead <= 0) puff(hx, c.y + 14, hz, 0xffd24a, 4, 160, 2.6, .3, 120, 700); if (hitV > 300) knockBlocks(tr, hx, hz, 30, hnx, hnz, hitV, c.gy); if (c.human) { sfx.crash(); shake = Math.max(shake, .16); } }
+    if (hitV > 240) { if (!damageCar(c, 1.6 + (hitV - 240) * .034, hx, hz) && c.dead <= 0) puff(hx, c.y + 14, hz, 0xffd24a, 4, 160, 2.6, .3, 120, 700); if (hitV > 300) knockBlocks(tr, hx, hz, 30, hnx, hnz, hitV, c.gy); if (c.human) { sfx.crash(); shake = Math.max(shake, .16); } }
     else { if (c.inv <= 0 && c.shield <= 0) showHit(c, hx, hz, .02); if (c.human) sfx.bump(); }
   }
 }
@@ -436,7 +453,7 @@ function trackProgress(c, dt, go) {
   }
   if (np >= 0) { if (np < c.prog - N / 2) c.lap++; else if (np > c.prog + N / 2) c.lap--; c.prog = np; c.offT = 0; }
   const sp = Math.hypot(c.vx, c.vz);
-  if (go && sp < 25 && !c.loop) c.stuckT += dt; else c.stuckT = 0; if (sp > 220) c.revN = 0;
+  if (go && sp < (c.auto ? 25 : 60) && !c.loop) c.stuckT += dt; else c.stuckT = 0; if (sp > 220) c.revN = 0;
   if (c.offT > 2 || (c.auto && c.revN >= 3) || (tr.relief && GND.off && !c.air && c.y < 6)) { if (c.offT <= 2 && GND.off) { stats.falls++; say(c, 'fall'); } pickUp(c, false); return; }
   wrongWay(c, dt, sp);
   if (gstate === 'race' && !c.finished) {
@@ -469,7 +486,7 @@ function stepCar(c, dt, go) {
   c.susV += (-c.sus * 260 - c.susV * 14) * dt; c.sus += c.susV * dt;
   // jauge de boost : elle se remplit seule, et deux fois plus vite après 5 s sans toucher de mur
   c.cleanT += dt;
-  if (go && c.boost <= 0 && c.gauge < 1) { c.gauge = Math.min(1, c.gauge + dt / 15 * (1 + Math.min(1, c.cleanT / 5))); if (c.gauge >= 1 && c.human) { sfx.full(); say(c, 'full'); } }
+  if (go && c.boost <= 0 && c.gauge < 1) { c.gauge = Math.min(1, c.gauge + dt / 15 * (c.pl ? 1 + Math.min(1, c.cleanT / 5) : .85) * (1 + .6 * c.tow)); if (c.gauge >= 1 && c.human) { sfx.full(); say(c, 'full'); } }
 
   let steer = 0, throttle = go ? 1 : 0, fire = false;
   if (c.auto) { const o = aiControl(c, dt, go); steer = o.steer; throttle = o.throttle; fire = o.fire; if (o.boost) useBoost(c); }
@@ -487,11 +504,16 @@ function stepCar(c, dt, go) {
       else {
         // flèches, zones tactiles et clavier : le braquage monte progressivement (petites touches = petites corrections) et revient vite au centre
         const raw = ((i.kr || i.tr) ? 1 : 0) - ((i.kl || i.tl) ? 1 : 0), up = raw !== 0 && raw * c.steerH >= 0;
-        c.steerH += (raw - c.steerH) * Math.min(1, dt * (up ? 7 : 16)); active = raw !== 0;
+        c.steerH += (raw - c.steerH) * Math.min(1, dt * (up ? 7 - 3 * clamp((Math.hypot(c.vx, c.vz) - 300) / 350, 0, 1) : 16));      // plus on va vite, plus le volant est doux active = raw !== 0;
       }
       steer = c.steerH;
       if (i.assist && throttle > 0 && !c.air) { const as = assistSteer(c); steer = active ? clamp(steer + as * .3, -1, 1) : as * .8 + steer * .2; }
     }
+  }
+  // plantée contre un obstacle alors qu'on accélère : elle glisse d'elle-même sur le côté et se remet dans l'axe ; si ça dure, la main la reprend
+  if (!c.auto && go && throttle > 0 && c.stuckT > .45 && !c.air && !c.loop) {
+    const cu = c.cut && tr.cuts[c.cut.k], j = cu ? Math.min(c.cut.j, cu.M - 1) : c.prog, tx = cu ? cu.tx[j] : tr.tx[j], tz = cu ? cu.tz[j] : tr.tz[j], lat = -(c.x - (cu ? cu.sx[j] : tr.sx[j])) * tz + (c.z - (cu ? cu.sz[j] : tr.sz[j])) * tx, room = Math.abs(lat) < (cu ? cu.half : tr.rd[j]) - 40, s = (lat < 0 ? -1 : 1) * (room ? 1 : -1) * 130 * dt;
+    c.x -= tz * s; c.z += tx * s; c.a += clamp(wrapPi(Math.atan2(tz, tx) - c.a), -1, 1) * 3.2 * dt; if (c.stuckT > 3) { c.stuckT = 0; pickUp(c, false); return; }
   }
   if (c.spinOut > 0) steer = 0;
   c.steerV += (steer - c.steerV) * Math.min(1, dt * 10);
@@ -514,20 +536,24 @@ function stepCar(c, dt, go) {
     c.a += (c.spin + steer * .7) * dt; c.spin *= Math.exp(-(tr.relief ? 2.5 : .5) * dt); c.drift = 0; c.tumble += c.tumbleRate * dt; c.vx *= 1 - .12 * dt; c.vz *= 1 - .12 * dt; c.slip = 0;
   } else {
     if (c.tumble) { c.tumble = wrapPi(c.tumble) * Math.exp(-14 * dt); if (Math.abs(c.tumble) < .01) c.tumble = 0; }
-    let grip = tr.def.grip, drag = 1.1 + .3 * Math.abs(steer), accel = 520 * c.power * (1 - .05 * c.stage); const sf = tr.surf[c.prog];
+    let grip = tr.def.grip, drag = 1.1 + .3 * Math.abs(steer), accel = 520 * c.power * (1 - .065 * c.stage); const sf = tr.surf[c.prog];
     if (sf === SURF.sand && !c.cut) { grip *= .78; drag += .1; } else if (sf === SURF.slide) { grip *= .8; c.boost = Math.max(c.boost, .12); c.boostPow = Math.max(c.boostPow, 1.25); }
-    // raccourcis : il faut la jauge pleine pour les traverser à fond ; sinon le terrain freine fortement
     const hit = trackHit(tr, c.x, c.z, tr.relief && !c.cut ? c.prog : undefined, c.gy), hc = hit.cut, hj = hit.j, mainM = hit.mainM, mi = hit.mi;
     if (hc >= 0 && mainM > 4) {
       const cu = tr.cuts[hc];
       if (!c.cut || c.cut.k !== hc) {
-        const fwd = c.vx * cu.tx[hj] + c.vz * cu.tz[hj] > 40 && hj < cu.M * .55, ok = fwd && c.gauge >= .995;
-        c.cut = { k: hc, on: ok, j: hj };
-        if (ok) { c.gauge = Math.max(0, c.gauge - cu.cost); stats.cuts++; say(c, 'cutOk'); if (c.human) sfx.cut(); } else if (fwd) { say(c, 'cutNo'); if (c.human) sfx.deny(); }
+        // raccourci : avec assez de jauge, on le traverse à fond ; sinon on y roule moins vite, d'autant moins qu'il en manque
+        const fwd = c.vx * cu.tx[hj] + c.vz * cu.tz[hj] > 40 && hj < cu.M * .55, e = fwd ? Math.min(1, (c.gauge + .02) / cu.cost) : 0, ok = e >= 1;
+        c.cut = { k: hc, on: ok, j: hj, e }; if (fwd) { c.gauge = Math.max(0, c.gauge - cu.cost); c.cutLap = c.lap; }
+        if (ok) { stats.cuts++; say(c, 'cutOk'); if (c.human) sfx.cut(); } else if (fwd) { say(c, 'cutNo'); if (c.human) sfx.deny(); }
       }
-      if (c.cut.on) { c.boost = Math.max(c.boost, .25); c.boostPow = Math.max(c.boostPow, 1.75); }
-      else { drag += 7; if (sp > 40 && Math.random() < dt * 30) puff(c.x, c.gy + 5, c.z, th.dust, 1, 80, 7, .45, 90, 300); }
+      if (c.cut.on) { c.boost = Math.max(c.boost, .25); c.boostPow = Math.max(c.boostPow, 1.6); }
+      else { const e = c.cut.e || 0; accel *= 1 + .3 * e; drag += tr.cuts[hc].slow * (1 - e); if (sp > 40 && Math.random() < dt * 30) puff(c.x, c.gy + 5, c.z, th.dust, 1, 80, 7, .45, 90, 300); }
     } else if (c.cut && mainM < -14) { c.cut = null; c.prog = mi; }   // revenu sur la piste : on se recale sur le point de piste le plus proche
+    // hors de la route : gravier ou copeaux. On ralentit et ça secoue, mais on garde la main.
+    { const rd = tr.rd[mi], w = tr.half[mi] - rd, f = c.cut || w < 12 ? 0 : clamp((mainM + tr.half[mi] + 16 - rd) / 46, 0, 1); c.off += (f - c.off) * Math.min(1, dt * 20); if (f > 0) { drag += .8 * f; grip *= 1 - .16 * f; if (sp > 140) c.susV += rnd(1) * 420 * f * dt * Math.min(2, sp / 300) * 60 * .1; } }
+    // élan : pied au plancher et volant presque droit, la voiture prend de plus en plus de vitesse ; un virage serré, le gravier ou un choc le font perdre
+    { const st = Math.abs(c.steerV), up = go && throttle > 0 && c.off < .3 && st < .5 && c.spinOut <= 0 && !c.cut; c.pace = clamp(c.pace + dt * (up ? .42 : st > .75 || c.off > .5 || throttle <= 0 ? -.75 : -.1), 0, 1); const b = c.boost > 0 ? .3 : 1; accel *= 1 + PACE * c.pace * b; slipstream(c, dt, sp, fx, fz); accel *= 1 + .16 * c.tow * b; }      // pendant un boost, l'élan compte moins : on ne dépasse pas une vitesse contrôlable
     for (const h of tr.hazards) {
       const dx = c.x - h.x, dz = c.z - h.z; if (dx * dx + dz * dz > h.r * h.r || Math.abs(c.gy - h.y) > 30) continue;
       if (h.kind === 'mud') drag += 2.3; else if (h.kind === 'water') { grip *= tr.relief ? .45 : .2; drag += .4; if (sp > 90) { c.mud = Math.max(0, c.mud - dt * .9); washPoops(c); if (tr.relief) splash(c, h, dt, sp); } } else if (sp > 130) slipOut(c);
@@ -540,13 +566,13 @@ function stepCar(c, dt, go) {
     if (c.spinOut > 0) { grip *= .06; c.a += c.spinDir * 10 * dt; throttle *= .3; }
     if (c.boost > 0) accel *= c.boostPow || 1.9;
     let vf = c.vx * fx + c.vz * fz, vl = -c.vx * fz + c.vz * fx;
-    if (c.boost <= 0 && vf > 470) drag += 1.6;                                     // après un boost, la vitesse retombe vite à la normale
+    if (c.boost <= 0 && vf > 480 * (1 + PACE * c.pace) * (1 + .16 * c.tow)) drag += 1.1;                                     // après un boost, la vitesse retombe vite à la normale
     vf += (accel * throttle - drag * vf - (tr.relief ? tr.grav * c.slope * (c.slope * vf > 0 ? .45 : .8) : 0)) * dt; 
     if (sliding && vf > 100) { const v0 = Math.hypot(vf, vl), b = Math.atan2(vl, vf), k = v0 * (1 - soil.loss * Math.sin(b) ** 2 * dt), nb = b * Math.exp(-soil.slide * grip / tr.def.grip * dt); vf = k * Math.cos(nb); vl = k * Math.sin(nb); }
     else vl *= Math.exp(-(c.align > 0 ? grip * .62 : grip) * dt);
     c.slip = Math.abs(vl); c.slipS = clamp(vl / 260, -1, 1);
     let st = steer; if (c.wheelOff >= 0) st += (c.wheelOff % 2 ? .25 : -.25) * Math.min(1, Math.abs(vf) / 200);
-    const turn = 2.6 - .6 * clamp((Math.abs(vf) - 320) / 320, 0, 1);                 // direction plus douce qu'avant, et un peu moins vive à pleine vitesse
+    const turn = 2.6 - .95 * clamp((Math.abs(vf) - 320) / 400, 0, 1);                 // direction plus douce qu'avant, et un peu moins vive à pleine vitesse
     let yaw = st * turn * clamp(vf / 120, -1, 1);
     if (sliding && vf > 100) {                   // en travers : le braquage choisit l'angle, donc le rayon du virage ; contre-braquer le referme
       const b = Math.atan2(-vl, vf), rate = turn * (.3 + .82 * clamp(st * c.drift, -1, 1)), goal = c.drift * clamp(rate / soil.slide, .1, .84); yaw = soil.slide * b + clamp((goal - b) * 7, -4.5, 4.5);
@@ -597,7 +623,7 @@ function carCollisions() {
     hit(a, jv, ka); hit(b, -jv, kb);
     if (rel < -110) {
       puff(px, a.y + 16, pz, 0xffffff, 5, 130, 3, .3, 100, 500);
-      if (rel < -160) { const dmg = Math.min(9, (-rel - 160) * .03 + 1.5); damageCar(a, dmg, px, pz); damageCar(b, dmg, px, pz); } else for (const q of [a, b]) if (q.inv <= 0 && q.shield <= 0) showHit(q, px, pz, .02);
+      if (rel < -160) { const dmg = Math.min(9, (-rel - 160) * .03 + 1.5); const va = a.vx * nx + a.vz * nz + ka * -jv, vb = -(b.vx * nx + b.vz * nz) + kb * -jv, q = clamp((va - vb) / 400, -1, 1); damageCar(a, dmg * (1.05 - .4 * q), px, pz); damageCar(b, dmg * (1.05 + .4 * q), px, pz); } else for (const q of [a, b]) if (q.inv <= 0 && q.shield <= 0) showHit(q, px, pz, .02);
       if (a.human || b.human) { rel < -210 ? sfx.crash() : sfx.bump(); shake = Math.max(shake, .12); }
     }
   }
@@ -672,12 +698,12 @@ function stepItems(dt, go) {
     }
   }
   if (go && (!NET.on || NET.host) && (wrenchT -= dt) <= 0 && wrenches.length < 2) {   // en ligne, c'est l'hôte qui fait apparaître les croix de réparation
-    wrenchT = 9; const i = Math.floor(Math.random() * track.N), lat = rnd(track.half[i]), x = track.sx[i] - track.tz[i] * lat, z = track.sz[i] + track.tx[i] * lat;
+    wrenchT = 9; const i = Math.floor(Math.random() * track.N), lat = rnd(track.rd[i] * .8), x = track.sx[i] - track.tz[i] * lat, z = track.sz[i] + track.tx[i] * lat;
     if (!track.loops.some(L => Math.hypot(L.x - x, L.z - z) < 260) && !track.noSpawn[i]) { const id = netId(), y = groundY(track, x, z, i); spawnWrench(x, z, id, y); netEv('w', id, x, z, r1(y)); } else wrenchT = .5;
   }
   for (let k = wrenches.length - 1; k >= 0; k--) {
     const w = wrenches[k]; w.vis.rotation.y = simTime * 2.5; w.vis.position.y = w.y + 28 + Math.sin(simTime * 3 + w.x) * 5;
-    for (const c of cars) if (!c.net && c.dead <= 0 && !c.loop && Math.abs(c.y - w.y) < 44 && carDist(c, w.x, w.z) < 15) { repairCar(c, 35); if (c.human) sfx.repair(); netEv('wp', w.id); takeWrench(k); break; }
+    for (const c of cars) if (!c.net && c.dead <= 0 && !c.loop && Math.abs(c.y - w.y) < 44 && carDist(c, w.x, w.z) < 15) { repairCar(c, c.pl ? 35 : 22); if (c.human) sfx.repair(); netEv('wp', w.id); takeWrench(k); break; }
   }
   for (let k = booms.length - 1; k >= 0; k--) { const b = booms[k]; if ((b.t -= dt) <= 0) { booms.splice(k, 1); explode(b.x, b.z, b.y, b.i); } }
 }

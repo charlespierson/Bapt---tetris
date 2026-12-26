@@ -51,6 +51,13 @@ const sfx = {
   cut: () => { tone(300, 1500, .5, 'sawtooth', .2); noise(.6, 600, 4000, .35); }, deny: () => { tone(220, 160, .18, 'square', .22); tone(160, 110, .25, 'square', .22, .16); },
   wreck: () => { noise(1, 1200, 50, .9, 'lowpass'); tone(200, 30, .8, 'sawtooth', .4); }, part: () => { noise(.18, 2500, 500, .35); tone(300, 90, .15, 'square', .2); },
 };
+/* Vent : il monte avec la vitesse. */
+let windNode = null;
+function windSound(k) {
+  if (!actx) return; const t = actx.currentTime;
+  if (!windNode) { if (k <= 0) return; const n = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(); n.buffer = noiseBuf; n.loop = true; f.type = 'bandpass'; f.Q.value = .7; g.gain.value = 0; n.connect(f); f.connect(g); g.connect(masterGain); n.start(); windNode = { f, g }; }
+  windNode.g.gain.setTargetAtTime(.2 * k * k, t, .12); windNode.f.frequency.setTargetAtTime(380 + 1500 * k, t, .15);
+}
 /* Bruit continu des roues qui glissent : souffle sourd dans le sable, râpeux dans la terre, crissement sur un sol dur. */
 let slideNode = null;
 function slideSound(level, kind) {
@@ -62,7 +69,7 @@ function engineSound(list, live) {
   if (!actx) return; const t = actx.currentTime;
   for (let k = 0; k < engines.length; k++) {
     const c = list[k], e = engines[k]; if (!c) { e.g.gain.setTargetAtTime(0, t, .1); continue; }
-    e.o.frequency.setTargetAtTime(70 + Math.hypot(c.vx, c.vz) * .42 + (c.boost > 0 ? 70 : 0) + k * 7, t, .05);
+    e.o.frequency.setTargetAtTime(70 + Math.hypot(c.vx, c.vz) * .46 + (c.boost > 0 ? 70 : 0) + k * 7, t, .05);
     e.g.gain.setTargetAtTime(live && c.dead <= 0 ? (c.human ? .045 : .01) : 0, t, .1);
   }
 }

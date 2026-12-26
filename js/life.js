@@ -84,7 +84,7 @@ function lifeCar(c, dt) {
   if (D && c.y < 70) {
     const dx = c.x - D.x, dz = c.z - D.z, r = Math.hypot(dx, dz);
     if (r < D.R && !c.air) { c.x -= dz * D.w * dt; c.z += dx * D.w * dt; c.a += D.w * dt; }
-    if (r < 130 && carDist(c, D.x, D.z) < D.hub) { const o = D.hub - OV.d, nx = -OV.nx, nz = -OV.nz, px = OV.px, pz = OV.pz; c.x += nx * o; c.z += nz * o; const v = bounceOff(c, nx, nz, px, pz); if (v > 170 && c.wallCd <= 0) { c.wallCd = .2; c.cleanT = 0; if (c.human) sfx.bump(); if (v > 230) damageCar(c, 1.5 + (v - 230) * .03, px, pz); } }
+    if (r < 130 && carDist(c, D.x, D.z) < D.hub) { const o = D.hub - OV.d, nx = -OV.nx, nz = -OV.nz, px = OV.px, pz = OV.pz; c.x += nx * o; c.z += nz * o; const v = wallBounce(c, nx, nz, px, pz); if (v > 170 && c.wallCd <= 0) { c.wallCd = .2; c.cleanT = 0; if (c.human) sfx.bump(); if (v > 230) damageCar(c, 1.5 + (v - 230) * .03, px, pz); } }
   }
   if (tr.walkers.length && c.gy < 40) for (let k = 0; k < tr.walkers.length; k++) {
     const w = tr.walkers[k]; if (Math.abs(c.x - w.x) > 330) continue; const W = walkerAt(w, lifeT), sh = SHOE[w.who], near = c.near || (c.near = []), N = near[k] || (near[k] = { on: false, hit: 0, side: 0, between: false });
@@ -146,7 +146,7 @@ function respawnSpot(c) {
 }
 /* La main peut-elle prendre la voiture là où elle est et la porter jusqu'à p1 sans rien traverser ? Sinon la voiture disparaît dans un nuage, et la main la rapporte du ciel. */
 function openSky(c, p1) {
-  const tr = track; if (!tr.relief) return true; const i = nearestOn(tr, c.x, c.z, c.y).i; if (NEAR.d > tr.half[i] - 62 || walkerNear(c.x, c.z)) return false;      // tout au bord : la main serait dans les plantes
+  const tr = track; if (!tr.relief) { for (let k = 0; k <= 8; k++) if (underArch(tr, c.x + (p1.x - c.x) * k / 8, c.z + (p1.z - c.z) * k / 8)) return false; return true; } const i = nearestOn(tr, c.x, c.z, c.y).i; if (NEAR.d > tr.half[i] - 62 || walkerNear(c.x, c.z)) return false;      // tout au bord : la main serait dans les plantes
   for (let k = 0; k <= 8; k++) { const f = k / 8; if (overhead(tr, c.x + (p1.x - c.x) * f, c.z + (p1.z - c.z) * f, c.y + (p1.y - c.y) * f)) return false; } return true;
 }
 function pickUp(c, drop, wait) {

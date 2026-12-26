@@ -3,7 +3,7 @@
 let renderer = null, scene, sunLight, hemiLight, worldGroup = null, dynGroup = null, groundMat, roadMesh = null, skyMesh = null, spriteMesh = null, maxAniso = 4;
 let blockMesh = null, puffMesh = null, glowMesh = null, skidMesh = null, scorchMesh = null, bumperVis = [], gateVis = [], padTex = null, skidN = 0, scorchN = 0;
 const puffs = [], debris = [], flashes = [], MAXP = 640, MAXSKID = 700, MAXSCORCH = 90, DEBRIS_TRIS = 45000, TOP_TILT = .62;
-const IMG = { ground: [], road: [], sky: [], props: [], sand: [], wood: [] }, TEX = { ground: [], sky: [], props: [] }, FOGC = [], CARART = { body: null, shell: null, shadow: null, wheels: null, mat: null, rad: 14 };
+const IMG = { ground: [], road: [], sky: [], props: [], sand: [], wood: [], run: {} }, TEX = { ground: [], sky: [], props: [] }, FOGC = [], CARART = { body: null, shell: null, shadow: null, wheels: null, mat: null, rad: 14 };
 let pmrem = null, envI = 0, carLite = false; const ENVRT = [];
 const GROUND_SIZE = 90000, GROUND_TILE = 620, SKY_R = 15000, SKY_H = SKY_R * Math.PI / (2688 / 1152);
 const GLOW = new Set([0xff8a1f, 0xffd24a, 0xffcf5a, 0xff9a2a, 0xffffff, 0x9fe8ff, 0x35d873, 0xffc23d, 0x4fd8ff, 0xb57bff]);
@@ -92,7 +92,7 @@ function layOn(o, tr, x, z, i) { if (tr.relief) o.quaternion.premultiply(slopeQu
 /* ---------- sillons ----------
    Une carte en relief de la piste, déroulée : en largeur l'écart au milieu, en longueur l'avancée. Chaque roue qui passe creuse un peu le sol et rejette la terre sur les côtés ;
    plus on repasse au même endroit, plus le sillon est profond. Le matériau de la route s'en sert pour assombrir le creux et éclairer ses bords comme un vrai relief. */
-const RUT = { W: 256, H: 2048, span: 448, h: null, px: null, tex: null, dirty: false, t: 0, off: true };
+const RUT = { W: 256, H: 2048, span: 560, h: null, px: null, tex: null, dirty: false, t: 0, off: true };
 function rutInit() {
   if (RUT.tex) return; const n = RUT.W * RUT.H; RUT.h = new Float32Array(n); RUT.px = new Uint8Array(n).fill(128);
   const t = RUT.tex = new THREE.DataTexture(RUT.px, RUT.W, RUT.H, THREE.LuminanceFormat); t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = maxAniso; t.needsUpdate = true;
@@ -563,15 +563,15 @@ function buildSprites(tr) {
   };
   if (tr.def.deco === 'park') parkSpots(tr, R, put, art); else {
   // à l'intérieur du terrain, à l'écart de la piste
-  for (let k = 0; k < 5000 && spots.length < 110; k++) {
+  for (let k = 0; k < 6000 && spots.length < 170; k++) {
     const x = 40 + R() * (WW - 80), z = 40 + R() * (WH - 80), ki = bag[Math.floor(R() * bag.length)], s = art[ki], sc = .85 + R() * .4, w = s.h * sc * s.ar;
     if (trackHit(tr, x, z).m < 70 + w * .5 || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 + 40) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 280)) continue;
     put(x, z, ki, sc);
   }
   // une ceinture de grands décors tout autour, pour fermer l'horizon
   const P = 2 * (WW + WH);
-  for (let k = 0; k < 96; k++) {
-    let d = (k + R() * .7) / 96 * P, off = 150 + R() * 620, x, z;
+  for (let k = 0; k < 130; k++) {
+    let d = (k + R() * .7) / 130 * P, off = 150 + R() * 620, x, z;
     if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); }
     put(x, z, R() < .7 ? 0 : bag[Math.floor(R() * bag.length)], 1.1 + R() * .8);
   }
@@ -584,6 +584,65 @@ function buildSprites(tr) {
   sm.userData.own = true; sm.renderOrder = 2; worldGroup.add(sm);
 }
 
+/* ---------- bords de piste : gravier, vibreurs, fanions, chevrons, portiques ---------- */
+const RUNTEX = {};
+/* Matière de la bande de dégagement : gravier teinté selon le décor, copeaux de bois sur l'aire de jeux. */
+function runMat(tr) {
+  const park = tr.def.deco === 'park', kind = park ? 'chips' : 'gravel', m = new THREE.MeshLambertMaterial({ color: tr.def.theme.run || 0xffffff, vertexColors: true, transparent: park, depthWrite: !park, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  m.userData.kind = kind; runTexture(m, tr); return rutMat(m, park ? 'dirt' : 'pale', tr.L);
+}
+function runTexture(m, tr) {
+  const k = m.userData.kind, im = IMG.run[k], id = k + (im ? 1 : 0); if (m.userData.id === id) return; m.userData.id = id;
+  if (!RUNTEX[id]) { if (im) { const t = RUNTEX[id] = new THREE.Texture(im); t.anisotropy = maxAniso; t.needsUpdate = true; } else RUNTEX[id] = canvasTex(256, 256, (c, W, H) => { const R = seeded(31); c.fillStyle = k === 'chips' ? '#a56f3b' : '#b3a68e'; c.fillRect(0, 0, W, H); for (let q = 0; q < 2600; q++) { c.fillStyle = R() < .5 ? 'rgba(40,28,16,.22)' : 'rgba(255,248,230,.3)'; c.fillRect(R() * W, R() * H, 2 + R() * 4, 2 + R() * 3); } }); RUNTEX[id].wrapS = RUNTEX[id].wrapT = THREE.RepeatWrapping; }
+  m.map = RUNTEX[id]; m.needsUpdate = true;
+}
+/* Courbure signée de la piste au point i (positive : elle tourne à droite). */
+function bendAt(tr, i) { const N = tr.N, p = (i - 9 + N) % N, q = (i + 9) % N; return Math.atan2(tr.tx[p] * tr.tz[q] - tr.tz[p] * tr.tx[q], tr.tx[p] * tr.tx[q] + tr.tz[p] * tr.tz[q]) / (18 * tr.L / N); }
+let runMesh = [];
+function buildEdges(tr) {
+  const N = tr.N, step = tr.L / N, park = tr.def.deco === 'park', mat = runMat(tr), run = i => tr.half[i] - tr.rd[i], tile = tr.L / Math.round(tr.L / 270), th = tr.def.theme; runMesh = [];
+  for (const [i0, n] of runsOf(tr, i => run(i) > 3 && (!park || tr.surf[i] === SURF.dirt))) for (const s of [-1, 1]) {
+    const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => { const a = tr.rd[i] - 34, b = tr.half[i] + 9, o = b + 46 + 9 * Math.sin(i * .7) + 7 * Math.sin(i * .31), C = [[a, .42, a / tile, 1], [b, .42, b / tile, 1]]; if (park) C.push([o, .3, o / tile, 0]); return s > 0 ? C : C.reverse().map(q => [-q[0], q[1], -q[2], q[3]]); }, tile), mat), false); m.renderOrder = -4; worldGroup.add(m); runMesh.push(m);
+  }
+  // vibreurs : bandes de couleur au bord de la route, dans les virages
+  const cols = park ? ['#f6b40e', '#2a66c4'] : tr.def.style === 'asphalt' ? ['#e23b3b', '#f6f4ee'] : ['#d8332f', '#f3efe4'], kt = canvasTex(32, 64, (c, W, H) => { c.fillStyle = cols[0]; c.fillRect(0, 0, W, H / 2); c.fillStyle = cols[1]; c.fillRect(0, H / 2, W, H / 2); const R = seeded(9); for (let q = 0; q < 260; q++) { c.fillStyle = R() < .6 ? 'rgba(70,45,25,.16)' : 'rgba(255,255,255,.12)'; c.fillRect(R() * W, R() * H, 1 + R() * 4, 1 + R() * 3); } }); kt.wrapS = kt.wrapT = THREE.RepeatWrapping;
+  const km = new THREE.MeshLambertMaterial({ map: kt, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), turn = new Uint8Array(N); for (let i = 0; i < N; i++) if (Math.abs(bendAt(tr, i)) > 1 / 1500) for (let k = -10; k <= 10; k++) turn[(i + k + N) % N] = 1;
+  for (const [i0, n] of runsOf(tr, i => turn[i] && run(i) > 18 && tr.surf[i] !== SURF.wood && tr.surf[i] !== SURF.slide)) if (n > 12) for (const s of [-1, 1]) {
+    const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => { const a = tr.rd[i] - 5, C = [[a, .9, 0], [a + 9, 2.6, .4], [a + 24, 1, 1]]; return s > 0 ? C : C.reverse().map(q => [-q[0], q[1], q[2]]); }, 92), km), false); m.userData.km = true; m.renderOrder = -1; worldGroup.add(m);
+  }
+  // fanions le long des lignes droites : ils défilent et donnent la vitesse ; chevrons à l'extérieur des virages
+  const flags = [], signs = [], clear = (x, z, r) => trackHit(tr, x, z).m > r && !inWalk(tr, x, z, r) && !tr.arches.some(A => Math.hypot(A.x - x, A.z - z) < A.w + 60) && !(tr.swing && Math.abs(x - tr.swing.x) < 260) && !(tr.disc && Math.hypot(x - tr.disc.x, z - tr.disc.z) < 420) && x > -60 && z > -60;
+  for (let i = 0; i < N; i += 24) {
+    if ((park && tr.surf[i] !== SURF.dirt) || tr.sy[i] > 1) continue; const b = bendAt(tr, i), straight = Math.abs(b) < 1 / 1600;
+    for (const s of [-1, 1]) { const w = (tr.half[i] + 30) * s, x = tr.sx[i] - tr.tz[i] * w, z = tr.sz[i] + tr.tx[i] * w; if (!clear(x, z, 17)) continue; if (straight) flags.push([x, z, i, s]); else if (s * b < 0 && Math.abs(b) > 1 / 1200) signs.push([x, z, Math.atan2(tr.tz[i], tr.tx[i]), s]); }
+  }
+  if (flags.length) {
+    const g = flagGeo(), F = own(new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), flags.length), false, false); F.frustumCulled = false;
+    flags.forEach(([x, z, i], k) => { F.setMatrixAt(k, _m.compose(_p.set(x, 0, z), _q.setFromEuler(_e.set(0, -Math.atan2(tr.tz[i], tr.tx[i]) + .25 * Math.sin(k * 2.1), 0)), _s.set(1, 1, 1))); F.setColorAt(k, _c.set([0xe5383b, 0xf6b40e, 0x2f6fed, 0x2fb26a][(i / 24 | 0) % 4])); }); worldGroup.add(F);
+  }
+  if (signs.length) for (const s of [-1, 1]) {
+    const L = signs.filter(q => q[3] === s); if (!L.length) continue; const t = matCache['chev' + s] || (matCache['chev' + s] = canvasTex(256, 128, (c, W, H) => { c.fillStyle = '#f6f4ee'; c.fillRect(0, 0, W, H); c.save(); if (s > 0) { c.translate(W, 0); c.scale(-1, 1); } c.fillStyle = '#d8262b'; for (const x of [28, 100, 172]) { c.beginPath(); c.moveTo(x, 14); c.lineTo(x + 30, 14); c.lineTo(x + 66, H / 2); c.lineTo(x + 30, H - 14); c.lineTo(x, H - 14); c.lineTo(x + 36, H / 2); c.closePath(); c.fill(); } c.restore(); c.strokeStyle = '#23262e'; c.lineWidth = 6; c.strokeRect(3, 3, W - 6, H - 6); }));
+    const M = own(new THREE.InstancedMesh(new THREE.PlaneGeometry(104, 50), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }), L.length), true, false), P = own(new THREE.InstancedMesh(new THREE.CylinderGeometry(3.4, 3.4, 62, 6), lam(0x4a4d55), L.length * 2), false, false); M.frustumCulled = P.frustumCulled = false;
+    L.forEach(([x, z, a], k) => { const r = -a - Math.PI / 2; M.setMatrixAt(k, _m.compose(_p.set(x, 62, z), _q.setFromEuler(_e.set(0, r, 0)), _s.set(1, 1, 1))); for (const e of [0, 1]) P.setMatrixAt(k * 2 + e, _m.compose(_p.set(x + Math.cos(r) * (e ? 38 : -38) + Math.cos(a) * 5, 31, z - Math.sin(r) * (e ? 38 : -38) + Math.sin(a) * 5), _q.set(0, 0, 0, 1), _s.set(1, 1, 1))); }); worldGroup.add(M, P);
+  }
+  tr.arches.forEach((A, k) => worldGroup.add(makeArch(A, k)));
+}
+/* Un fanion : un mât blanc et un triangle de tissu (teinté par la couleur de l'objet). */
+function flagGeo() {
+  const pos = [], col = [], add = (P, c) => { for (const p of P) { pos.push(...p); col.push(c, c, c); } }, r = 2.6, h = 104;
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, b = a + Math.PI / 2, p = [Math.cos(a) * r, 0, Math.sin(a) * r], q = [Math.cos(b) * r, 0, Math.sin(b) * r]; add([p, q, [q[0], h, q[2]], p, [q[0], h, q[2]], [p[0], h, p[2]]], .95); }
+  add([[0, h, 0], [0, h - 34, 0], [-52, h - 17, 7]], 1); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+}
+/* Portique : deux mâts gonflables et une banderole au-dessus de la piste. */
+function makeArch(A, k) {
+  const col = [0xe5383b, 0x2f6fed, 0x2fb26a][k % 3], css = ['#b81f26', '#1f4fb8', '#1c8a4d'][k % 3], g = new THREE.Group(), solid = new THREE.Group(); g.position.set(A.x, 0, A.z); g.rotation.y = -A.a;
+  for (const s of [-1, 1]) { solid.add(cylMesh(13, 17, A.h, 12, lam(col), 0, A.h / 2, s * A.w)); for (const y of [.25, .55, .85]) solid.add(cylMesh(16.5, 17.5, 9, 12, lam(0xf6f4ee), 0, A.h * y, s * A.w)); }
+  const t = matCache['arch' + k % 3] || (matCache['arch' + k % 3] = canvasTex(1024, 96, (c, W, H) => { c.fillStyle = css; c.fillRect(0, 0, W, H); for (const x0 of [0, W - 128]) for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { c.fillStyle = (i + j) % 2 ? '#16181f' : '#f7f7f2'; c.fillRect(x0 + i * 32, j * 32, 32, 32); } c.fillStyle = '#fff'; c.font = '900 62px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MINI  BOLIDES', W / 2, H / 2 + 4); }));
+  const lm = new THREE.MeshLambertMaterial({ map: t }), cl = lam(col); for (const s of [-1, 1]) { const b = own(new THREE.Mesh(new THREE.PlaneGeometry(2 * A.w - 20, 56), lm), false, false); b.position.set(s * 8.2, A.h - 14, 0); b.rotation.y = s * Math.PI / 2; g.add(b); }
+  solid.add(boxMesh(16, 58, 2 * A.w - 20, cl, 0, A.h - 14, 0)); const M = merged(solid); M.userData.own = true; g.add(M);      // tout le portique en une seule pièce : moins d'ordres de dessin pour le téléphone
+  return shadowed(g);
+}
+
 /* ---------- construction du monde d'un décor ---------- */
 function disposeGroup(g) { g.traverse(o => { if (o.isMesh && (o.userData.own || o.isInstancedMesh)) o.geometry.dispose(); }); }
 /* Applique les images du décor à mesure qu'elles arrivent (sol, route, ciel, décors peints). Sans elles, le jeu garde des couleurs unies. */
@@ -591,6 +650,7 @@ function refreshTextures(tr) {
   const i = tr.index, th = tr.def.theme;
   if (IMG.ground[i] && !TEX.ground[i]) { const t = new THREE.Texture(IMG.ground[i]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(GROUND_SIZE / GROUND_TILE, GROUND_SIZE / GROUND_TILE); t.anisotropy = maxAniso; t.needsUpdate = true; TEX.ground[i] = t; }
   groundMat.map = TEX.ground[i] || null; groundMat.color.set(TEX.ground[i] ? th.groundTint || 0xffffff : th.ground); groundMat.needsUpdate = true;
+  for (const m of runMesh) runTexture(m.material, tr);
   if (tr.def.deco === 'park') parkTextures(tr); else if (roadMesh) { if (roadMesh.material.map) roadMesh.material.map.dispose(); roadMesh.material.map = makeRoadTex(tr); roadMesh.material.needsUpdate = true; }
   if (IMG.sky[i] && !TEX.sky[i]) {
     const t = new THREE.Texture(IMG.sky[i]); t.wrapS = THREE.MirroredRepeatWrapping; t.repeat.set(2, 1); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; TEX.sky[i] = t;
@@ -615,9 +675,10 @@ function loadTrackWorld(tr) {
   // route et raccourcis : des rubans posés sur le sol
   const step = tr.L / tr.N, vLen = tr.L / (2 * Math.round(tr.L / 560));
   if (tr.def.deco === 'park') { roadMesh = null; buildPark(tr); } else {
-  roadMesh = new THREE.Mesh(stripGeo(tr.N, true, tr.sx, tr.sz, tr.tx, tr.tz, tr.half, .7, step, vLen, tr), rutMat(new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), tr.def.key === 'parking' ? 'road' : tr.def.key === 'garden' ? 'pale' : 'dirt', tr.L));
+  roadMesh = new THREE.Mesh(stripGeo(tr.N, true, tr.sx, tr.sz, tr.tx, tr.tz, tr.rd, .7, step, vLen, tr), rutMat(new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), tr.def.key === 'parking' ? 'road' : tr.def.key === 'garden' ? 'pale' : 'dirt', tr.L));
   roadMesh.receiveShadow = true; roadMesh.userData.own = true; worldGroup.add(roadMesh);
   }
+  buildEdges(tr);
   const cutMat = new THREE.MeshLambertMaterial({ map: makeCutTex(tr), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   gateVis = [];
   for (const cu of tr.cuts) {
@@ -626,7 +687,7 @@ function loadTrackWorld(tr) {
   }
   const chk = matCache.chk || (matCache.chk = canvasTex(32, 160, (c, W, H) => { for (let r = 0; r < 10; r++) for (let k = 0; k < 2; k++) { c.fillStyle = (r + k) % 2 ? '#1c1c22' : '#f7f7f2'; c.fillRect(k * 16, r * 16, 16, 16); } }));
   chk.magFilter = THREE.NearestFilter;
-  worldGroup.add(flatMesh(chk, 40, tr.half[0] * 2, tr.sx[0], tr.sz[0], Math.atan2(tr.tz[0], tr.tx[0]), 1));
+  worldGroup.add(flatMesh(chk, 40, tr.rd[0] * 2, tr.sx[0], tr.sz[0], Math.atan2(tr.tz[0], tr.tx[0]), 1));
   padTex = matCache.padTex || (matCache.padTex = canvasTex(128, 64, (c, W, H) => { c.fillStyle = '#10b6f2'; c.fillRect(0, 0, W, H); c.fillStyle = '#fffbe0'; for (let x = 6; x < W; x += 43) { c.beginPath(); c.moveTo(x, 6); c.lineTo(x + 20, H / 2); c.lineTo(x, H - 6); c.lineTo(x + 11, H - 6); c.lineTo(x + 31, H / 2); c.lineTo(x + 11, 6); c.closePath(); c.fill(); } }));
   padTex.wrapS = THREE.RepeatWrapping;
   for (const p of tr.pads) worldGroup.add(layOn(flatMesh(padTex, p.len, p.w, p.x, p.z, p.a, p.y + 1), tr, p.x, p.z, p.i));
@@ -717,26 +778,29 @@ function placeCamera(V, c, mode, dt, snap) {
     const tH = Math.tan(cam.fov * Math.PI / 360) * asp, D = 560 / tH, lx = st.x + c.vx * .35, lz = st.z + c.vz * .35;
     cam.position.set(lx, D * Math.cos(TOP_TILT) + st.y, lz + D * Math.sin(TOP_TILT)); cam.up.set(0, 1, 0); cam.lookAt(lx, st.y, lz);
   } else {
-    setFov(cam, 58, 54, asp);
+    // plus on va vite, plus le champ s'élargit, plus la caméra descend et se rapproche ; elle prend du retard quand la voiture bondit
+    const vk = clamp((sp - 340) / 520, 0, 1) * (c.loop ? .4 : 1); st.k = snap || st.k === undefined ? vk : st.k + (vk - st.k) * (1 - Math.exp(-dt * 3.2)); st.sp = snap || st.sp === undefined ? sp : st.sp + (sp - st.sp) * (1 - Math.exp(-dt * 2.2)); const K = st.k, kick = clamp((sp - st.sp) * .16, -26, 46);
+    setFov(cam, 58 + 20 * K, 54 + 17 * K, asp);
     const fwd = c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a);
     let want = c.loop ? c.loop.L.a : (sp > 110 && fwd > 0) ? Math.atan2(c.vz, c.vx) : c.a;   // la caméra suit la trajectoire : elle reste calme pendant un tête-à-queue
     let d = want - st.a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU;
     st.a = snap ? want : st.a + d * (1 - Math.exp(-dt * 5.5));
-    const near = mode === 'near', dist = near ? 235 : 390, h = near ? 104 : 190, ahead = near ? 140 : 170, ca = Math.cos(st.a), sa = Math.sin(st.a), cy = Math.min(c.y, 220) * .55;
+    const near = mode === 'near', dist = (near ? 235 : 390) * (1 - .2 * K) + kick, h = (near ? 104 : 190) * (1 - .2 * K), ahead = near ? 140 : 170, ca = Math.cos(st.a), sa = Math.sin(st.a), cy = Math.min(c.y, 220) * .55;
     if (track.relief) {
       const s = st.p < 0 ? st.p * .95 : st.p * .55; let px = st.x - ca * dist, pz = st.z - sa * dist, py = st.y + h - s * dist;
       const fl = groundY(track, px, pz, c.prog); st.f = snap || !(st.f > fl) ? fl : fl + (st.f - fl) * Math.exp(-dt * 5); py = Math.max(py, st.f + 52);     // jamais sous le tablier, même quand la voiture en tombe
       cam.position.set(px, py, pz); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead);
     } else { cam.position.set(st.x - ca * dist, h + cy, st.z - sa * dist); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + cy, st.z + sa * ahead); }
   }
+  if (mode !== 'top' && c.dead <= 0 && !c.air) { const j = (c.boost > 0 ? .0016 : 0) + .0022 * c.off * Math.min(1, sp / 300) + .0009 * (st.k || 0); if (j > 0) { cam.rotateX(j * Math.sin(simTime * 71)); cam.rotateZ(j * Math.sin(simTime * 53 + 1)); } }
   if (V.flip) cam.rotateZ(Math.PI);
   V.fx = st.x; V.fz = st.z; V.fy = st.y; V.sb = 720;
 }
 /* Vue d'ensemble qui tourne lentement autour du circuit (derrière le menu). */
 function overviewCamera(V, time) {
   const cam = V.cam; setFov(cam, 50, 40, V.w / V.h); const a = time * .06 + 1.2;
-  cam.position.set(WW / 2 + Math.cos(a) * 2500, 1500, WH / 2 + Math.sin(a) * 1900); cam.up.set(0, 1, 0); cam.lookAt(WW / 2, 0, WH / 2);
-  V.fx = WW / 2; V.fz = WH / 2; V.fy = 0; V.sb = 2300;
+  cam.position.set(WW / 2 + Math.cos(a) * 3700, 2150, WH / 2 + Math.sin(a) * 2500); cam.up.set(0, 1, 0); cam.lookAt(WW / 2, 0, WH / 2);
+  V.fx = WW / 2; V.fz = WH / 2; V.fy = 0; V.sb = 3500;
 }
 /* Un looping placé entre la caméra et la voiture du joueur s'efface à moitié : on ne perd jamais sa voiture de vue. */
 function fadeLoops(V) {

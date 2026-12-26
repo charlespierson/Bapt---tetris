@@ -1,7 +1,7 @@
 'use strict';
 /* Les circuits. LAYOUT : un grand tracé large et plat, joué dans quatre décors. PARK : l'aire de jeux, un tracé en relief
    (spirale en bois, toboggan, bac à sable, tourniquet, pont, planche à bascule) avec ses propres obstacles. */
-const WW = 4400, WH = 2500, STEP = 1 / 120, TAU = Math.PI * 2, GRAV = 1300;
+const WW = 7000, WH = 2900, STEP = 1 / 120, TAU = Math.PI * 2, GRAV = 1300;
 const CAR_HL = 47, CAR_HW = 35, AXLE = 30.4;     // forme de choc d'une voiture : un rectangle aux mesures du modèle affiché (demi-longueur, demi-largeur) ; AXLE = distance du centre aux essieux
 const CAR_COLORS = [
   { fr: 'rouge', en: 'red', hex: 0xe5383b, css: '#e5383b' }, { fr: 'bleu', en: 'blue', hex: 0x2f6fed, css: '#2f6fed' },
@@ -14,92 +14,95 @@ const NEAR = { d: 0, i: 0 }, HIT = { m: 0, mainM: 0, mi: 0, d: 0, x: 0, z: 0, cu
 
 function seeded(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-/* Tracé principal, dans le sens des aiguilles d'une montre. Les éléments sont posés par coordonnées : ils s'accrochent
-   au point le plus proche du tracé (lat = décalage vers la droite du pilote). */
+/* Un arc de cercle : centre, rayon, angles en degrés (0 = à droite, 90 = en bas), n = nombre de points après le premier. */
+function arc(cx, cz, r, a0, a1, n) { const out = []; for (let k = 0; k <= n; k++) { const a = (a0 + (a1 - a0) * k / n) * Math.PI / 180; out.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]); } return out; }
+/* Des points alignés, du premier au dernier compris. */
+function line(x0, z0, x1, z1, n) { const out = []; for (let k = 0; k <= n; k++) out.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]); return out; }
+
+/* Tracé principal, dans le sens des aiguilles d'une montre : une très longue ligne droite, de grandes courbes qui se prennent à fond, une épingle large.
+   half = demi-largeur de la route ; run = largeur de la bande de gravier de chaque côté, avant le mur (réduite toute seule là où la place manque).
+   Les éléments sont posés par coordonnées : ils s'accrochent au point le plus proche du tracé (lat = décalage vers la droite du pilote). */
 const LAYOUT = {
-  half: 150,
+  half: 150, run: 115,
   pts: [
-    [1000, 260], [1500, 260], [2000, 260], [2500, 260],                                                            // ligne droite du départ (looping)
-    [2850, 300], [3180, 470], [3500, 520], [3800, 470], [3998, 552], [4080, 750],                                   // un S très ouvert, puis le virage vers le sud
-    [4004, 934], [3820, 1010], [3700, 1010], [3516, 1086], [3440, 1270], [3440, 1350], [3516, 1534], [3700, 1610], [3820, 1610], [4004, 1686], [4080, 1870],   // boucle 1
-    [3992, 2152], [3780, 2240], [3400, 2240],                                                                       // virage, tremplin
-    [3000, 2240], [2816, 2164], [2740, 1980], [2740, 1740], [2740, 1500], [2664, 1316], [2480, 1240], [2380, 1240], [2196, 1316], [2120, 1500], [2120, 1740], [2120, 1980], [2044, 2164], [1860, 2240],   // boucle 2
-    [1450, 2240], [1040, 2240], [620, 2240], [408, 2152],                                                           // ligne droite du bas, virage
-    [320, 1910], [396, 1696], [580, 1620], [1000, 1620], [1420, 1620], [1604, 1544], [1680, 1360], [1680, 1230], [1680, 1100], [1604, 916], [1420, 840], [1000, 840], [580, 840], [396, 764], [320, 570],   // boucle 3
-    [408, 348], [620, 260],
+    ...line(2100, 390, 5600, 390, 7),                                                      // la grande ligne droite
+    ...arc(5980, 1090, 700, -90, 50, 5), [6005, 1983],                                      // grande courbe de droite, puis descente en diagonale
+    ...arc(5002, 1640, 900, 50, 90, 2), [4450, 2540],                                       // ligne droite du bas
+    ...arc(3950, 2110, 430, 90, 180, 3), ...arc(3090, 1700, 430, 0, -180, 6), ...arc(2230, 2110, 430, 0, 90, 3),       // l'épingle
+    [1900, 2540], [1450, 2540], ...arc(1000, 1900, 640, 90, 180, 4), [360, 1460], ...arc(1000, 1030, 640, 180, 270, 4), [1550, 390],
   ],
-  wide: [{ p: [1640, 260], len: 560, extra: 66 }, { p: [1000, 2240], len: 320, extra: 40 }],
+  wide: [],
   /* Looping : on y entre par la voie de gauche, on en sort encore plus à gauche ; la voie de droite permet de passer à côté. */
-  loops: [{ p: [1560, 260], lat: -34 }],
-  pads: [{ p: [1250, 260], lat: -34 }, { p: [1000, 840], lat: 0 }],
-  ramps: [{ p: [3560, 2240], w: 200 }],
-  /* Peu d'obstacles, et tous sur les côtés : le milieu de la piste reste libre. */
-  bumpers: [{ p: [1150, 2240], lat: -122 }, { p: [850, 2240], lat: 122 }],
-  boxes: [[2500, 260], [3760, 1610], [1500, 2240], [1000, 1620]],
-  hazards: [{ p: [3440, 1310], lat: 62, r: 48 }, { p: [2430, 1240], lat: -62, r: 48 }],
-  props: [{ p: [3998, 552], lat: -112, kind: 'tyre' }, { p: [2740, 1700], lat: 110, kind: 'crate' }, { p: [2120, 1700], lat: -110, kind: 'barrel' }, { p: [1680, 1230], lat: 110, kind: 'crate' }, { p: [1100, 1620], lat: -110, kind: 'cone' }],
-  /* Raccourcis : ils coupent tout droit à travers l'intérieur d'une boucle. cost = part de la jauge de boost consommée. */
+  loops: [{ p: [360, 1500], lat: -34 }],
+  pads: [{ p: [2700, 390], lat: -62 }, { p: [4350, 390], lat: 62 }, { p: [1500, 2540], lat: 0 }],
+  ramps: [{ p: [3450, 390], w: 200 }],
+  /* La route est libre : ce qui peut gêner est dans le gravier, au bord. */
+  bumpers: [{ p: [3490, 1560], lat: 212 }, { p: [2690, 1560], lat: 212 }],
+  boxes: [[3000, 390], [4700, 2540], [3090, 1270], [420, 800]],
+  hazards: [{ p: [5900, 2070], lat: 84, r: 48 }, { p: [420, 2180], lat: -84, r: 48 }],
+  props: [{ p: [6680, 1090], lat: -205, kind: 'tyre' }, { p: [3520, 1900], lat: 200, kind: 'crate' }, { p: [2660, 1900], lat: -200, kind: 'barrel' }, { p: [5300, 390], lat: 205, kind: 'cone' }, { p: [1250, 2540], lat: -200, kind: 'crate' }],
+  arches: [[2350, 390], [5000, 390], [1700, 2540]],
+  /* Raccourcis : ils coupent par l'intérieur. cost = part de la jauge de boost consommée ; avec moins que ça, on y roule moins vite.
+     slow = freinage quand la jauge est vide, réglé pour que le raccourci vide fasse à peu près jeu égal avec la piste : on n'y perd jamais beaucoup. */
   cuts: [
-    { pts: [[4080, 720], [4080, 1920]], cost: .5 },
-    { pts: [[3040, 2240], [1820, 2240]], cost: .75 },
-    { pts: [[320, 1920], [320, 540]], cost: 1 },
+    { pts: [[5250, 390], [5560, 565], [5750, 900], [5750, 1350], [5560, 1800], [5260, 2200], [4900, 2500]], cost: .5 },
+    { pts: [[3990, 2540], [2190, 2540]], cost: 1, slow: 1.7 },
+    { pts: [[1790, 2540], [1410, 2380], [1200, 2000], [1160, 1465], [1200, 930], [1410, 550], [1790, 390]], cost: .75, slow: 1.4 },
   ],
 };
 
 /* L'aire de jeux. Chaque point : [x, z, hauteur, surface, demi-largeur] ; surface et demi-largeur valent jusqu'au prochain changement.
    La piste passe au-dessus d'elle-même deux fois : dans la spirale et sur le pont. */
 const PARK = (() => {
-  const spiral = []; for (let d = 30; d <= 330; d += 30) { const a = d * Math.PI / 180; spiral.push([2200 + 330 * Math.sin(a), 700 - 330 * Math.cos(a), Math.max(0, 440 * (d - 14) / 336)]); }
+  const spiral = []; for (let d = 30; d <= 330; d += 30) { const a = d * Math.PI / 180; spiral.push([4600 + 330 * Math.sin(a), 700 - 330 * Math.cos(a), Math.max(0, 440 * (d - 14) / 336)]); }
   return {
-    half: 150, grav: 850,
+    half: 150, run: 100, grav: 850,
     pts: [
-      [1000, 370, 0, 'dirt', 150], [1350, 370], [1700, 370], [1980, 370, 0], [2200, 370, 0, 'wood', 118], ...spiral, [2200, 370, 440], [2340, 370, 446], [2440, 370, 446, 'slide', 112],   // départ, spirale, plateforme
-      [2520, 370, 418], [2780, 370, 262], [3040, 370, 106], [3150, 370, 48], [3225, 370, 40], [3300, 370, 58, 'sand', 112],                                          // toboggan géant, petit tremplin au bout
-      [3420, 370, 0, 'sand', 150], [3700, 378, 0, 'sand', 175], [3950, 440, 0], [4105, 600, 0], [4150, 800, 0], [4090, 1000, 0], [3960, 1150, 0], [3895, 1290, 0, 'dirt', 150],                              // bac à sable
-      [3880, 1450], [3880, 1700], [3835, 1900], [3690, 2060], [3450, 2110], [3100, 2110], [2800, 2110], [2480, 2100], [2220, 2010], [1990, 1840], [1750, 1722], [1500, 1700],     // tourniquet, balançoire, S
-      [1100, 1700], [760, 1700], [560, 1700], [369, 1779], [290, 1970], [369, 2161], [560, 2240], [740, 2240, 0, 'wood', 124],                                       // sous le pont, boucle à gauche
-      [900, 2240, 40], [1020, 2240, 74], [1147, 2215, 110], [1253, 2143, 146], [1325, 2037, 182], [1350, 1910, 214], [1350, 1830, 230], [1350, 1580, 230],           // rampe du pont
-      [1350, 1400, 132], [1350, 1180, 12, 'dirt', 150], [1350, 1050, 0], [1274, 866, 0], [1090, 790, 0], [800, 790], [490, 790], [341.5, 728.5], [280, 580], [341.5, 431.5], [490, 370], [740, 370],
+      [2350, 370, 0, 'dirt', 150], [2850, 370], [3350, 370], [3850, 370], [4380, 370, 0], [4600, 370, 0, 'wood', 118], ...spiral, [4600, 370, 440], [4740, 370, 446], [4840, 370, 446, 'slide', 112],   // ligne droite du départ, spirale, plateforme
+      [4920, 370, 418], [5180, 370, 262], [5440, 370, 106], [5550, 370, 48], [5625, 370, 40], [5700, 370, 58, 'sand', 112],                                          // toboggan géant, petit tremplin au bout
+      [5820, 370, 0, 'sand', 150], [6100, 378, 0, 'sand', 175], [6350, 440, 0], [6505, 600, 0], [6550, 800, 0], [6490, 1000, 0], [6360, 1150, 0], [6295, 1290, 0, 'dirt', 150],                              // bac à sable
+      [6280, 1450], [6280, 1700], [6235, 1900], [6090, 2060], [5850, 2110], [5500, 2110], [5200, 2110], [4800, 2085], [4350, 1960], [3900, 1870], [3450, 1870], [3000, 1960], [2550, 2050], [2100, 2060],     // tourniquet, balançoire, grand S qui se prend à fond
+      [1600, 2060], [1100, 2060], [810, 2060], [619, 2139], [540, 2330], [619, 2521], [810, 2600], [990, 2600, 0, 'wood', 124],                                       // ligne droite sous le pont, boucle à gauche
+      [1150, 2600, 40], [1270, 2600, 74], [1397, 2575, 110], [1503, 2503, 146], [1575, 2397, 182], [1600, 2270, 214], [1600, 2190, 230], [1600, 1940, 230],           // rampe du pont
+      [1600, 1760, 132], [1600, 1540, 12, 'dirt', 150], [1600, 1410, 0], [1524, 1226, 0], [1340, 1150, 0], [1050, 1150], [760, 1150], [484, 1036], [370, 760], [484, 484], [760, 370], [1250, 370], [1800, 370],      // grand virage relevé, retour sur la ligne droite
     ],
-    lip: [[3300, 370, 58]],                      // la piste s'arrête net ici : on s'envole
-    bumps: [{ p: [4146, 740], h: 26, len: 118 }, { p: [4112, 965], h: 27, len: 118 }, { p: [3920, 1225], h: 28, len: 112 }],   // dunes, puis le rebord du bac
-    open: (x, z, y) => y > 92 && x > 1200 && x < 1500 && z > 1300 && z < 1870,             // le haut du pont n'a pas de garde-corps
-    bank: (x, z, y) => Math.abs(Math.hypot(x - 2200, z - 700) - 330) < 60 && y > 20 && y < 425 ? -.11 : 0,
-    wide: [{ p: [3880, 1700], len: 330, extra: 112 }],
+    lip: [[5700, 370, 58]],                      // la piste s'arrête net ici : on s'envole
+    bumps: [{ p: [6546, 740], h: 26, len: 118 }, { p: [6512, 965], h: 27, len: 118 }, { p: [6320, 1225], h: 28, len: 112 }],   // dunes, puis le rebord du bac
+    open: (x, z, y) => y > 92 && x > 1450 && x < 1750 && z > 1660 && z < 2230,             // le haut du pont n'a pas de garde-corps
+    bank: (x, z, y) => Math.abs(Math.hypot(x - 4600, z - 700) - 330) < 60 && y > 20 && y < 425 ? -.11 : 0,
+    wide: [{ p: [6280, 1700], len: 330, extra: 112 }],
     loops: [], ramps: [], bumpers: [],
-    pads: [{ p: [1120, 370], lat: -70 }, { p: [2395, 370, 446], lat: 0, w: 120 }, { p: [700, 1700], lat: 0 }],
+    pads: [{ p: [2800, 370], lat: -66 }, { p: [3650, 370], lat: 66 }, { p: [4795, 370, 446], lat: 0, w: 120 }, { p: [2350, 2057], lat: 0 }],
     /* boîtes : [x, z, hauteur de la piste à cet endroit, hauteur au-dessus du sol] ; celles du saut se prennent en l'air */
-    boxes: [[1860, 370, 0, 0], [3600, 372, 0, 84], [3300, 2110, 0, 0], [2220, 2010, 0, 0], [640, 2240, 0, 0], [1090, 790, 0, 0]],
-    hazards: [{ p: [1330, 370], lat: 48, r: 92 }, { p: [1470, 1700], lat: 0, r: 112 }, { p: [330, 560], lat: 40, r: 70 }],
-    props: [{ p: [3700, 378], lat: 120, kind: 'ball' }, { p: [2560, 2100], lat: -90, kind: 'ball' }, { p: [1000, 1700], lat: 100, kind: 'ball' }, { p: [420, 1750], lat: -100, kind: 'cone' }, { p: [430, 2190], lat: -100, kind: 'crate' }, { p: [600, 790], lat: 110, kind: 'crate' }, { p: [600, 790], lat: 70, kind: 'cone' }],
+    boxes: [[3250, 370, 0, 0], [6000, 372, 0, 84], [5650, 2110, 0, 0], [3700, 1868, 0, 0], [890, 2600, 0, 0], [420, 600, 0, 0]],
+    hazards: [{ p: [1720, 2060], lat: 0, r: 112 }, { p: [400, 960], lat: 74, r: 58 }],
+    props: [{ p: [6100, 378], lat: 205, kind: 'ball' }, { p: [4900, 2095], lat: -205, kind: 'ball' }, { p: [2600, 370], lat: 200, kind: 'ball' }, { p: [650, 2120], lat: -120, kind: 'cone' }, { p: [680, 2550], lat: -120, kind: 'crate' }, { p: [820, 1150], lat: -195, kind: 'crate' }, { p: [3300, 1900], lat: 200, kind: 'cone' }],
+    arches: [[2520, 370], [4000, 370], [2250, 2059]],
     cuts: [
-      { pts: [[1840, 370], [2020, 180], [2260, 106], [3000, 106], [3240, 104], [3450, 136], [3700, 310]], cost: .75 },          // tout droit, au pied du toboggan
-      { pts: [[4150, 780], [3720, 1180], [3520, 1500], [3330, 2090]], cost: .5 },                                    // à travers le bac à sable, sans passer par le tourniquet
-      { pts: [[1980, 1830], [1740, 1420], [1600, 1080], [1290, 868]], cost: 1 },                                     // par les herbes : il évite toute la boucle et le pont
+      { pts: [[4240, 370], [4420, 180], [4660, 106], [5400, 106], [5640, 104], [5850, 136], [6100, 310]], cost: .75 },          // tout droit, au pied du toboggan
+      { pts: [[6550, 780], [6120, 1180], [5920, 1500], [5730, 2090]], cost: .5 },                                    // à travers le bac à sable, sans passer par le tourniquet
+      { pts: [[1600, 1500], [1600, 1000], [1660, 720], [1850, 480], [2130, 370]], cost: 1, slow: 2.2 },                         // en descendant du pont, tout droit par les herbes : il évite le grand virage
     ],
-    disc: { p: [3880, 1700], R: 236, h: 13, w: 1.05, hub: 31 },                             // tourniquet : il tourne toujours, dans le sens des aiguilles d'une montre
-    saws: [{ p: [800, 790], hl: 205, h: 44 }],                                             // planche à bascule, sur toute la largeur
-    swing: { p: [2800, 2110], L: 545, top: 590, amp: .84, T: 4.3, w: 92 },                 // balançoire : le siège traverse la piste
-    fall: { x: 1499, z: 1700, w: 164, y: 214 },                                             // cascade : l'eau tombe du bord du pont dans la flaque
-    /* passants : chacun a son couloir, plus large que ses bras tendus (REACH), à l'écart de la spirale, du pont et des autres passants */
-    walkers: [
-      { who: 'boy', x: 1210, z0: -260, z1: 575, v: 150, ph: .42 }, { who: 'dad', x: 1530, z0: -330, z1: 850, v: 168, ph: .238 },
-      { who: 'dad', x: 1010, z0: 1190, z1: 1878, v: 150, ph: .3 }, { who: 'boy', x: 2430, z0: 1560, z1: 2620, v: 160, ph: .75 },
-    ],
-    pigeons: [{ p: [1740, 370], n: 8 }, { p: [3450, 2110], n: 10 }, { p: [660, 1700], n: 7 }, { p: [560, 2240], n: 9 }],
-    sandbox: { x0: 3240, x1: 4372, z0: 76, z1: 1196 },
+    disc: { p: [6280, 1700], R: 236, h: 13, w: 1.05, hub: 31 },                             // tourniquet : il tourne toujours, dans le sens des aiguilles d'une montre
+    saws: [{ p: [1060, 1150], hl: 205, h: 44 }],                                            // planche à bascule, sur toute la largeur
+    swing: { p: [5200, 2110], L: 545, top: 590, amp: .84, T: 4.3, w: 92 },                 // balançoire : le siège traverse la piste
+    fall: { x: 1749, z: 2060, w: 164, y: 214 },                                             // cascade : l'eau tombe du bord du pont dans la flaque
+    /* passants : chacun a son couloir, plus large que ses bras tendus (REACH), à l'écart de la spirale, du pont et des autres passants ; aucun sur la grande ligne droite */
+    walkers: [{ who: 'dad', x: 2900, z0: 1400, z1: 2440, v: 160, ph: .3 }, { who: 'boy', x: 4700, z0: 1500, z1: 2640, v: 160, ph: .75 }],
+    pigeons: [{ p: [3500, 370], n: 10 }, { p: [5850, 2110], n: 9 }, { p: [1250, 2060], n: 8 }, { p: [810, 2600], n: 7 }],
+    sandbox: { x0: 5640, x1: 6860, z0: 76, z1: 1196 },
   };
 })();
 
 const THEMES = [
   { key: 'sand', name: { fr: 'Bac à sable', en: 'Sandbox' }, deco: 'sand', grip: 9, style: 'dirt', haz: ['water', 'water', 'water'],
-    theme: { outside: 0x8b6c47, frame: 0xa9773f, ground: '#ecd7a6', road: '#c9a56b', kerb: '#b98f55', kerbDark: '#8c6a3c', cut: '#a37f49', dust: 0xe6cf9c, blocks: [0xe5383b, 0x2f6fed, 0xf6b40e, 0x2fb26a], sky: 0x9fd4f5, skyG: .885 } },
+    theme: { outside: 0x8b6c47, frame: 0xa9773f, ground: '#ecd7a6', road: '#c9a56b', kerb: '#b98f55', kerbDark: '#8c6a3c', cut: '#a37f49', run: 0xffe9c4, dust: 0xe6cf9c, blocks: [0xe5383b, 0x2f6fed, 0xf6b40e, 0x2fb26a], sky: 0x9fd4f5, skyG: .885 } },
   { key: 'garden', name: { fr: 'Jardin', en: 'Garden' }, deco: 'garden', grip: 10, style: 'dirt', haz: ['mud', 'water', 'mud'],
     theme: { outside: 0x478a41, frame: 0x8a5a2b, ground: '#7fbf6a', road: '#d4b78d', kerb: '#bf9c6f', kerbDark: '#7c5f3c', cut: '#9c7f55', dust: 0xd8c19a, blocks: [0xf4f1ea, 0xc8643c], sky: 0xa9dcf7, skyG: .8 } },
   { key: 'dirt', name: { fr: 'Piste de terre', en: 'Dirt track' }, deco: 'dirt', grip: 9.5, style: 'dirt', haz: ['mud', 'mud', 'water'],
-    theme: { outside: 0x7a4f2e, frame: 0x4a2f1a, ground: '#c98a55', road: '#7a4f30', kerb: '#6f4829', kerbDark: '#3f2714', cut: '#5a3a22', dust: 0xb98660, blocks: [0xe23b3b, 0xf6f4ee], sky: 0xf1cfa5, skyG: .93, sun: 0xffc998, sunI: .66, hemi: 0xffe6d8, hemiG: 0xa97a5a, hemiI: .78, spriteTint: 0xfff0e2 } },
+    theme: { outside: 0x7a4f2e, frame: 0x4a2f1a, ground: '#c98a55', road: '#7a4f30', kerb: '#6f4829', kerbDark: '#3f2714', cut: '#5a3a22', run: 0xe2b48c, dust: 0xb98660, blocks: [0xe23b3b, 0xf6f4ee], sky: 0xf1cfa5, skyG: .93, sun: 0xffc998, sunI: .66, hemi: 0xffe6d8, hemiG: 0xa97a5a, hemiI: .78, spriteTint: 0xfff0e2 } },
   { key: 'parking', name: { fr: 'Parking', en: 'Car park' }, deco: 'parking', grip: 11.5, style: 'asphalt', haz: ['oil', 'oil', 'oil'],
-    theme: { outside: 0x33373f, frame: 0xf2c230, ground: '#4b5059', road: '#6a707a', kerb: '#d8d8d2', kerbDark: '#2a2c31', cut: '#3a3e47', dust: 0xc9ccd2, blocks: [0xff7a1a, 0xf6f4ee], sky: 0x9fb2c6, skyG: .925, sun: 0xffc4a0, sunI: .6, hemi: 0xf0e2ff, hemiG: 0x77698a, hemiI: .84, spriteTint: 0xf4e8f6 } },
+    theme: { outside: 0x33373f, frame: 0xf2c230, ground: '#4b5059', road: '#6a707a', kerb: '#d8d8d2', kerbDark: '#2a2c31', cut: '#3a3e47', run: 0xbfc3cd, dust: 0xc9ccd2, blocks: [0xff7a1a, 0xf6f4ee], sky: 0x9fb2c6, skyG: .925, sun: 0xffc4a0, sunI: .6, hemi: 0xf0e2ff, hemiG: 0x77698a, hemiI: .84, spriteTint: 0xf4e8f6 } },
   { key: 'park', name: { fr: 'Aire de jeux', en: 'Playground' }, deco: 'park', grip: 9.5, style: 'park', haz: ['water', 'water', 'water'], layout: PARK, extra: ['sand', 'wood'],
     theme: { outside: 0x4f8a35, frame: 0x8a5a2b, ground: '#5c9a3c', road: '#a57a4e', kerb: '#8d6a43', kerbDark: '#5d4529', cut: '#7d5c39', dust: 0xcfa878, blocks: [0xa9764a, 0x96663d, 0xb98656, 0x8a5c36], sky: 0x9fcdf2, skyG: .955, sun: 0xfff0d2, sunI: .72, hemi: 0xf4f8ff, hemiG: 0x86a060, hemiI: .74, groundTint: 0xe9dfd2 } },
 ];
@@ -182,7 +185,9 @@ function gateSpot(tr, cu) {
 /* Écarts où la main peut reposer une voiture au point i : au milieu ou de chaque côté, mais seulement au milieu entre deux rambardes. */
 function spawnLats(tr, i) { return !tr.relief ? [0, 85, -85] : tr.surf[i] === SURF.wood || tr.surf[i] === SURF.slide ? [0] : [0, 62, -62]; }
 /* La main géante, qui descend du ciel jusqu'au point (x, z) à la hauteur y, toucherait-elle quelque chose ? Tablier ou rambarde plus haut ou tout près, portiques, balançoire, passants. */
+function underArch(tr, x, z) { return tr.arches.some(A => { const dx = x - A.x, dz = z - A.z; return Math.abs(dx * A.ca + dz * A.sa) < HAND_R + 24 && Math.abs(-dx * A.sa + dz * A.ca) < A.w + HAND_R; }); }
 function overhead(tr, x, z, y) {
+  if (underArch(tr, x, z)) return true;
   if (!tr.relief) return false; const i0 = nearestOn(tr, x, z, y).i, deck = i => tr.surf[i] === SURF.wood || tr.surf[i] === SURF.slide;
   if (deck(i0) && Math.abs(tr.sy[i0] - y) < 60 && NEAR.d > tr.half[i0] + 12 - HAND_R) return true;      // sur le bois : la main doit tenir entre les rambardes
   for (let i = 0; i < tr.N; i++) {
@@ -190,7 +195,7 @@ function overhead(tr, x, z, y) {
   }
   for (const cu of tr.cuts) { const j = cu.gate, W2 = gateHalf(tr, cu), dx = x - cu.sx[j], dz = z - cu.sz[j], w = Math.max(-W2, Math.min(W2, -dx * cu.tz[j] + dz * cu.tx[j])); if (Math.hypot(dx + cu.tz[j] * w, dz - cu.tx[j] * w) < HAND_R + 12) return true; }
   const box = (cx, cz, hx, hz) => Math.abs(x - cx) < hx + HAND_R && Math.abs(z - cz) < hz + HAND_R, s = tr.swing;
-  return box(2347, 370, 130, 190) || (!!s && box(s.x, s.z, 222, 306)) || (!!tr.LY.fall && box(1590, 1560, 180, 110));   // portique du toboggan, balançoire, cascade et son tuyau
+  return box(4747, 370, 130, 190) || (!!s && box(s.x, s.z, 222, 306)) || (!!tr.LY.fall && box(1840, 1920, 180, 110));   // portique du toboggan, balançoire, cascade et son tuyau
 }
 
 /* Relief d'un tracé : hauteurs, dévers, nature du sol et largeur, point par point. Les changements de pente sont arrondis, sauf au bord d'un saut. */
@@ -209,6 +214,18 @@ function reliefOf(LY, P, cum, step, o) {
   for (let i = 0; i < N; i++) { bk[i] = LY.bank(sx[i], sz[i], sy[i]); open[i] = LY.open(sx[i], sz[i], sy[i]) ? 1 : 0; }
   smooth(bk, 12);
 }
+/* Bande de dégagement : de chaque côté de la route (rd), du gravier jusqu'au mur (half). Elle rétrécit à l'intérieur des virages serrés
+   et là où deux portions de piste se côtoient ; sur le bois et le toboggan, il n'y en a pas. */
+function runOff(tr, run) {
+  const { N, sx, sz, sy, tx, tz, rd, half, surf } = tr, R = new Float32Array(N), step = tr.L / N, min = (A, r) => { const B = A.slice(); for (let i = 0; i < N; i++) { let m = 1e9; for (let k = -r; k <= r; k++) m = Math.min(m, B[(i + k + N) % N]); A[i] = m; } };
+  for (let i = 0; i < N; i++) {
+    if (surf[i] === SURF.wood || surf[i] === SURF.slide) continue; const p = (i - 9 + N) % N, q = (i + 9) % N, turn = Math.abs(Math.atan2(tx[p] * tz[q] - tz[p] * tx[q], tx[p] * tx[q] + tz[p] * tz[q])); let r = run;
+    if (turn > .01) r = Math.min(r, 18 * step / turn - rd[i] - 40);
+    for (let j = 0; j < N; j += 3) { if (Math.abs((j - i + N * 1.5) % N - N / 2) < 80 || Math.abs(sy[j] - sy[i]) > 90) continue; const dx = sx[j] - sx[i], dz = sz[j] - sz[i], g = run * 2 + rd[i] + rd[j] + 60; if (Math.abs(dx) > g || Math.abs(dz) > g) continue; r = Math.min(r, (Math.hypot(dx, dz) - rd[i] - rd[j] - 60) / 2); }
+    R[i] = Math.max(0, r);
+  }
+  min(R, 20); const S = R.slice(); for (let i = 0; i < N; i++) { let t = 0; for (let k = -18; k <= 18; k++) t += S[(i + k + N) % N]; half[i] = rd[i] + t / 37; }
+}
 function buildTrack(def, index) {
   const LY = def.layout || LAYOUT, P = LY.pts, n = P.length, raw = [], relief = !!LY.grav;
   for (let i = 0; i < n; i++) {
@@ -222,7 +239,7 @@ function buildTrack(def, index) {
   const m = raw.length, cum = [0];
   for (let i = 0; i < m; i++) { const a = raw[i], b = raw[(i + 1) % m]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
   const L = cum[m], N = Math.round(L / 8), step = L / N;
-  const sx = new Float32Array(N), sz = new Float32Array(N), tx = new Float32Array(N), tz = new Float32Array(N), half = new Float32Array(N).fill(LY.half);
+  const sx = new Float32Array(N), sz = new Float32Array(N), tx = new Float32Array(N), tz = new Float32Array(N), rd = new Float32Array(N).fill(LY.half), half = new Float32Array(N);
   const sy = new Float32Array(N), bk = new Float32Array(N), surf = new Uint8Array(N), open = new Uint8Array(N), lip = new Uint8Array(N);
   let seg = 0;
   for (let i = 0; i < N; i++) {
@@ -230,17 +247,19 @@ function buildTrack(def, index) {
     const f = (d - cum[seg]) / (cum[seg + 1] - cum[seg] || 1), a = raw[seg], b = raw[(seg + 1) % m];
     sx[i] = a[0] + (b[0] - a[0]) * f; sz[i] = a[1] + (b[1] - a[1]) * f;
   }
-  if (relief) reliefOf(LY, P, cum, step, { N, sx, sz, sy, bk, surf, open, lip, half });
+  if (relief) reliefOf(LY, P, cum, step, { N, sx, sz, sy, bk, surf, open, lip, half: rd });
   for (let i = 0; i < N; i++) { const p = (i - 1 + N) % N, q = (i + 1) % N, dx = sx[q] - sx[p], dz = sz[q] - sz[p], l = Math.hypot(dx, dz) || 1; tx[i] = dx / l; tz[i] = dz / l; }
-  const tr = { def, index, LY, N, L, sx, sz, tx, tz, half, sy, bk, surf, open, lip, relief, grav: LY.grav || GRAV, saws: [], cuts: [] };
+  const tr = { def, index, LY, N, L, sx, sz, tx, tz, rd, half, sy, bk, surf, open, lip, relief, grav: LY.grav || GRAV, saws: [], cuts: [] };
   const at = (p, lat) => { nearestOn(tr, p[0], p[1], p[2] || 0); const i = NEAR.i, ca = tx[i], sa = tz[i]; lat = lat || 0; const x = sx[i] - sa * lat, z = sz[i] + ca * lat; return { i, lat, x, z, y: groundY(tr, x, z, i), a: Math.atan2(sa, ca), ca, sa }; };
   tr.at = at;
-  for (const w of LY.wide) { const c = at(w.p).i, k = Math.round(w.len / 8); for (let d = -k; d <= k; d++) half[((c + d) % N + N) % N] += w.extra * .5 * (1 + Math.cos(Math.PI * d / k)); }
+  for (const w of LY.wide) { const c = at(w.p).i, k = Math.round(w.len / 8); for (let d = -k; d <= k; d++) rd[((c + d) % N + N) % N] += w.extra * .5 * (1 + Math.cos(Math.PI * d / k)); }
+  runOff(tr, LY.run || 0);
 
   // raccourcis : une ligne brisée rééchantillonnée ; g0..g1 = la partie située hors de la piste principale
   tr.cuts = LY.cuts.map((c, k) => {
     const pts = []; for (let s = 0; s < c.pts.length - 1; s++) { const a = c.pts[s], b = c.pts[s + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]), q = Math.max(1, Math.round(len / 8)); for (let j = s ? 1 : 0; j <= q; j++) pts.push([a[0] + (b[0] - a[0]) * j / q, a[1] + (b[1] - a[1]) * j / q]); }
-    const M = pts.length, cu = { k, cost: c.cost, half: 102, M, sx: new Float32Array(M), sz: new Float32Array(M), tx: new Float32Array(M), tz: new Float32Array(M), g0: -1, g1: -1 };
+    if (pts.length > 60 && c.pts.length > 2) for (let g = 0; g < 2; g++) { const o = pts.map(p => p.slice()); for (let j = 1; j < pts.length - 1; j++) { const r = Math.min(9, j, pts.length - 1 - j); let x = 0, z = 0; for (let k = -r; k <= r; k++) { x += o[j + k][0]; z += o[j + k][1]; } pts[j] = [x / (2 * r + 1), z / (2 * r + 1)]; } }
+    const M = pts.length, cu = { k, cost: c.cost, slow: c.slow || 1, half: 102, M, sx: new Float32Array(M), sz: new Float32Array(M), tx: new Float32Array(M), tz: new Float32Array(M), g0: -1, g1: -1 };
     for (let j = 0; j < M; j++) { cu.sx[j] = pts[j][0]; cu.sz[j] = pts[j][1]; }
     for (let j = 0; j < M; j++) { const p = Math.max(0, j - 1), q = Math.min(M - 1, j + 1), dx = cu.sx[q] - cu.sx[p], dz = cu.sz[q] - cu.sz[p], l = Math.hypot(dx, dz) || 1; cu.tx[j] = dx / l; cu.tz[j] = dz / l; }
     cu.iA = at(c.pts[0]).i; cu.iB = at(c.pts[c.pts.length - 1]).i;
@@ -264,6 +283,8 @@ function buildTrack(def, index) {
     const left = -(half[(L.i - 42 + N) % N] + 6) - L.lat; solid(L, -340, left, -70, -L.hw - 10, 5.5, true); solid(L, -70, -L.hw - 10, L.adv, -L.hw - 10, 5.5, true);
   }
   tr.hazards = LY.hazards.map((r, k) => Object.assign(at(r.p, r.lat), { r: r.r, kind: def.haz[k % def.haz.length] }));
+  // portiques au-dessus des lignes droites
+  tr.arches = (LY.arches || []).map(p => { const q = at(p); return Object.assign(q, { w: half[q.i] + 24, h: 236 }); });
   tr.propSpots = LY.props.map(r => Object.assign(at(r.p, r.lat), { kind: r.kind }));
   tr.boxSpots = []; for (const p of LY.boxes) for (const lat of [-80, 0, 80]) tr.boxSpots.push(Object.assign(at(p, lat), { up: p[3] || 0 }));
   // aire de jeux : tourniquet, planches à bascule, balançoire, passants, pigeons
@@ -272,7 +293,8 @@ function buildTrack(def, index) {
   if (LY.swing) tr.swing = Object.assign(at(LY.swing.p), LY.swing);
   tr.walkers = (LY.walkers || []).map(r => Object.assign({ x: r.x, z0: r.z0, z1: r.z1 }, r)); tr.flocks = (LY.pigeons || []).map(r => Object.assign(at(r.p), { n: r.n }));
   tr.noSpawn = new Uint8Array(N);                // là où l'on ne repose jamais une voiture : toboggan, saut, pont sans bord, tourniquet, bascule
-  if (relief) for (let i = 0; i < N; i++) { const near = (q, d) => q && Math.hypot(sx[i] - q.x, sz[i] - q.z) < d && sy[i] < 60; if (surf[i] === SURF.slide || open[i] || (surf[i] === SURF.sand && sx[i] < 3760) || near(tr.disc, 330) || near(tr.saws[0], 320) || near(tr.swing, 230)) tr.noSpawn[i] = 1; }
+  if (relief) for (let i = 0; i < N; i++) { const near = (q, d) => q && Math.hypot(sx[i] - q.x, sz[i] - q.z) < d && sy[i] < 60; if (surf[i] === SURF.slide || open[i] || (surf[i] === SURF.sand && sx[i] < 6160) || near(tr.disc, 330) || near(tr.saws[0], 320) || near(tr.swing, 230)) tr.noSpawn[i] = 1; }
+  for (const A of tr.arches) for (let k = -18; k <= 18; k++) tr.noSpawn[(A.i + k + N) % N] = 1;      // la main n'y descend pas : elle traverserait le portique
   for (const cu of tr.cuts) cu.gate = gateSpot(tr, cu);
   if (relief) for (let i = 0; i < N; i++) if (!tr.noSpawn[i] && (Math.abs(sy[(i + 8) % N] - sy[(i - 8 + N) % N]) > 16 * step * .3 || spawnLats(tr, i).some(w => overhead(tr, sx[i] - tz[i] * w, sz[i] + tx[i] * w, sy[i])))) tr.noSpawn[i] = 1;
   tr.obst = tr.bumpers.map(b => ({ i: b.i, lat: b.lat })).concat(tr.hazards.map(h => ({ i: h.i, lat: h.lat })));
