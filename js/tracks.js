@@ -191,7 +191,7 @@ function widen(LY, X, street) {
 
 const THEMES = [
   { key: 'sand', name: { fr: 'Plage', en: 'Beach' }, deco: 'sand', grip: 9, style: 'dirt', haz: ['water', 'water', 'water'], layout: widen(BEACH, 4900),
-    theme: { outside: 0x8b6c47, frame: 0xa9773f, ground: '#ecd7a6', road: '#c9a56b', kerb: '#b98f55', kerbDark: '#8c6a3c', cut: '#a37f49', run: 0xffe9c4, dust: 0xe6cf9c, blocks: [0xe5383b, 0x2f6fed, 0xf6b40e, 0x2fb26a], sky: 0x9fd4f5, skyG: .885 } },
+    theme: { outside: 0x8b6c47, frame: 0xa9773f, ground: '#ecd7a6', road: '#c9a56b', kerb: '#b98f55', kerbDark: '#8c6a3c', cut: '#a37f49', run: 0xffe9c4, dust: 0xe6cf9c, blocks: [0xe5383b, 0x2f6fed, 0xf6b40e, 0x2fb26a], sky: 0x9fd4f5, skyG: .848, fogG: .012 } },
   { key: 'garden', name: { fr: 'Jardin', en: 'Garden' }, deco: 'garden', grip: 10, style: 'dirt', haz: ['mud', 'water', 'mud'], layout: widen(GARDEN, 4450, true),
     theme: { outside: 0x478a41, frame: 0x8a5a2b, ground: '#7fbf6a', road: '#d4b78d', kerb: '#bf9c6f', kerbDark: '#7c5f3c', cut: '#9c7f55', dust: 0xd8c19a, blocks: [0xf4f1ea, 0xc8643c], sky: 0xa9dcf7, skyG: .83 } },
   { key: 'dirt', name: { fr: 'Canyon', en: 'Canyon' }, deco: 'dirt', grip: 9.5, style: 'dirt', haz: ['mud', 'mud', 'water'], layout: widen(LAYOUT, 4800),

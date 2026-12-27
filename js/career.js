@@ -27,8 +27,7 @@ function coinSpots(tr) {
 }
 function resetCoins(on) {
   coinList = []; coinMesh = null; if (!on) return; coinList = coinSpots(track).map(s => ({ x: s.x, y: s.y, z: s.z, t: 0 })); if (!coinList.length) return;
-  const g = geoCache.coin || (geoCache.coin = mergeGeo(grp((() => { const m = cylMesh(17, 17, 4.5, 22, lam(0xffb81f), 0, 0, 0); m.rotation.x = Math.PI / 2; return m; })(), (() => { const m = cylMesh(12.5, 12.5, 6, 20, lam(0xffe07a), 0, 0, 0); m.rotation.x = Math.PI / 2; return m; })(), boxMesh(4, 13, 7.4, lam(0xe09a10), 0, 0, 0))));
-  coinMesh = new THREE.InstancedMesh(g, matCache.coin || (matCache.coin = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x6a4500 })), coinList.length); coinMesh.frustumCulled = false; coinMesh.castShadow = true; dynGroup.add(coinMesh);
+  coinMesh = new THREE.InstancedMesh(...coinVis(), coinList.length); coinMesh.frustumCulled = false; coinMesh.castShadow = true; dynGroup.add(coinMesh);
 }
 function stepCoins(dt) {
   for (const q of coinList) {
