@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bleu du ciel du jardin de Tissou : fond de la fenêtre, de l'écran de démarrage et secours de l'icône. -->
+    <color name="game_background">#63C5FF</color>
+    <color name="ic_launcher_background">#63C5FF</color>
+</resources>

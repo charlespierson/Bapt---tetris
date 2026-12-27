@@ -42,6 +42,17 @@ android {
         debug {
             signingConfig = signingConfigs.debug
         }
+        // Deuxième jeu emballé dans la même coquille : « Tissou la petite araignée ».
+        // C'est un type de construction à part, copié sur « debug », pour que « assembleDebug »
+        // continue de produire exactement le même APK Mini Bolides. Il s'installe à côté de lui
+        // (identifiant com.minibolides.app.tissou) ; son nom, ses couleurs, son icône et ses
+        // réglages Capacitor sont dans src/tissou/. Avant « assembleTissou », www/ doit contenir
+        // le jeu Tissou : npm run sync:android:tissou.
+        tissou {
+            initWith(buildTypes.debug)
+            applicationIdSuffix = '.tissou'
+            matchingFallbacks = ['debug']
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
