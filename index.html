@@ -127,12 +127,16 @@ ol.rank em{font-style:normal;color:var(--ok);font-weight:600;margin-right:6px}
 .val{min-width:54px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .wait{font-size:12px;color:var(--muted);text-align:center}
 .wait.left{text-align:left} .wait.bad{color:#c62828;font-weight:600} .wait.grow{flex:1 1 150px}
-#on-msg{font-size:13.5px;color:var(--ink);background:var(--panel-2);border-radius:11px;padding:8px 12px}
+#on-msg{font-size:13.5px;color:var(--ink);background:var(--panel);border-radius:11px;padding:8px 12px}
 /* partie en ligne : saisie du code dans le menu, puis salon */
-.join{display:flex;gap:8px;flex:1 1 230px}
-.join input{flex:1 1 90px;min-width:0;min-height:46px;box-sizing:border-box;border:2px solid var(--line);border-radius:14px;background:var(--panel-2);color:var(--ink);
-  font:800 20px var(--font);letter-spacing:.2em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text}
+.join{display:flex;flex-direction:column;gap:8px;flex:1 1 250px;min-width:0;box-sizing:border-box;padding:10px 12px 12px;border-radius:16px;background:var(--panel-2)}
+#row-online{align-items:stretch} #on-create{flex:1 1 200px;min-height:52px}
+.join .label{text-align:center} .join input{width:100%;min-height:52px;box-sizing:border-box;border:2px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);
+  font:800 24px var(--font);letter-spacing:.2em;text-indent:.2em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text}
 .join input::placeholder{color:var(--muted);opacity:.6;letter-spacing:.12em;font-weight:600}
+.join.good input{border-color:var(--ok)}
+#on-join{flex:none;width:100%;min-height:54px;background:var(--ok);color:#fff;font-size:21px;animation:pop .28s cubic-bezier(.2,1.5,.5,1)} #on-join[hidden]{display:none}
+@keyframes pop{from{transform:scale(.7);opacity:0}} @media (prefers-reduced-motion:reduce){ #on-join{animation:none} }
 .join input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .join .ghost{flex:0 0 auto}
 .codebox{display:flex;align-items:center;gap:10px;background:var(--panel-2);border-radius:12px;padding:6px 12px}
@@ -171,11 +175,16 @@ button.purse.who{margin-left:auto;gap:8px} button.purse.who b{font-weight:600;ma
 ol.rank .face{margin:-3px 0}
 #profil .panel{width:min(100%,640px)} #profil .link{margin-left:auto} #profil.flip .panel{transform:rotate(180deg)}
 .pf{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;align-items:start}
-.pfpic{position:relative} #pf-cv{display:block;height:min(250px,56vh);border-radius:16px;touch-action:none;cursor:grab} #pf-vid{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+.pfpic{position:sticky;top:0;z-index:1} #pf-cv,#pf-3d{display:block;aspect-ratio:264/336;height:min(300px,58vh);border-radius:16px;touch-action:none;cursor:grab} #pf-3d{position:absolute;left:0;top:0} #pf-3d[hidden]{display:none} #pf-vid{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 .pfcol{display:flex;flex-direction:column;gap:8px;min-width:0} #pf-act{display:flex;flex-direction:column;gap:9px} #pf-act input[type=range]{flex:1;min-width:0;height:34px;accent-color:var(--accent)} #pf-act .row{gap:8px}
 .txt{min-height:46px;box-sizing:border-box;width:100%;border:2px solid var(--line);border-radius:14px;background:var(--panel-2);color:var(--ink);padding:0 14px;font:600 18px var(--font);-webkit-user-select:text;user-select:text}
 .txt:focus-visible{outline:3px solid var(--accent);outline-offset:2px} .txt::placeholder{color:var(--muted);opacity:.7}
-@media (max-width:460px){ .pf{grid-template-columns:minmax(0,1fr)} .pfpic{justify-self:center} #pf-cv{height:min(230px,34vh)} }
+@media (max-width:460px){ .pf{grid-template-columns:minmax(0,1fr)} .pfpic{justify-self:center;position:relative} #pf-cv,#pf-3d{height:min(290px,38vh)} }
+.save{display:flex;align-items:center;justify-content:center;gap:10px} .save svg{width:24px;height:24px} .save:disabled{background:var(--line);color:var(--muted)}
+.hats button{flex:1 1 auto}
+.sculpt{display:flex;align-items:center;gap:12px;min-height:46px;font-weight:600} .sculpt i{flex:none;width:24px;height:24px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:turn .8s linear infinite} @keyframes turn{to{transform:rotate(1turn)}}
+#toast{position:fixed;left:50%;top:max(18px,env(safe-area-inset-top,0px));transform:translate(-50%,-24px);z-index:60;background:#1f9d59;color:#fff;font:700 17px var(--font);padding:12px 22px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap}
+#toast.on{opacity:1;transform:translate(-50%,0)}
 /* voix */
 .microw{display:flex;align-items:center;gap:10px} .micb{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;min-height:42px} .micb svg{width:20px;height:20px} .micb[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
 .vo{display:none;vertical-align:-4px;margin-left:7px;color:var(--muted)} .vo svg{width:17px;height:17px} .vo[data-v="1"],.vo[data-v="2"]{display:inline-block} .vo[data-v="2"]{color:var(--ok);transform:scale(1.25)}
@@ -211,9 +220,8 @@ ol.rank .face{margin:-3px 0}
     <div class="row sticky" id="row-next"><button class="go" id="next" type="button" data-t="next">Continuer</button></div>
     <div class="row" id="row-online" hidden>
       <button class="go" id="on-create" type="button" data-t="onCreate">Créer une partie</button>
-      <div class="join"><input id="on-code" type="text" inputmode="text" maxlength="12" placeholder="CODE" aria-label="Code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button class="ghost" id="on-join" type="button" data-t="onJoin">Rejoindre</button></div>
+      <div class="join" id="on-box"><div class="wait" id="on-msg" role="status" hidden></div><button class="go" id="on-join" type="button" data-t="onJoin" hidden>Rejoindre</button><label class="label" for="on-code" data-t="onType">Tape le code de la partie</label><input id="on-code" type="text" inputmode="text" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"></div>
     </div>
-    <div class="wait" id="on-msg" role="status" hidden></div>
     <div class="row" id="row-install" hidden><button class="ghost" id="install" type="button" data-t="install">Installer l'appli</button></div>
     <div class="help" id="ios-hint" data-t="iosHint" hidden></div>
     <div class="row"><div class="field"><div class="label" data-t="language">Langue</div><div class="seg"><button type="button" id="lang-fr">Français</button><button type="button" id="lang-en">English</button></div></div><div class="field"><div class="label" data-t="gfx">Image</div><div class="seg"><button type="button" id="gfx-photo" data-t="gfxPhoto">Photo</button><button type="button" id="gfx-fast" data-t="gfxFast">Rapide</button></div></div></div>
@@ -223,6 +231,7 @@ ol.rank .face{margin:-3px 0}
 
 <div class="overlay" id="garage" hidden><div class="panel"></div></div>
 <div class="overlay" id="profil" hidden><div class="panel"></div></div>
+<div id="toast" role="status"></div>
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
@@ -232,6 +241,7 @@ ol.rank .face{margin:-3px 0}
 <script src="js/art.js"></script>
 <script src="js/buggy.js"></script>
 <script src="js/tracks.js"></script>
+<script src="js/sons.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/world.js"></script>
 <script src="js/park.js"></script>
@@ -246,6 +256,8 @@ ol.rank .face{margin:-3px 0}
 <script src="js/game.js"></script>
 <script src="js/net.js"></script>
 <script src="js/hub.js"></script>
+<script src="js/visage.js"></script>
+<script src="js/tete3d.js"></script>
 <script src="js/profil.js"></script>
 <script src="js/voix.js"></script>
 <script src="js/ui.js"></script>

@@ -25,7 +25,7 @@ const I18N = {
     ready: 'Prêt', readyOk: 'Prêt ✓', waiting: 'En attente de l\'autre joueur…', tall: 'Astuce : à deux, tiens le téléphone à la verticale pour avoir plus de place.', menu: 'Menu', lap: 'Tour', finished: 'Arrivé', start: 'Partez !',
     m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Jauge trop basse : moins vite', m_tow: 'Aspiration !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !', m_birds: 'Pigeons ! +20 %', m_near: 'Frôlé ! +12 %', m_shower: 'Douche ! +12 %', m_legs: 'Entre les jambes !', m_ouch: 'Aïe !', m_swing: 'Attention à la balançoire !', m_fall: 'Tombé du pont !', m_wing: 'Aileron arraché !', m_shell: 'Carrosserie arrachée !', m_gift: 'Réparée !', m_giftShell: 'Carrosserie réparée !', m_giftNew: 'Comme neuve !', m_giftGauge: 'Cadeau ! +25 %', m_wheel: 'Roue perdue !', m_drift1: 'Super dérapage !', m_drift2: 'Dérapage de fou !',
     i_recharge: 'Recharge', i_missile: 'Missile', i_oil: 'Huile', i_mine: 'Mine', i_shield: 'Bouclier', i_shock: 'Onde de choc',
-    pOn: 'En ligne', onCreate: 'Créer une partie', onJoin: 'Rejoindre', onHint: 'Chacun joue sur son téléphone : un joueur crée la partie et donne son code aux autres.', onConnecting: 'Création de la partie…', onJoining: 'Connexion à la partie…',
+    pOn: 'En ligne', onCreate: 'Créer une partie', onJoin: 'Rejoindre', onType: 'Tape le code de la partie', onHint: 'Chacun joue sur son téléphone : un joueur crée la partie et donne son code aux autres.', onConnecting: 'Création de la partie…', onJoining: 'Connexion à la partie…',
     onTitle: 'Partie en ligne', onCode: 'Code', onShare: 'Donne ce code aux autres joueurs : dans leur menu, « En ligne », puis « Rejoindre ».', onCopy: 'Copier', onCopied: 'Copié ✓',
     you: 'toi', hostTag: 'hôte', leave: 'Quitter', mySet: 'Mes commandes', onStart: 'Départ dès que tous les joueurs sont prêts.', onWaitHost: 'L\'hôte va relancer une partie…',
     onRacing: 'Une course est en cours sans toi. Tu joueras la prochaine.', onFull: 'La partie est complète (4 joueurs).',
@@ -44,7 +44,7 @@ const I18N = {
     ready: 'Ready', readyOk: 'Ready ✓', waiting: 'Waiting for the other player…', tall: 'Tip: for two players, hold the phone upright to get more room.', menu: 'Menu', lap: 'Lap', finished: 'Finished', start: 'Go!',
     m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Low gauge: slower', m_tow: 'Slipstream!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!', m_birds: 'Pigeons! +20%', m_near: 'Close call! +12%', m_shower: 'Shower! +12%', m_legs: 'Between the legs!', m_ouch: 'Ouch!', m_swing: 'Watch the swing!', m_fall: 'Off the bridge!', m_wing: 'Wing torn off!', m_shell: 'Bodywork gone!', m_gift: 'Repaired!', m_giftShell: 'Bodywork repaired!', m_giftNew: 'Good as new!', m_giftGauge: 'Gift! +25%', m_wheel: 'Lost a wheel!', m_drift1: 'Super drift!', m_drift2: 'Crazy drift!',
     i_recharge: 'Refill', i_missile: 'Missile', i_oil: 'Oil', i_mine: 'Mine', i_shield: 'Shield', i_shock: 'Shockwave',
-    pOn: 'Online', onCreate: 'Create a game', onJoin: 'Join', onHint: 'Everyone plays on their own phone: one player creates the game and gives the code to the others.', onConnecting: 'Creating the game…', onJoining: 'Joining the game…',
+    pOn: 'Online', onCreate: 'Create a game', onJoin: 'Join', onType: 'Type the game code', onHint: 'Everyone plays on their own phone: one player creates the game and gives the code to the others.', onConnecting: 'Creating the game…', onJoining: 'Joining the game…',
     onTitle: 'Online game', onCode: 'Code', onShare: 'Give this code to the other players: in their menu, "Online", then "Join".', onCopy: 'Copy', onCopied: 'Copied ✓',
     you: 'you', hostTag: 'host', leave: 'Leave', mySet: 'My controls', onStart: 'The race starts as soon as every player is ready.', onWaitHost: 'The host is about to start a new game…',
     onRacing: 'A race is in progress without you. You will play the next one.', onFull: 'The game is full (4 players).',
@@ -285,7 +285,7 @@ const _tag = new THREE.Vector3();
 function drawTags(c, V, car) {
   for (const o of cars) {
     if (o === car || o.dead > 0 || o.loop || !o.vis.root.visible) continue; const d = Math.hypot(o.x - V.cam.position.x, o.z - V.cam.position.z); if (d > 1500) continue;
-    const F = FACES[o.id], head = F && F.spr.visible; if (head) _tag.copy(F.spr.position).addScaledVector(_fc, F.H * .5 + 7); else _tag.set(o.x, o.y + 74, o.z); _tag.project(V.cam); if (_tag.z > 1 || Math.abs(_tag.x) > 1.02 || Math.abs(_tag.y) > 1.02) continue;
+    const F = FACES[o.id], head = F && F.vis; if (head) _tag.copy(F.top); else _tag.set(o.x, o.y + 74, o.z); _tag.project(V.cam); if (_tag.z > 1 || Math.abs(_tag.x) > 1.02 || Math.abs(_tag.y) > 1.02) continue;
     let x = (_tag.x + 1) / 2 * V.w, y = (1 - _tag.y) / 2 * V.h; if (V.flip) { x = V.w - x; y = V.h - y; }
     const k = clamp(430 / d, .55, 1.15), w = 46 * k, h = 5.5 * k, hp = Math.max(0, o.hp) / 100, bar = (yy, hh, v, col) => { c.fillStyle = col; if (v > .02) { rr(c, x - w / 2, yy, Math.max(hh, w * v), hh, hh / 2); c.fill(); } };
     c.globalAlpha = clamp((1500 - d) / 400, 0, 1) * .95; c.fillStyle = 'rgba(15,18,30,.72)'; rr(c, x - w / 2 - 3, y - 3, w + 6, (o.net ? h : h * 1.9 + 2) + 6, 4); c.fill();
@@ -454,8 +454,13 @@ $('snd').onclick = () => { setSound(!soundOn); $('snd').textContent = soundOn ? 
 $('pl-1').onclick = () => { if (NET.tx) { netLeave(); onMsg(''); } humans = 1; online = false; refreshPlayers(); }; $('pl-2').onclick = () => { if (NET.tx) { netLeave(); onMsg(''); } humans = 2; online = false; refreshPlayers(); };
 $('pl-on').onclick = () => { humans = 1; online = true; refreshPlayers(); };
 $('on-create').onclick = () => { initAudio(); onMsg(T('onConnecting')); netCreate(); };
-$('on-join').onclick = () => { const code = $('on-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[I1]/g, 'L'); if (code.length !== 5) { onMsg(T('e_code')); return; } initAudio(); onMsg(T('onJoining')); netJoin(code); };
-$('on-code').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('on-join').click(); });
+/* Le code tapé ou collé, remis au propre ; le bouton « Rejoindre » apparaît au-dessus dès qu'il est complet. */
+function codeTyped() { return $('on-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[I1]/g, 'L').slice(0, 5); }
+function codeGood(c) { return c.length === 5 && [...c].every(k => NET_ALPHA.includes(k)); }
+function codeCheck() { const good = codeGood(codeTyped()); if ($('on-join').hidden === good) { $('on-join').hidden = !good; $('on-box').classList.toggle('good', good); } }
+$('on-join').onclick = () => { const code = codeTyped(); if (!codeGood(code)) { onMsg(T('e_code')); return; } $('on-code').value = code; $('on-code').blur(); initAudio(); onMsg(T('onJoining')); netJoin(code); };
+$('on-code').addEventListener('input', () => { const c = codeTyped(); if (codeGood(c)) $('on-code').value = c; onMsg(c.length === 5 && !codeGood(c) ? T('e_code') : ''); codeCheck(); });
+$('on-code').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('on-join').click(); }); codeCheck();
 for (const k of ['photo', 'fast']) $('gfx-' + k).onclick = () => setGfx(k);
 for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { localStorage.setItem('mb-lang', l); } catch (e) {} applyLang(); };
 
@@ -468,6 +473,7 @@ function frame(ts) {
   for (const c of cars) { syncCar(c, sdt, simTime); syncFace(c, dt); }
   updateWorldFx(sdt, simTime, track);
   hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH);
+  pvFrame(dt);
   for (const V of views) {
     const car = V.p >= 0 ? viewCar(V) : null; if (car !== V.seen) { V.seen = car; V.snap = true; }
     if (car) { input[V.p].assist = PSET[V.p].assist !== 'off'; placeCamera(V, car, PSET[V.p].cam, sdt, V.snap); V.snap = false; if (shake > 0) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else overviewCamera(V, simTime);

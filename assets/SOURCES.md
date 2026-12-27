@@ -5,4 +5,13 @@ Photos, relevés de surfaces et objets 3D de la bibliothèque Poly Haven (polyha
 - Panoramas (`t0`…`t5` : `sky.jpg`, `env.jpg`, lumière de `js/lieux.js`) : spiaggia_di_mondello, suburban_garden, goegap, driving_school, green_point_park, lythwood_room
 - Sols (`ground`, `road`, `sand`, `wood`, `run/`) : playground_sand, aerial_sand, gravel_floor, wood_chips, dirt, dirt_floor, coast_sand_01, red_laterite_soil_stones, asphalt_02, asphalt_04, wood_floor, terry_cloth, brown_planks_03 ; pelouses `t1` et `t4` calculées à partir des plantes numérisées grass_medium_01, grass_medium_02, dandelion_01, weed_plant_02
 - Matières (`mat/`) : brown_planks_03, weathered_planks, park_sand, concrete_floor_worn_001, metal_plate, plywood, rock_boulder_dry, concrete_pavement, hessian_380
-- Objets (`js/scans.js`) : cardboard_box_01, old_tyre, Barrel_01, namaqualand_boulder_02, namaqualand_boulder_05
+- Objets (`js/scans.js`) : cardboard_box_01, old_tyre, Barrel_01, namaqualand_boulder_02, namaqualand_boulder_05, fishermans_hat
+
+# Têtes en 3D
+
+Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe (licence Apache 2.0, texte dans `vendor/mediapipe.LICENSE`), convertis pour tourner directement dans le jeu. La photo du joueur n'est envoyée à aucun service.
+
+# Sons
+
+- `js/sons.js` : chocs, roulement et frottement de moteur générés par IA pour ce jeu, puis découpés et raccordés.
+- Tout le reste (moteurs, signaux, effets) est calculé par `js/audio.js`.

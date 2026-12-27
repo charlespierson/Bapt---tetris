@@ -5,7 +5,7 @@
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
   off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0, link: true, back: 0, openAt: 0, badV: false, cards: new Map(), cr: 1 };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 8;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 9;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 
@@ -184,13 +184,18 @@ function netResults(res) {
   gstate = 'done'; if (onRaceEnd) onRaceEnd(sorted);
 }
 
-/* ---------- nom et photo des joueurs ----------
-   Chacun annonce le numéro de sa carte dans son état ; celui qui ne l'a pas encore la demande. Une carte n'est donc envoyée qu'une fois à chacun. */
-function netCard(P, now) { const C = NET.cards.get(P.id), r = P.g.cr; if (!fin(r) || (C && C.r === r) || now - (P.cardT || -1e9) < 1500) return; P.cardT = now; NET.tx.tell({ y: 'card?' }, P.id); }
+/* ---------- nom et tête des joueurs ----------
+   Chacun annonce le numéro de sa carte dans son état ; celui qui ne l'a pas encore la demande. La tête (photo détourée + relief) est trop grosse pour un seul message :
+   elle voyage en morceaux, et l'on ne redemande que ceux qui manquent. */
+const CARD_BIT = 12000, CARD_BITS = 8;
+function netCard(P, now) { const C = NET.cards.get(P.id), r = P.g.cr; if (!fin(r) || (C && C.r === r) || now - (P.cardT || -1e9) < 1500) return; P.cardT = now; const B = P.bits, m = B && B.r === r ? B.L.map((d, i) => d === null ? i : -1).filter(i => i >= 0) : null; NET.tx.tell(m ? { y: 'card?', m } : { y: 'card?' }, P.id); }
 function netNote(id, q) {
-  if (q.y === 'card?') NET.tx.tell({ y: 'card', r: NET.cr, n: PROF[0].n, f: PROF[0].on ? PROF[0].f : '' }, id);
-  else if (q.y === 'card') { if (!fin(q.r) || !NET.peers.has(id)) return; NET.cards.set(id, { r: q.r, n: cleanName(q.n), f: goodFace(q.f), on: true }); NET.dirty = true; }
-  else voxNote(id, q);
+  if (q.y === 'card?') { const C = PROF[0], all = C.on && C.f && C.g ? C.g + C.f : '', t = Math.max(1, Math.ceil(all.length / CARD_BIT)); for (let i = 0; i < t; i++) if (!Array.isArray(q.m) || q.m.includes(i)) NET.tx.tell({ y: 'card', r: NET.cr, n: C.n, h: C.h, i, t, d: all.substr(i * CARD_BIT, CARD_BIT) }, id); }
+  else if (q.y === 'card') {
+    const P = NET.peers.get(id); if (!fin(q.r) || !P) return; if (typeof q.d !== 'string') { NET.cards.set(id, { r: q.r, n: cleanName(q.n), f: goodFace(q.f), g: '', h: 'casque', on: true }); NET.dirty = true; return; }      // carte d'une ancienne version : la photo reste dans les listes
+    if (!Number.isInteger(q.t) || q.t < 1 || q.t > CARD_BITS || !Number.isInteger(q.i) || q.i < 0 || q.i >= q.t || q.d.length > CARD_BIT) return; let B = P.bits; if (!B || B.r !== q.r || B.L.length !== q.t) B = P.bits = { r: q.r, L: new Array(q.t).fill(null) }; B.L[q.i] = q.d; if (B.L.includes(null)) return;
+    const all = B.L.join(''), g = goodRelief(all.slice(0, 3960)); P.bits = null; NET.cards.set(id, { r: q.r, n: cleanName(q.n), f: g ? goodFace(all.slice(3960)) : '', g, h: goodHat(q.h), on: true }); NET.dirty = true;
+  } else voxNote(id, q);
 }
 
 /* ---------- réception ---------- */
