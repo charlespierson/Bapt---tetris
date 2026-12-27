@@ -60,7 +60,6 @@ const I18N = {
 for (const l in TXT) Object.assign(I18N[l], TXT[l]);
 const T = k => I18N[lang][k] || k;
 function ord(n) { return lang === 'fr' ? (n === 1 ? '1er' : n + 'e') : n + (['th', 'st', 'nd', 'rd'][n] || 'th'); }
-function carName(c) { return NET.on ? (c.pl ? T('player') + ' ' + c.color[lang] + (c.human ? ' (' + T('you') + ')' : '') : T('cpu') + ' ' + c.color[lang]) : c.human ? T('player') + ' ' + (c.id + 1) : T('cpu') + ' ' + c.color[lang]; }
 try { const l = localStorage.getItem('mb-lang'); lang = l === 'fr' || l === 'en' ? l : ((navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en'); } catch (e) {}
 
 /* ---------- réglages de chaque joueur (mémorisés sur l'appareil) ---------- */
@@ -263,7 +262,7 @@ function drawRank(c, V, car, u) {
   if (MODE === 'arena') return drawArenaPanel(c, V, car, u); if (MODE === 'time') return drawClockPanel(c, V, car, u); const TOT = '/' + (car.out ? 4 : alive().length);
   const w = 104 * u, x = V.w - hudMargin(V, 1, 84 * u) - w, y = V.ins.t + 10, fs = 13.5 * u, rh = 20 * u, top = 38 * u, h = top + 2 * rh + 6 * u;
   if (!V.gap || V.gap.car !== car || !(simTime - V.gap.at < .25 && simTime >= V.gap.at)) {      // rafraîchi quatre fois par seconde, pour rester lisible
-    const near = d => { const o = cars.find(q => q.rank === car.rank + d); if (!o || o.out) return null; const a = d < 0 ? o : car, b = d < 0 ? car : o, laps = Math.floor((carKey(a) - carKey(b)) / track.N), s = gapTime(a, b); return { col: o.color.css, txt: laps > 0 ? '+' + laps + ' ' + T('lap').toLowerCase() : (s < 10 ? s.toFixed(1).replace('.', T('sec')) : Math.round(s)) + ' s' }; };
+    const near = d => { const o = cars.find(q => q.rank === car.rank + d); if (!o || o.out) return null; const a = d < 0 ? o : car, b = d < 0 ? car : o, laps = Math.floor((carKey(a) - carKey(b)) / track.N), s = gapTime(a, b) / SPD; return { col: o.color.css, txt: laps > 0 ? '+' + laps + ' ' + T('lap').toLowerCase() : (s < 10 ? s.toFixed(1).replace('.', T('sec')) : Math.round(s)) + ' s' }; };
     V.gap = { car, at: simTime, rows: [near(-1), near(1)] };
   }
   c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x, y, w, h, 12 * u); c.fill(); c.textBaseline = 'middle';
@@ -277,7 +276,7 @@ function drawRank(c, V, car, u) {
 }
 /* Traits de vitesse sur les bords de l'écran : ils laissent toujours la voiture et la route bien visibles. */
 function drawSpeed(c, V, car) {
-  const k = clamp((Math.hypot(car.vx, car.vz) - 470) / 430, 0, 1); if (k <= 0 || car.dead > 0 || PSET[V.p] && PSET[V.p].cam === 'top') return;
+  const k = clamp((Math.hypot(car.vx, car.vz) * SPD - 470) / 430, 0, 1); if (k <= 0 || car.dead > 0 || PSET[V.p] && PSET[V.p].cam === 'top') return;
   const x0 = V.w / 2, y0 = V.h * .44, R = Math.hypot(V.w, V.h) / 2, n = Math.round(6 + 16 * k); c.save(); c.fillStyle = car.boost > 0 ? '#fff3c4' : '#fff';
   for (let i = 0; i < n; i++) { const a = Math.random() * TAU, r0 = R * (.62 + .26 * Math.random() - .1 * k), r1 = r0 + R * (.14 + .26 * Math.random()) * (.5 + k), w = .0016 + .0036 * Math.random(); c.globalAlpha = (.1 + .26 * k) * (.4 + .6 * Math.random()); c.beginPath(); c.moveTo(x0 + Math.cos(a) * r0, y0 + Math.sin(a) * r0); c.lineTo(x0 + Math.cos(a - w) * r1, y0 + Math.sin(a - w) * r1); c.lineTo(x0 + Math.cos(a + w) * r1, y0 + Math.sin(a + w) * r1); c.fill(); }
   c.restore();
@@ -287,17 +286,20 @@ const _tag = new THREE.Vector3();
 function drawTags(c, V, car) {
   for (const o of cars) {
     if (o === car || o.dead > 0 || o.loop || !o.vis.root.visible) continue; const d = Math.hypot(o.x - V.cam.position.x, o.z - V.cam.position.z); if (d > 1500) continue;
-    _tag.set(o.x, o.y + 74, o.z).project(V.cam); if (_tag.z > 1 || Math.abs(_tag.x) > 1.02 || Math.abs(_tag.y) > 1.02) continue;
+    const F = FACES[o.id], head = F && F.spr.visible; if (head) _tag.copy(F.spr.position).addScaledVector(_fc, F.H * .5 + 7); else _tag.set(o.x, o.y + 74, o.z); _tag.project(V.cam); if (_tag.z > 1 || Math.abs(_tag.x) > 1.02 || Math.abs(_tag.y) > 1.02) continue;
     let x = (_tag.x + 1) / 2 * V.w, y = (1 - _tag.y) / 2 * V.h; if (V.flip) { x = V.w - x; y = V.h - y; }
     const k = clamp(430 / d, .55, 1.15), w = 46 * k, h = 5.5 * k, hp = Math.max(0, o.hp) / 100, bar = (yy, hh, v, col) => { c.fillStyle = col; if (v > .02) { rr(c, x - w / 2, yy, Math.max(hh, w * v), hh, hh / 2); c.fill(); } };
     c.globalAlpha = clamp((1500 - d) / 400, 0, 1) * .95; c.fillStyle = 'rgba(15,18,30,.72)'; rr(c, x - w / 2 - 3, y - 3, w + 6, (o.net ? h : h * 1.9 + 2) + 6, 4); c.fill();
+    if (o.pl) { const s = clamp(13 * k + 1.5, 10, 16), nm = seatName(o.id), v = talkOf(o.id); c.font = `800 ${Math.round(s)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = s * .24; c.lineJoin = 'round'; c.strokeStyle = 'rgba(15,18,30,.85)'; const ny = y - s * .75 - 3; c.strokeText(nm, x, ny); c.fillStyle = v === 2 ? '#7dffb0' : '#fff'; c.fillText(nm, x, ny); if (v === 2) drawWaves(c, x + c.measureText(nm).width / 2 + s * .5, ny, s); }
     bar(y, h, hp, o.hitT > 0 ? '#fff' : hp > .72 ? '#35d873' : hp > .4 ? '#ffc23d' : '#ff4b4b'); if (!o.net) bar(y + h + 2, h * .9, o.gauge, o.gauge >= .995 ? '#ffd24a' : '#35c3ff');
     c.fillStyle = o.color.css; c.beginPath(); c.arc(x - w / 2 - 3, y + (o.net ? h / 2 : h), 4.4 * k, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.2; c.stroke(); c.globalAlpha = 1;
   }
 }
+/* Trois ondes à côté du nom de celui qui parle. */
+function drawWaves(c, x, y, s) { c.strokeStyle = '#7dffb0'; c.lineCap = 'round'; c.lineWidth = s * .16; for (let i = 0; i < 3; i++) { c.globalAlpha = .45 + .55 * Math.abs(Math.sin(performance.now() / 160 - i * .9)); c.beginPath(); c.arc(x, y, s * (.22 + i * .26), -.75, .75); c.stroke(); } c.globalAlpha = 1; }
 /* Compteur : vitesse « ressentie », à l'échelle d'une vraie voiture. */
 function drawKmh(c, V, car, u) {
-  if (gstate !== 'race' || car.dead > 0) return; const v = Math.hypot(car.vx, car.vz), s = V.kmh = V.kmh === undefined || Math.abs(V.kmh - v) > 700 ? v : V.kmh + (v - V.kmh) * .16, n = Math.round(s * .27), k = clamp((s - 300) / 550, 0, 1), y = V.h - V.ins.b - 16 * u, big = (25 + 7 * k) * u;
+  if (gstate !== 'race' || car.dead > 0) return; const v = Math.hypot(car.vx, car.vz), s = V.kmh = V.kmh === undefined || Math.abs(V.kmh - v) > 700 ? v : V.kmh + (v - V.kmh) * .16, n = Math.round(s * .27 * SPD), k = clamp((s * SPD - 300) / 550, 0, 1), y = V.h - V.ins.b - 16 * u, big = (25 + 7 * k) * u;
   c.font = `800 ${Math.round(big)}px ${FONT}`; c.textBaseline = 'alphabetic'; c.textAlign = 'right'; c.lineJoin = 'round'; c.lineWidth = 4 * u; c.strokeStyle = 'rgba(15,18,30,.72)'; const col = car.boost > 0 ? '#ffd24a' : car.off > .5 ? '#ffb07a' : '#fff';
   const x = V.w / 2 + 12 * u; c.strokeText(n, x, y); c.fillStyle = col; c.fillText(n, x, y); c.font = `800 ${Math.round(11.5 * u)}px ${FONT}`; c.textAlign = 'left'; c.lineWidth = 3 * u; c.strokeText('km/h', x + 4 * u, y); c.fillText('km/h', x + 4 * u, y);
 }
@@ -323,7 +325,7 @@ function drawViewHud(V) {
     if (car.cleanT > 5 && !full && car.boost <= 0) { c.font = `800 ${Math.round(12 * u)}px ${FONT}`; c.fillStyle = '#9fe8ff'; c.textAlign = 'left'; c.strokeStyle = 'rgba(15,18,30,.8)'; c.lineWidth = 3; c.strokeText('×2', x0 + bw + 9, y + gh / 2 + 1); c.fillText('×2', x0 + bw + 9, y + gh / 2 + 1); }
     if (own) drawFigs(c, V, car, u); drawMini(c, V, drawRank(c, V, car, u)); drawKmh(c, V, car, u); drawNews(c, V); drawLapTime(c, V, car);
     if (gstate === 'countdown') outlined(c, String(Math.ceil(countT)), V.w / 2, V.h * .36, Math.min(V.h * .3, V.w * .22), '#fff');
-    else if (goT > 0) outlined(c, T('start'), V.w / 2, V.h * .36, Math.min(V.h * .18, V.w * .12), '#fff');
+    else if (goT > 0) outlined(c, T(SPEED === 'crazy' ? 'startCrazy' : 'start'), V.w / 2, V.h * .36, Math.min(V.h * .18, V.w * .12), SPEED === 'crazy' ? '#ffb04a' : '#fff');
     else if (!own) {} else if (car.wrongT > .6) drawUturn(c, V, car);
     else if (car.msg) { const ms = Math.min(V.h * .11, V.w * .08); c.globalAlpha = Math.min(1, car.msg.t * 3); outlined(c, T('m_' + car.msg.k), V.w / 2, Math.max(V.h * .3, V.w > 560 ? 0 : V.top + ms * .7 + (news ? 34 : 0)), ms, MSG_COL[car.msg.k] || '#fff'); c.globalAlpha = 1; }
   }
@@ -342,7 +344,7 @@ function settingsRows(p) {
 }
 function setupCard(p) {
   const small = humans === 2 && CH / 2 < 250;
-  return `<div class="card"><div class="chead"><span class="dot" style="background:${CAR_COLORS[p].css}"></span><b>${T('player')} ${p + 1}</b><button type="button" class="link" data-act="menu">‹ ${T('menu')}</button></div>
+  return `<div class="card"><div class="chead"><span class="dot" style="background:${CAR_COLORS[p].css}"></span>${PROF[p].f && PROF[p].on ? faceChip(p, PROF[p].f) : ''}<b>${esc(seatName(p))}</b><button type="button" class="ghost mini" data-act="profil" data-p="${p}">${T('profil')}</button><button type="button" class="link" data-act="menu">‹ ${T('menu')}</button></div>
     <div class="fields">${settingsRows(p)}</div>
     <button type="button" class="go${READY[p] ? ' on' : ''}" data-p="${p}" data-act="ready">${READY[p] ? T('readyOk') : T('ready')}</button>
     ${READY[p] && humans === 2 && !READY[1 - p] ? `<div class="wait">${T('waiting')}</div>` : small ? `<div class="wait">${T('tall')}</div>` : ''}</div>`;
@@ -350,14 +352,15 @@ function setupCard(p) {
 /* Salon d'une partie en ligne : le code à donner, les quatre places, le décor (choisi par l'hôte), mes commandes, et le bouton Prêt. */
 function lobbyCard() {
   const me = NET.seat, rd = netIsReady(me);
-  const rows = [0, 1, 2, 3].map(k => { const taken = netSeatTaken(k), col = CAR_COLORS[k]; return `<li${k === me ? ' class="me"' : ''}><span class="chip" style="background:${col.css}"></span><span class="who">${taken ? T('player') + ' ' + col[lang] + (k === me ? ' (' + T('you') + ')' : '') + (netSeatHost(k) ? ' · ' + T('hostTag') : '') : T('cpu') + ' ' + col[lang]}</span><span class="time">${taken ? (netIsReady(k) ? T('readyOk') : '…') : ''}</span></li>`; }).join('');
+  const rows = [0, 1, 2, 3].map(k => { const taken = netSeatTaken(k), col = CAR_COLORS[k]; return `<li${k === me ? ' class="me"' : ''}>${faceChip(k, taken ? seatFace(k) : '')}<span class="who">${taken ? esc(seatName(k)) + (k === me ? ' (' + T('you') + ')' : '') + (netSeatHost(k) ? ' · ' + T('hostTag') : '') : T('cpu') + ' ' + col[lang]}${taken ? `<i class="vo" data-vo="${k}">${svg(MIC_SVG)}</i>` : ''}</span>${k === me ? `<button type="button" class="ghost mini" data-act="profil" data-p="0">${T('edit')}</button>` : ''}<span class="time">${taken ? (netIsReady(k) ? T('readyOk') : '…') : ''}</span></li>`; }).join('');
   const hs = NET.hs, seg = (f, L, name) => NET.host ? `<div class="seg">${L.map(v => `<button type="button" data-act="on-set" data-f="${f}" data-v="${v}" aria-pressed="${v === hs[f]}">${name(v)}</button>`).join('')}</div>` : `<b>${name(hs[f])}</b>`, fld = (k, f, L, name) => `<div class="field${f === 'tr' || f === 'm' ? ' wide' : ''}"><div class="label">${T(k)}</div>${seg(f, L, name)}</div>`;
-  const rules = fld('mode', 'm', NET_MODES, m => T('md_' + m)) + (hs.m === 'arena' ? fld('lives', 'lf', LIFE_CHOICES, n => n) : fld('decor', 'tr', TRACK_ORDER, i => TRACKS[i].def.name[lang])) + (hs.m === 'race' ? fld('laps', 'lp', LAP_CHOICES, n => n) : '') + fld('level', 'df', LV, l => T('lv_' + l));
+  const rules = fld('mode', 'm', NET_MODES, m => T('md_' + m)) + fld('speed', 'sp', SPEED_LIST, k => T('sp_' + k)) + (hs.m === 'arena' ? fld('lives', 'lf', LIFE_CHOICES, n => n) : fld('decor', 'tr', TRACK_ORDER, i => TRACKS[i].def.name[lang])) + (hs.m === 'race' ? fld('laps', 'lp', LAP_CHOICES, n => n) : '') + fld('level', 'df', LV, l => T('lv_' + l));
   return `<div class="card lobbycard"><div class="chead"><span class="dot" style="background:${CAR_COLORS[me].css}"></span><b>${T('onTitle')}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div>
     <div class="lobby"><div class="lcol">
       <div class="codebox"><span class="label">${T('onCode')}</span><b class="code">${NET.code}</b><button type="button" class="ghost mini" data-act="on-copy">${T('onCopy')}</button></div>
       <div class="wait left${NET.link && !NET.badV ? '' : ' bad'}">${!NET.link ? T('onUnlink') : NET.badV ? T('onBadV') : T('onShare') + (NET.host ? ' ' + T('onKeep') : '')}</div>
       <ol class="rank">${rows}</ol>
+      <div class="microw"><button type="button" class="ghost micb" data-act="mic" aria-pressed="${!!VOX.mic}">${svg(MIC_SVG)}${T(VOX.busy ? 'micWait' : VOX.mic ? 'micOn' : 'micOff')}</button><div class="wait left${VOX.msg ? ' bad' : ''}">${T(VOX.msg || 'talkHint')}</div></div>
     </div><div class="lcol">
       ${rules}
       <details class="more"${setOpen ? ' open' : ''}><summary>${T('mySet')}</summary><div class="fields">${settingsRows(0)}</div></details>
@@ -378,7 +381,8 @@ function renderCards(kind) {
   }
   layoutViews();
 }
-function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); }
+/* Durée affichée. Le moteur compte en temps « normal » : on la ramène en vraies secondes selon la vitesse du jeu. */
+function fmt(t, sp) { t /= sp || SPD; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); }
 function applyLang() {
   document.documentElement.lang = lang; document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T(el.dataset.t); }); if (cardKind) renderCards(cardKind);
   $('lang-fr').setAttribute('aria-pressed', lang === 'fr'); $('lang-en').setAttribute('aria-pressed', lang === 'en');
@@ -413,7 +417,8 @@ function armDevice() {
   try { const el = document.documentElement; if (coarse && !window.Capacitor && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); } catch (e) {}
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
 }
-function go() {                                   // tous les joueurs sont prêts : compte à rebours
+function go() {
+  closeProfil();                                  // tous les joueurs sont prêts : compte à rebours
   armDevice(); topbar.hidden = false; perfT = perfN = 0; gstate = 'countdown'; countT = 3; renderCards(null);
 }
 function again() { clearTouches(); prepare(); startRace(humans, 'setup'); for (const V of views) V.snap = true; go(); }
@@ -424,7 +429,7 @@ function onlineLobby() {                          // salon : les voitures sont s
   clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; onMsg(''); applyHost(NET.hs); setShadowSize(2048);
   startRace(1, 'setup', netScene()); renderCards('lobby'); for (const V of views) V.snap = true;
 }
-function onlineGo() { clearTouches(); applyHost(NET.hs); startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
+function onlineGo() { closeProfil(); clearTouches(); applyHost(NET.hs); startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
 function onlineWait() { clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; if (gstate !== 'menu') menuScene(); renderCards('wait'); }
 function onlineClosed(why) { const code = NET.code; toMenu(); online = true; refreshPlayers(); onMsg(Tn('e_' + why, { c: code || lastCode })); if (code) lastCode = code; }
 function onlineStep(s) { lastCode = NET.code; onMsg(Tn('s_' + s, { c: NET.code })); }
@@ -435,16 +440,17 @@ for (const p of [0, 1]) $('card' + p).addEventListener('click', e => {
   if (d.k) { PSET[q][d.k] = d.v; saveSet(q); renderCards(cardKind); }
   else if (d.act === 'size-' || d.act === 'size+') { PSET[q].size = clamp(Math.round((PSET[q].size + (d.act === 'size+' ? .1 : -.1)) * 10) / 10, .7, 1.5); saveSet(q); renderCards(cardKind); }
   else if (d.act === 'ready') { if (NET.on) { armDevice(); netToggleReady(); renderCards('lobby'); } else { READY[q] = !READY[q]; if (READY.slice(0, humans).every(Boolean)) go(); else renderCards('setup'); } }
-  else if (d.act === 'on-set') { const v = d.f === 'm' || d.f === 'df' ? d.v : +d.v; if (d.f === 'lp') setLaps(v); if (d.f === 'tr') trackPick = v; netHostSet(d.f, v); }
+  else if (d.act === 'on-set') { const v = d.f === 'm' || d.f === 'df' || d.f === 'sp' ? d.v : +d.v; if (d.f === 'sp') { speedSet = v; store('speed', v); } if (d.f === 'lp') setLaps(v); if (d.f === 'tr') trackPick = v; netHostSet(d.f, v); }
+  else if (d.act === 'profil') openProfil(q); else if (d.act === 'mic') voxToggle();
   else if (d.act === 'on-copy') { try { navigator.clipboard.writeText(NET.code).then(() => { b.textContent = T('onCopied'); }).catch(() => {}); } catch (er) {} }
   else if (d.act === 'menu') toMenu(); else if (d.act === 'setup') toSetup(); else if (d.act === 'again') { if (NET.on) netHostLobby(); else again(); }
 });
 $('card0').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('more')) setOpen = e.target.open; }, true);
 for (const m of UMODES) $('mode-' + m).onclick = () => setMode(m);
-for (const l of LV) $('lv-' + l).onclick = () => setLevel(l); for (const n of LIFE_CHOICES) $('lf-' + n).onclick = () => setLives(n); $('garage-open').onclick = openGarage;
+for (const l of LV) $('lv-' + l).onclick = () => setLevel(l); for (const n of LIFE_CHOICES) $('lf-' + n).onclick = () => setLives(n); for (const k of SPEED_LIST) $('sp-' + k).onclick = () => pickSpeed(k); $('garage-open').onclick = openGarage;
 for (const n of LAP_CHOICES) $('laps-' + n).onclick = () => setLaps(n);
 setLaps(lapsSet);
-$('next').onclick = toSetup; $('quit').onclick = toMenu;
+$('profil-open').onclick = () => openProfil(0); $('mic').onclick = voxToggle; $('next').onclick = toSetup; $('quit').onclick = toMenu;
 $('snd').onclick = () => { setSound(!soundOn); $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); };
 $('pl-1').onclick = () => { if (NET.tx) { netLeave(); onMsg(''); } humans = 1; online = false; refreshPlayers(); }; $('pl-2').onclick = () => { if (NET.tx) { netLeave(); onMsg(''); } humans = 2; online = false; refreshPlayers(); };
 $('pl-on').onclick = () => { humans = 1; online = true; refreshPlayers(); };
@@ -456,21 +462,21 @@ for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { l
 /* ---------- boucle principale ---------- */
 let lastTs = 0, simAcc = 0;
 function frame(ts) {
-  const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; if (slowT > 0) slowT -= dt; simAcc += dt * (slowT > 0 ? .3 : 1);
+  const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; if (slowT > 0) slowT -= dt; simAcc += dt * (slowT > 0 ? .3 : 1) * SPD; const sdt = dt * SPD, most = Math.ceil(8 * SPD);
   netFrame(dt); if (NET.dirty) { NET.dirty = false; if (cardKind === 'lobby' || cardKind === 'wait') renderCards(cardKind); }
-  let n = 0; while (simAcc >= STEP && n < 8) { update(STEP); simAcc -= STEP; n++; } if (n === 8) simAcc = 0;
-  for (const c of cars) syncCar(c, dt, simTime);
-  updateWorldFx(dt, simTime, track);
+  let n = 0; while (simAcc >= STEP && n < most) { update(STEP); simAcc -= STEP; n++; } if (n === most) simAcc = 0;
+  for (const c of cars) { syncCar(c, sdt, simTime); syncFace(c, dt); }
+  updateWorldFx(sdt, simTime, track);
   hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH);
   for (const V of views) {
     const car = V.p >= 0 ? viewCar(V) : null; if (car !== V.seen) { V.seen = car; V.snap = true; }
-    if (car) { input[V.p].assist = PSET[V.p].assist !== 'off'; placeCamera(V, car, PSET[V.p].cam, dt, V.snap); V.snap = false; if (shake > 0) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else overviewCamera(V, simTime);
+    if (car) { input[V.p].assist = PSET[V.p].assist !== 'off'; placeCamera(V, car, PSET[V.p].cam, sdt, V.snap); V.snap = false; if (shake > 0) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else overviewCamera(V, simTime);
     renderView(V, CH, !!car && car.gauge >= .995);
     if (car) drawViewHud(V);
   }
   if (views.length === 2) { hctx.fillStyle = '#0d1020'; hctx.fillRect(0, views[0].y - 2, CW, 4); }
   engineSound(cars, gstate === 'race' || gstate === 'countdown');
-  { let lv = 0, kd = 'dirt'; if (gstate === 'race') for (const c of cars) if (c.human && !c.air && c.dead <= 0 && !c.loop) { const s = soilOf(c), q = clamp((c.slip - 60) / 200, 0, 1); if (q > lv) { lv = q; kd = s.hard ? 'hard' : s === SOIL.sand ? 'sand' : 'dirt'; } } slideSound(lv, kd); let wv = 0; if (gstate === 'race') for (const c of cars) if (c.human && c.dead <= 0) { wv = Math.max(wv, clamp((Math.hypot(c.vx, c.vz) - 300) / 600, 0, 1)); if (c.off > .5) wv = Math.max(wv, .4); } windSound(wv); }
+  { let lv = 0, kd = 'dirt'; if (gstate === 'race') for (const c of cars) if (c.human && !c.air && c.dead <= 0 && !c.loop) { const s = soilOf(c), q = clamp((c.slip - 60) / 200, 0, 1); if (q > lv) { lv = q; kd = s.hard ? 'hard' : s === SOIL.sand ? 'sand' : 'dirt'; } } slideSound(lv, kd); let wv = 0; if (gstate === 'race') for (const c of cars) if (c.human && c.dead <= 0) { wv = Math.max(wv, clamp((Math.hypot(c.vx, c.vz) * SPD - 300) / 600, 0, 1)); if (c.off > .5) wv = Math.max(wv, .4); } windSound(wv); }
   // si l'appareil peine, on allège : d'abord le rendu des voitures (relief, reflets), puis les ombres, puis la finesse de l'image
   if (gstate === 'race' && raw < .5 && !window.__noAdapt) { perfT += raw; perfN++; if (perfT > 3) { if (perfT / perfN > .027) { if (!liteCars) { liteCars = true; setCarDetail(true); } else if (!lowShadow) { lowShadow = true; setShadows(false); } else if (dprCap > 1) { dprCap = 1; resize(); } } perfT = perfN = 0; } }
   requestAnimationFrame(frame);

@@ -4,15 +4,15 @@
    et affiche celles des autres en prolongeant leur dernier état connu. Les appareils se parlent directement (WebRTC, bibliothèque PeerJS) après une
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
-  off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0, link: true, back: 0, openAt: 0, badV: false };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 7;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
+  off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0, link: true, back: 0, openAt: 0, badV: false, cards: new Map(), cr: 1 };
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 8;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 
 /* ---------- horloge commune : tout le monde compte le temps à l'heure de l'hôte ---------- */
 function netNow() { return performance.now() + NET.off; }
 function netCountdown() { return NET.hs && NET.hs.T0 ? (NET.hs.T0 - netNow()) / 1000 : 3; }
-function netRaceClock() { return NET.hs && NET.hs.T0 ? Math.max(0, (netNow() - NET.hs.T0) / 1000) : 0; }
+function netRaceClock() { return NET.hs && NET.hs.T0 ? Math.max(0, (netNow() - NET.hs.T0) / 1000) * SPD : 0; }
 function netLive() { return NET.phase === 'race' || NET.phase === 'done'; }
 function netId() { return NET.on ? (NET.seat + 1) * 100000 + (++NET.idN) : 0; }
 /* Signale un événement de course aux autres joueurs (objet posé, caisse prise...). Les derniers événements sont renvoyés à chaque envoi, pour qu'aucun ne se perde. */
@@ -34,6 +34,9 @@ function txOpen(code, asHost, h) {
     if (tx.closed) return;
     try { if (asHost) { const m = { a: [[tx.id, g]] }; for (const c of tx.conns.values()) if (c.open) c.send(m); } else if (tx.up && tx.up.open) tx.up.send({ p: g }); } catch (e) {}
   };
+  /* Message isolé (profil, réglage de la voix), pour un seul joueur ou pour tous : il ne passe qu'une fois. */
+  tx.tell = (q, to) => { if (tx.closed) return; try { if (asHost) { const m = { q: [tx.id, q] }; for (const [id, c] of tx.conns) if (c.open && (!to || to === id)) c.send(m); } else if (tx.up && tx.up.open) tx.up.send({ q, to: to || '' }); } catch (e) {} };
+  tx.pcs = () => { const m = new Map(); if (asHost) { for (const [id, c] of tx.conns) if (c.open && c.peerConnection) m.set(id, c.peerConnection); } else if (tx.up && tx.up.peerConnection) m.set(goal, tx.up.peerConnection); return m; };
   tx.close = () => {
     const kill = () => { try { if (tx.peer) tx.peer.destroy(); } catch (e) {} }; tx.closed = true; clearTimeout(tx.timer); clearTimeout(tx.link); clearInterval(tx.watch);
     if (asHost && tx.conns.size) { for (const c of tx.conns.values()) try { c.send({ bye: 1 }); } catch (e) {} setTimeout(kill, 300); } else kill();      // l'hôte prévient avant de partir
@@ -52,7 +55,7 @@ function txOpen(code, asHost, h) {
     if (peer.disconnected) { tx.timer = setTimeout(join, 700); return; }
     const c = tryC = peer.connect(goal, { reliable: false, serialization: 'json' }), t0 = performance.now(); let bad = false; if (!c) { again(1500); return; } if (!state) step('search');
     c.on('open', () => { if (tx.closed || tx.up) return; tx.up = c; clearInterval(tx.watch); clearTimeout(tx.timer); tx.opened = true; h.open(tx.id); });
-    c.on('data', d => { if (d && d.bye) h.bye(); else if (d && Array.isArray(d.a)) for (const q of d.a) if (Array.isArray(q) && typeof q[0] === 'string' && q[1] && typeof q[1] === 'object') h.peer(q[0], q[1]); });
+    c.on('data', d => { if (d && d.bye) h.bye(); else if (d && Array.isArray(d.a)) for (const q of d.a) if (Array.isArray(q) && typeof q[0] === 'string' && q[1] && typeof q[1] === 'object') h.peer(q[0], q[1]); if (d && Array.isArray(d.q) && typeof d.q[0] === 'string') h.note(d.q[0], d.q[1]); });
     c.on('close', () => { if (tx.up === c && !tx.closed) h.lost(); }); c.on('error', () => { bad = true; });
     tx.watch = setInterval(() => {                // où en est-on ? L'hôte a répondu : reste à relier les deux téléphones. Personne ne répond : son jeu est en veille.
       if (tryC !== c || tx.up) return; const pc = c.peerConnection, el = performance.now() - t0, there = !!(pc && pc.remoteDescription);
@@ -65,6 +68,7 @@ function txOpen(code, asHost, h) {
     if (!asHost || tx.conns.size >= 7) { try { c.close(); } catch (e) {} return; }
     c.on('open', () => { tx.conns.set(c.peer, c); });
     c.on('data', d => {                           // l'hôte reçoit l'état d'un joueur et le fait suivre aux autres
+      if (d && d.q && typeof d.q === 'object') { const to = typeof d.to === 'string' ? d.to : ''; if (!to || to === tx.id) h.note(c.peer, d.q); if (to !== tx.id) for (const [id, o] of tx.conns) if (o !== c && o.open && (!to || to === id)) { try { o.send({ q: [c.peer, d.q] }); } catch (e) {} } return; }
       if (!d || !d.p || typeof d.p !== 'object') return; h.peer(c.peer, d.p);
       const m = { a: [[c.peer, d.p]] }; for (const o of tx.conns.values()) if (o !== c && o.open) { try { o.send(m); } catch (e) {} }
     });
@@ -81,7 +85,7 @@ function txOpen(code, asHost, h) {
 /* ---------- créer, rejoindre, quitter ---------- */
 function netNewCode() { let s = ''; for (let i = 0; i < 5; i++) s += NET_ALPHA[Math.floor(Math.random() * NET_ALPHA.length)]; return s; }
 function netShuffle() { return [0, 1, 2, 3].sort(() => Math.random() - .5); }
-function netStop() { if (NET.tx) NET.tx.close(); NET.tx = null; NET.on = false; NET.phase = 'off'; NET.peers.clear(); NET.hs = null; NET.seat = -1; NET.ready = 0; NET.raceN = -1; NET.scene = ''; NET.roster = ''; NET.off = 0; NET.rtt = -1; NET.samples = []; NET.lastEcho = -1; NET.ev = []; }
+function netStop() { NET.cards.clear(); if (NET.tx) NET.tx.close(); NET.tx = null; NET.on = false; NET.phase = 'off'; NET.peers.clear(); NET.hs = null; NET.seat = -1; NET.ready = 0; NET.raceN = -1; NET.scene = ''; NET.roster = ''; NET.off = 0; NET.rtt = -1; NET.samples = []; NET.lastEcho = -1; NET.ev = []; voxStop(); }
 function netLeave() { netStop(); NET.code = ''; }
 function netAbort(why) { netLeave(); onlineClosed(why); }
 function netCreate() { NET.tries = 0; NET.back = 0; netStart(netNewCode(), true); }
@@ -93,10 +97,11 @@ function netStart(code, asHost) {
   const tx = NET.tx = txOpen(code, asHost, {
     open(id) {
       if (NET.tx !== tx) return; NET.me = id; NET.on = true; NET.dirty = true; NET.openAt = performance.now();
-      if (asHost) { NET.seat = 0; NET.hs = { v: NET_V, ph: 'lobby', n: 1, lv: 1, m: NET_MODES.includes(uiMode) ? uiMode : 'race', df: levelSet, lf: livesSet, tr: uiMode === 'arena' ? ARENA_I : trackPick, lp: lapsSet, seats: { [id]: 0 }, grid: netShuffle() }; netEnterLobby(); } else netWait();
+      if (asHost) { NET.seat = 0; NET.hs = { v: NET_V, ph: 'lobby', n: 1, lv: 1, m: NET_MODES.includes(uiMode) ? uiMode : 'race', df: levelSet, lf: livesSet, tr: uiMode === 'arena' ? ARENA_I : trackPick, lp: lapsSet, sp: speedSet, seats: { [id]: 0 }, grid: netShuffle() }; netEnterLobby(); } else netWait();
     },
     peer(id, g) { if (NET.tx === tx) netRecv(id, g); },
-    leave(id) { if (NET.tx === tx) { NET.peers.delete(id); NET.dirty = true; } },
+    note(id, q) { if (NET.tx === tx && q && typeof q === 'object') netNote(id, q); },
+    leave(id) { if (NET.tx === tx) { NET.peers.delete(id); NET.cards.delete(id); NET.dirty = true; } },
     fail(why) {
       if (NET.tx !== tx) return; if (why === 'taken' && asHost && NET.tries++ < 4) { netStart(netNewCode(), true); return; }
       if (why === 'net' && NET.tries++ < 2) { setTimeout(() => { if (NET.tx === tx) netStart(code, asHost); }, 1200); return; }      // réseau hésitant : deux autres essais avant de renoncer
@@ -138,16 +143,16 @@ function netHostTick(now) {
 }
 /* Un joueur est parti : sa place se libère ; en course, un ordinateur reprend sa voiture là où elle est. */
 function netDrop(id) {
-  const hs = NET.hs, k = hs.seats[id]; delete hs.seats[id]; NET.peers.delete(id); NET.dirty = true; NET.sendT = 0;
+  const hs = NET.hs, k = hs.seats[id]; delete hs.seats[id]; NET.peers.delete(id); NET.cards.delete(id); NET.dirty = true; NET.sendT = 0;
   if (hs.ph === 'lobby') return; if (Array.isArray(hs.pl)) hs.pl = hs.pl.filter(q => q !== k);
   const c = netLive() ? cars[k] : null; if (!c || !c.net) return;
   c.net = false; c.pl = false; c.human = false; c.auto = true; c.nt = null; if (c.out) return; c.jam = c.flat = 0; c.flipA = null; c.flip = 0; c.loop = null; c.cut = null; c.carry = null; c.gy0 = null; c.dead = c.dead > 0 ? .5 : 0; c.boost = 0; c.shield = 0; c.inv = 1;
   c.spin = 0; c.tumble = 0; c.tumbleRate = 0; c.vy = 0; c.air = c.y > 1; c.spinOut = 0; c.stuckT = 0; c.offT = 0; c.aiPlan = -1;
 }
-/* Règles de la partie, choisies par l'hôte. m : mode, tr : décor, lp : tours, df : difficulté, lf : vies. */
-function netRules(hs) { return NET_MODES.includes(hs.m) && LV.includes(hs.df) && LIFE_CHOICES.includes(hs.lf) && LAP_CHOICES.includes(hs.lp) && !!TRACKS[hs.tr] && (hs.tr === ARENA_I) === (hs.m === 'arena'); }
+/* Règles de la partie, choisies par l'hôte. m : mode, tr : décor, lp : tours, df : difficulté, lf : vies, sp : vitesse. */
+function netRules(hs) { return NET_MODES.includes(hs.m) && LV.includes(hs.df) && LIFE_CHOICES.includes(hs.lf) && LAP_CHOICES.includes(hs.lp) && SPEED_LIST.includes(hs.sp) && !!TRACKS[hs.tr] && (hs.tr === ARENA_I) === (hs.m === 'arena'); }
 function netHostSet(f, v) {
-  const hs = NET.hs; if (!NET.host || !hs || hs.ph !== 'lobby' || !['m', 'tr', 'lp', 'df', 'lf'].includes(f) || hs[f] === v) return; const q = Object.assign({}, hs, { [f]: v }); if (f === 'm') q.tr = v === 'arena' ? ARENA_I : trackPick;
+  const hs = NET.hs; if (!NET.host || !hs || hs.ph !== 'lobby' || !['m', 'tr', 'lp', 'df', 'lf', 'sp'].includes(f) || hs[f] === v) return; const q = Object.assign({}, hs, { [f]: v }); if (f === 'm') q.tr = v === 'arena' ? ARENA_I : trackPick;
   if (!netRules(q)) return; hs[f] = v; hs.tr = q.tr; hs.lv++; netEnterLobby();
 }
 function netHostLobby() {                         // après une course : retour au salon pour tout le monde
@@ -162,7 +167,7 @@ function netHostState(hs) {
   NET.hs = hs; const s = hs.seats[NET.me]; NET.seat = s === 0 || s === 1 || s === 2 || s === 3 ? s : -1;
   const roster = JSON.stringify(hs.seats) + hs.ph; if (roster !== NET.roster) { NET.roster = roster; NET.dirty = true; }
   if (hs.ph === 'lobby') {
-    const scene = hs.n + '|' + hs.lv + '|' + [hs.tr, hs.lp, hs.m, hs.df, hs.lf].join() + '|' + hs.grid.join('') + '|' + NET.seat;
+    const scene = hs.n + '|' + hs.lv + '|' + [hs.tr, hs.lp, hs.m, hs.df, hs.lf, hs.sp].join() + '|' + hs.grid.join('') + '|' + NET.seat;
     if (NET.seat < 0) { if (NET.phase !== 'wait') netWait(); } else if (NET.phase !== 'lobby' || NET.scene !== scene) { NET.scene = scene; netEnterLobby(); }
   } else if (hs.ph === 'go') {
     if (NET.raceN === hs.n && netLive() && NET.seat >= 0) { for (const c of cars) c.pl = Array.isArray(hs.pl) && hs.pl.includes(c.id); if (MODE === 'elim' && Array.isArray(hs.out)) for (const k of hs.out) if (cars[k] && !cars[k].out) eliminate(cars[k]); }   // un joueur parti en cours de route devient un ordinateur
@@ -179,13 +184,22 @@ function netResults(res) {
   gstate = 'done'; if (onRaceEnd) onRaceEnd(sorted);
 }
 
+/* ---------- nom et photo des joueurs ----------
+   Chacun annonce le numéro de sa carte dans son état ; celui qui ne l'a pas encore la demande. Une carte n'est donc envoyée qu'une fois à chacun. */
+function netCard(P, now) { const C = NET.cards.get(P.id), r = P.g.cr; if (!fin(r) || (C && C.r === r) || now - (P.cardT || -1e9) < 1500) return; P.cardT = now; NET.tx.tell({ y: 'card?' }, P.id); }
+function netNote(id, q) {
+  if (q.y === 'card?') NET.tx.tell({ y: 'card', r: NET.cr, n: PROF[0].n, f: PROF[0].on ? PROF[0].f : '' }, id);
+  else if (q.y === 'card') { if (!fin(q.r) || !NET.peers.has(id)) return; NET.cards.set(id, { r: q.r, n: cleanName(q.n), f: goodFace(q.f), on: true }); NET.dirty = true; }
+  else voxNote(id, q);
+}
+
 /* ---------- réception ---------- */
 function netRecv(id, g) {
   if (!fin(g.k)) return; const now = performance.now();
   let P = NET.peers.get(id); if (!P) { P = { id, k: -1, kAt: 0, at: 0, ev: -1, g: null }; NET.peers.set(id, P); NET.dirty = true; }
   if (g.k <= P.k) return;                         // arrivé dans le désordre : on garde le plus récent
   if (!P.g || P.g.rd !== g.rd) NET.dirty = true;
-  P.k = g.k; P.kAt = now; P.at = now; P.g = g;
+  P.k = g.k; P.kAt = now; P.at = now; P.g = g; netCard(P, now);
   if (!NET.host && id === NET.hostId) { netClock(g, now); if (g.hs) netHostState(g.hs); }
   if (!NET.on || !netLive() || g.rn !== NET.raceN) return;
   if (Array.isArray(g.c) && fin(g.t)) for (const s of g.c) {
@@ -211,7 +225,7 @@ function netCarState(c) {
 function netApplyCar(c, s, t) {
   if (c.out) return; if (MODE === 'arena') { c.lives = clamp(s[18] | 0, 0, 3); if (s[19] & 1) { if (c.dead <= 0) { c.hp = 0; c.stage = 4; wreck(c); } c.lives = 0; c.out = true; c.outAt = raceTime; c.dead = 1e9; stats.outs++; tell('outArena', c); return; } }
   const p = c.nt, f = s[9], n = { t, x: s[1], z: s[2], y: s[3], a: s[4], vx: s[5], vz: s[6], vy: s[7], st: s[8], f, tu: s[15], th: s[16], fl: s[17], w: 0, snap: !p };
-  if (p && t > p.t) { n.w = clamp(wrapPi(n.a - p.a) / ((t - p.t) / 1000), -6, 6); if (n.th > -5 && p.th > -5) n.lw = clamp((n.th - p.th) / ((t - p.t) / 1000), 0, 9); }
+  if (p && t > p.t) { const q = (t - p.t) / 1000 * SPD; n.w = clamp(wrapPi(n.a - p.a) / q, -6, 6); if (n.th > -5 && p.th > -5) n.lw = clamp((n.th - p.th) / q, 0, 9); }
   c.nt = n; c.lap = s[12] | 0; c.prog = ((s[13] | 0) % track.N + track.N) % track.N; c.finished = !!(f & 8); c.time = s[14];
   const hp = s[10], wasDead = c.dead > 0;
   if (f & 4) { if (!wasDead) { c.hp = 0; c.stage = 4; wreck(c); } c.dead = 1; return; }
@@ -248,7 +262,7 @@ function netProps(pp) {
 /* ---------- une voiture distante : on prolonge son dernier état connu et on corrige en douceur ---------- */
 function stepRemote(c, dt) {
   if (c.hitT > 0) c.hitT -= dt; const n = c.nt; if (!n) return;
-  const raw = (netNow() - n.t) / 1000, age = clamp(raw, 0, .3), live = raw < .3 ? 1 : 0, tx = n.x + n.vx * age, tz = n.z + n.vz * age, k = 1 - Math.exp(-dt * 12);
+  const raw = (netNow() - n.t) / 1000, age = clamp(raw, 0, .3) * SPD, live = raw < .3 ? 1 : 0, tx = n.x + n.vx * age, tz = n.z + n.vz * age, k = 1 - Math.exp(-dt * 12);
   if (n.snap || Math.hypot(tx - c.x, tz - c.z) > 320) { c.x = tx; c.z = tz; c.y = n.y; c.a = n.a; n.snap = false; }
   else { c.x += n.vx * dt * live + (tx - c.x) * k; c.z += n.vz * dt * live + (tz - c.z) * k; c.a += wrapPi(n.a + n.w * age - c.a) * k; c.y += (n.y - c.y) * Math.min(1, dt * 18); }
   c.vx = n.vx * live; c.vz = n.vz * live; c.vy = n.vy; c.steerV += (n.st - c.steerV) * Math.min(1, dt * 12);
@@ -275,7 +289,7 @@ function stepRemote(c, dt) {
 /* ---------- envoi, et suivi à chaque image ---------- */
 function netSend() {
   const tx = NET.tx; if (!tx || !NET.on) return; const now = performance.now();
-  const g = { v: NET_V, k: Math.round(now), t: Math.round(now + NET.off), s: NET.seat, rd: NET.ready, rn: netLive() ? NET.raceN : 0 };
+  const g = { v: NET_V, k: Math.round(now), t: Math.round(now + NET.off), s: NET.seat, rd: NET.ready, rn: netLive() ? NET.raceN : 0, cr: NET.cr, vo: VOX.mic ? 1 + VOX.talk : 0 };
   if (NET.host) { g.hs = NET.hs; const e = {}; for (const P of NET.peers.values()) e[P.id] = [P.k, Math.round(now - P.kAt)]; g.e = e; }
   if (netLive()) {
     if (NET.ev.length && now - NET.ev[0].at > 4000) NET.ev = NET.ev.filter(e => now - e.at <= 4000);
@@ -288,7 +302,7 @@ function netFrame(dt) {
   if (!NET.on) return; const now = performance.now();
   if (NET.host) netHostTick(now);
   else { const H = NET.peers.get(NET.hostId), at = H ? H.at : NET.openAt; if (now - at > 15000) { netRejoin(); return; } if (H && NET.hs && now - NET.openAt > 20000) NET.back = 0; }   // plus de nouvelles de l'hôte
-  if ((NET.sendT -= dt) <= 0) { NET.sendT = netLive() ? .05 : .2; netSend(); }
+  voxFrame(dt); if ((NET.sendT -= dt) <= 0) { NET.sendT = netLive() ? .05 : .2; netSend(); }
 }
 /* Le jeu passe derrière une autre appli : au salon, on continue de donner signe de vie tant que le téléphone le permet. De retour, on se réinscrit aussitôt. */
 let hidAt = 0;

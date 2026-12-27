@@ -12,7 +12,8 @@ function initAudio() {
     for (let k = 0; k < 4; k++) { const o = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(masterGain); o.start(); engines.push({ o, g }); }
   } catch (e) { actx = null; }
 }
-function setSound(on) { soundOn = on; if (masterGain) masterGain.gain.value = on ? .5 : 0; }
+let duckK = 1; function duckGame(k) { duckK = k; if (masterGain) masterGain.gain.value = soundOn ? .5 * k : 0; }
+function setSound(on) { soundOn = on; duckGame(duckK); for (const a of VOX.outs.values()) a.muted = !on; }
 function audible() { return actx && typeof gstate !== 'undefined' && gstate !== 'menu'; }
 function tone(f0, f1, dur, type, vol, delay) {
   if (!audible()) return;
@@ -72,7 +73,7 @@ function engineSound(list, live) {
   if (!actx) return; const t = actx.currentTime;
   for (let k = 0; k < engines.length; k++) {
     const c = list[k], e = engines[k]; if (!c) { e.g.gain.setTargetAtTime(0, t, .1); continue; }
-    e.o.frequency.setTargetAtTime(70 + Math.hypot(c.vx, c.vz) * .46 + (c.boost > 0 ? 70 : 0) + k * 7, t, .05);
+    e.o.frequency.setTargetAtTime(70 + Math.hypot(c.vx, c.vz) * .46 * (.5 + .5 * SPD) + (c.boost > 0 ? 70 : 0) + k * 7, t, .05);
     e.g.gain.setTargetAtTime(live && c.dead <= 0 ? (c.human ? .045 : .01) : 0, t, .1);
   }
 }

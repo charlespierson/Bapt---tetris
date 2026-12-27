@@ -41,8 +41,9 @@ function syncCoins(t) { if (!coinMesh) return; coinList.forEach((q, i) => coinMe
 /* ---------- contre-la-montre : records et fantôme ----------
    Le meilleur tour est enregistré 20 fois par seconde : [x, z, hauteur, direction, tangage, roulis]. */
 const GHOST = { rec: [], play: null, best: null, isNew: false, t: 0 }, GSTEP = .05;
-function bestOf(i) { const b = store('best' + i); return b && fin(b.t) && Array.isArray(b.g) && b.g.length % 6 === 0 && b.g.every(fin) && b.n === TRACKS[i].N ? b : null; }
-function ghostStart() { GHOST.rec = []; GHOST.t = 0; GHOST.isNew = false; GHOST.first = GHOST.best = bestOf(trackIdx); ghostArm(); }
+const bestKey = (i, sp) => 'best' + i + (sp && sp !== 'normal' ? '-' + sp : '');      // un record par vitesse de jeu
+function bestOf(i, sp) { const b = store(bestKey(i, sp)); return b && fin(b.t) && Array.isArray(b.g) && b.g.length % 6 === 0 && b.g.every(fin) && b.n === TRACKS[i].N ? b : null; }
+function ghostStart() { GHOST.rec = []; GHOST.t = 0; GHOST.isNew = false; GHOST.first = GHOST.best = bestOf(trackIdx, SPEED); ghostArm(); }
 function ghostArm() { const c = cars[1], b = GHOST.best; c.ghost = b ? b.g : null; c.vx = c.vz = 0; if (b) ghostLook(c.vis, true); }
 function ghostLook(v, on) { if (!v || !!v.ghosted === on || !v.modelMat) return; v.ghosted = on; for (const m of [v.modelMat, v.wheelMat]) { m.transparent = on; m.opacity = on ? .52 : 1; m.needsUpdate = true; } v.root.traverse(o => { if (o.isMesh) { if (on) { o.userData.cs = o.castShadow; o.castShadow = false; } else if (o.userData.cs !== undefined) o.castShadow = o.userData.cs; } }); }
 function ghostTick(dt) {
@@ -53,7 +54,7 @@ function ghostTick(dt) {
 }
 /* Un tour bouclé : est-ce un record ? */
 function ghostLap(c, t) {
-  if (t < 5) return; const b = GHOST.best; c.lapDelta = b ? t - b.t : null; c.lapShow = simTime + 3.5; if (!b || t < b.t) { GHOST.best = { t: Math.round(t * 1000) / 1000, n: track.N, g: GHOST.rec }; GHOST.isNew = true; store('best' + trackIdx, GHOST.best); say(c, 'record'); sfx.finish(); ghostArm(); } GHOST.rec = [];
+  if (t < 5) return; const b = GHOST.best; c.lapDelta = b ? t - b.t : null; c.lapShow = simTime + 3.5; if (!b || t < b.t) { GHOST.best = { t: Math.round(t * 1000) / 1000, n: track.N, g: GHOST.rec }; GHOST.isNew = true; store(bestKey(trackIdx, SPEED), GHOST.best); say(c, 'record'); sfx.finish(); ghostArm(); } GHOST.rec = [];
 }
 /* Écart en direct avec le fantôme : le temps qu'il a mis pour arriver là où l'on est. */
 function ghostGap(c) {

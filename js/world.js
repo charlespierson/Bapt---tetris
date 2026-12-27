@@ -809,7 +809,7 @@ function placeCamera(V, c, mode, dt, snap) {
   } else {
     // plus on va vite, plus le champ s'élargit, plus la caméra descend et se rapproche ; elle prend du retard quand la voiture bondit
     const vk = clamp((sp - 340) / 520, 0, 1) * (c.loop ? .4 : 1); st.k = snap || st.k === undefined ? vk : st.k + (vk - st.k) * (1 - Math.exp(-dt * 3.2)); st.sp = snap || st.sp === undefined ? sp : st.sp + (sp - st.sp) * (1 - Math.exp(-dt * 2.2)); const K = st.k, kick = clamp((sp - st.sp) * .16, -26, 46);
-    setFov(cam, 58 + 20 * K, 54 + 17 * K, asp);
+    const fast = SPD > 1 ? (SPD - 1) * 9 * K : 0; setFov(cam, 58 + 20 * K + fast, 54 + 17 * K + fast, asp);      // vitesse rapide ou déglingos : le champ s'ouvre encore un peu plus
     const fwd = c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a);
     let want = c.loop ? c.loop.L.a : (sp > 110 && fwd > 0) ? Math.atan2(c.vz, c.vx) : c.a;   // la caméra suit la trajectoire : elle reste calme pendant un tête-à-queue
     let d = want - st.a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU;
@@ -856,5 +856,5 @@ function renderView(V, CH, gaugeFull) {
     if (!v || v.ci === V.ci || !v.root.visible) continue; const dx = v.root.position.x - V.cam.position.x, dz = v.root.position.z - V.cam.position.z;
     if (dx * dx + dz * dz < 150 * 150 && V.cam.position.y - v.root.position.y < 160) { v.root.visible = false; hid.push(v); }   // une voiture collée à la caméra ne doit pas boucher la vue
   }
-  fadeLoops(V); setGates(gaugeFull); renderer.render(scene, V.cam); for (const v of hid) v.root.visible = true;
+  placeFaces(V); fadeLoops(V); setGates(gaugeFull); renderer.render(scene, V.cam); for (const v of hid) v.root.visible = true;
 }

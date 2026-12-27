@@ -13,8 +13,12 @@ const LEVELS = { easy: { pow: .95, lo: .8, hi: 1.08, gauge: .7, err: .7, save: .
 let LEVEL = 'normal'; const lvl = () => LEVELS[LEVEL] || LEVELS.normal;
 /* Mode de jeu. race : course ; elim : à chaque tour, le dernier est éliminé ; arena : pas de circuit, la dernière voiture qui roule gagne ; time : seul contre son meilleur tour.
    LIVES : vies dans l'arène ; SUDDEN : au bout de ce temps, dans l'arène, les chocs font deux fois plus mal et il n'y a plus de réparation ; AIK : force des ordinateurs (championnat, garage). */
+/* Vitesse du jeu, choisie avant la partie. Tout le monde (voitures, objets, passants) avance d'autant plus vite : les sauts et les virages restent les mêmes, il faut juste réagir plus tôt.
+   Le moteur compte en temps « normal » ; les durées montrées au joueur sont ramenées en vraies secondes (voir fmt). */
+const SPEEDS = { slow: .78, normal: 1, fast: 1.3, crazy: 1.75 }, SPEED_LIST = Object.keys(SPEEDS); let SPEED = 'normal', SPD = 1;
+function setSpeed(k) { SPEED = SPEEDS[k] ? k : 'normal'; SPD = SPEEDS[SPEED]; }
 let suddenSaid = false, MODE = 'race', LIVES = 3, AIK = 1, farcesOnly = false, slowT = 0, slowAt = -99, news = null;
-const SUDDEN = 90, sudden = () => MODE === 'arena' && gstate === 'race' && raceTime > SUDDEN, alive = () => cars.filter(c => !c.out);
+const SUDDEN = 90, sudden = () => MODE === 'arena' && gstate === 'race' && raceTime > SUDDEN * SPD, alive = () => cars.filter(c => !c.out);
 const stats = { figs: 0, flips: 0, outs: 0, pranks: 0, coins: 0, wrecks: 0, items: 0, jumps: 0, loops: 0, booms: 0, parts: 0, cuts: 0, boosts: 0, drifts: 0, near: 0, falls: 0, tows: 0, gifts: 0 };
 const ITEMS = ['recharge', 'missile', 'oil', 'mine', 'shield', 'shock', 'jam', 'battery', 'hand'];      // les trois derniers sont les farces de télécommande
 const ITEM_W = [[3, 1, 2, 2, 2, 1, 1, 1, 0], [3, 3, 2, 2, 1, 2, 2, 2, 1], [3, 4, 2, 2, 1, 2, 2, 2, 2], [4, 4, 1, 1, 1, 3, 2, 2, 3]], ITEM_WA = [1, 5, 1, 3, 2, 3, 2, 2, 1];   // selon la place : les derniers reçoivent les objets les plus forts
@@ -605,7 +609,7 @@ function enterCut(c, cu, j) {
 }
 function stepCar(c, dt, go) {
   const tr = track;
-  if (c.msg && (c.msg.t -= dt) <= 0) c.msg = null; for (const f of c.figs) f.t -= dt; if (c.figs.length && c.figs[c.figs.length - 1].t <= 0) c.figs.pop();
+  if (c.msg && (c.msg.t -= dt / SPD) <= 0) c.msg = null; for (const f of c.figs) f.t -= dt / SPD; if (c.figs.length && c.figs[c.figs.length - 1].t <= 0) c.figs.pop();
   if (c.out) { if (c.carry) stepCarry(c, dt); return; }
   if (c.dead > 0) { if (c.carry) stepCarry(c, dt); if ((c.dead -= dt) <= 0) respawn(c, !c.carry || c.carry.fix); return; }
   if (c.hand > 0 && (c.hand += dt) > .7) c.hand = 0;
@@ -866,19 +870,19 @@ function eliminate(c) {
 function update(dt) {
   simTime += dt;
   if (gstate === 'countdown') {
-    countT = NET.on ? netCountdown() : countT - dt; const n = Math.ceil(countT);
+    countT = NET.on ? netCountdown() : countT - dt / SPD; const n = Math.ceil(countT);
     if (n !== lastBeep) { lastBeep = n; if (n > 0) sfx.beep(); }
     if (countT <= 0) { gstate = 'race'; goT = .9; sfx.go(); }
   }
   const go = gstate !== 'countdown' && gstate !== 'setup';
   if (gstate === 'race') raceTime = NET.on ? netRaceClock() : raceTime + dt;
-  if (goT > 0) goT -= dt; if (shake > 0) shake -= dt;
+  if (goT > 0) goT -= dt / SPD; if (shake > 0) shake -= dt;
   const hs = cars.filter(c => c.pl && !c.finished);
   humanKey = hs.length ? hs.reduce((s, c) => s + carKey(c), 0) / hs.length : null;
   stepLife(dt);
   for (const c of cars) if (c.net) { if (!c.out) stepRemote(c, dt); else if (c.carry) stepCarry(c, dt); } else { onCut = c.cut ? c.cut.k : -1; stepCar(c, dt, go); onCut = -1; }
   if (sudden() && !suddenSaid) { suddenSaid = true; tell('sudden'); sfx.wrong(); }
-  if (gstate === 'race') { for (const c of cars) if (!c.net) closePass(c); stepCoins(dt); if (MODE === 'elim') stepElim(dt); if (MODE === 'time') ghostTick(dt); } if (news && (news.t -= dt) <= 0) news = null;
+  if (gstate === 'race') { for (const c of cars) if (!c.net) closePass(c); stepCoins(dt); if (MODE === 'elim') stepElim(dt); if (MODE === 'time') ghostTick(dt); } if (news && (news.t -= dt / SPD) <= 0) news = null;
   carCollisions(); stepProps(dt); stepMissiles(dt); stepItems(dt, go);
   const sorted = cars.slice().sort(rankOrder);
   sorted.forEach((c, i) => c.rank = i + 1); if (gstate === 'race') for (const c of cars) { logPass(c); if (c.poops.length) stepPoops(c, dt); }
