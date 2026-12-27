@@ -13,5 +13,5 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 
 # Sons
 
-- `js/sons.js` : chocs, roulement et frottement de moteur générés par IA pour ce jeu, puis découpés et raccordés.
+- `js/sons.js` : chocs, roulement, moteur, atterrissage et souffle du boost générés par IA pour ce jeu, puis découpés et raccordés.
 - Tout le reste (moteurs, signaux, effets) est calculé par `js/audio.js`.
