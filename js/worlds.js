@@ -88,9 +88,12 @@ function cartModel() {
 }
 /* Un rocher : une boule cabossée, couverte de l'argile fendue du décor. */
 function rockModel(r, seed) {
-  const g = new THREE.SphereGeometry(r, 26, 18), P = g.attributes.position, R = seeded(seed), W = []; for (let k = 0; k < 9; k++) W.push([R() * 6 - 3, R() * 6 - 3, R() * 6 - 3, R() * TAU, .35 + R() * .5]);
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i) / r, y = P.getY(i) / r, z = P.getZ(i) / r; let k = 0; for (const w of W) k += Math.sin(x * w[0] + y * w[1] + z * w[2] + w[3]) * w[4]; const f = 1 + .06 * Math.round(k * 2.2) / 2.2 - .035 * Math.abs(Math.sin(x * 9 + y * 7) * Math.sin(z * 8 - y * 5)); P.setXYZ(i, x * r * f, y * r * f * .95, z * r * f); g.attributes.uv.setXY(i, (x + z * .45) * .8, (y + z * .6) * .8); }
-  g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: matTex('rock.jpg', '#a07a58'), normalMap: matNor('rock.jpg', 3), roughness: .85 })); m.castShadow = true; m.receiveShadow = true; m.userData.own = true; return m;
+  const g = new THREE.IcosahedronGeometry(r, 9), P = g.attributes.position, R = seeded(seed), W = [], sum = new Map(), key = i => Math.round(P.getX(i) * 20) + ',' + Math.round(P.getY(i) * 20) + ',' + Math.round(P.getZ(i) * 20), K = []; for (let k = 0; k < 9; k++) W.push([R() * 6 - 3, R() * 6 - 3, R() * 6 - 3, R() * TAU, .35 + R() * .5]);
+  for (let i = 0; i < P.count; i++) K.push(key(i)); const uv = [], nor = [], A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i) / r, y = P.getY(i) / r, z = P.getZ(i) / r; let k = 0; for (const w of W) k += Math.sin(x * w[0] + y * w[1] + z * w[2] + w[3]) * w[4]; const f = 1 + .075 * Math.round(k * 2.2) / 2.2 - .045 * Math.abs(Math.sin(x * 9 + y * 7) * Math.sin(z * 8 - y * 5)); P.setXYZ(i, x * r * f, y * r * f * .95, z * r * f); }
+  for (let i = 0; i < P.count; i += 3) { A.fromBufferAttribute(P, i); B.fromBufferAttribute(P, i + 1).sub(A); D.fromBufferAttribute(P, i + 2).sub(A); B.cross(D); const ax = Math.abs(B.x), ay = Math.abs(B.y), az = Math.abs(B.z), m = ax > ay && ax > az ? 0 : ay > az ? 1 : 2; for (let k = i; k < i + 3; k++) { const x = P.getX(k) / 95, y = P.getY(k) / 95, z = P.getZ(k) / 95; uv.push(...(m === 0 ? [z, y] : m === 1 ? [x + .3, z] : [x + .6, y])); const s = sum.get(K[k]) || new THREE.Vector3(); s.add(B); sum.set(K[k], s); } }
+  for (const k of K) { A.copy(sum.get(k)).normalize(); nor.push(A.x, A.y, A.z); } g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xe0a07c, map: matTex('rock.jpg', '#a07a58'), normalMap: matNor('rock.jpg', 3), roughness: .9 })); m.castShadow = true; m.receiveShadow = true; m.userData.own = true; return m;
 }
 function jetModel(j) {
   const g = new THREE.Group(), base = merged(grp(cylMesh(13, 17, 8, 12, lam(0x2b3040), 0, 4, 0), cylMesh(4, 4, 40, 10, lam(0xf6b40e), 0, 26, 0), cylMesh(8, 8, 12, 12, lam(0x2fb26a), 0, 50, 0))); base.userData.own = true; g.add(base);

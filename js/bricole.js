@@ -33,15 +33,24 @@ function briMats() {
 }
 /* Le bois et le bitume viennent des images de l'aire de jeux et du parking : elles sont posées dès qu'elles arrivent. */
 function bricoTextures() {
-  const m = briMats(), set = (mat, im, s) => { if (!im || mat.userData.im) return; mat.userData.im = true; const t = new THREE.Texture(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; mat.map = t; mat.needsUpdate = true; relief(mat, 'b' + im.src, im, 2.8, .9); }; set(m.wood, IMG.wood[4]); set(m.asphalt, IMG.road[3]); m.asphalt.color.set(m.asphalt.userData.im ? 0xd2d6de : 0x5c6066);
+  const m = briMats(), set = (mat, im, s) => { if (!im || mat.userData.im) return; mat.userData.im = true; const t = new THREE.Texture(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; mat.map = t; mat.needsUpdate = true; relief(mat, 'b' + im.src, im, 2.8, mat === m.wood ? .55 : .9); }; set(m.wood, IMG.wood[4]); set(m.asphalt, IMG.road[3]); m.asphalt.color.set(m.asphalt.userData.im ? 0xd2d6de : 0x5c6066);
+  if (matCache.asphEnd) { const e = matCache.asphEnd, a = m.asphalt; e.map = a.map; e.normalMap = a.normalMap; e.normalScale.copy(a.normalScale); e.color.copy(a.color); e.needsUpdate = true; }
   for (const k in matCache) if (k.startsWith('brush')) matCache[k].anisotropy = maxAniso;
 }
-/* Une collection de boîtes fondues en un seul objet ; chacune a sa teinte et son morceau d'image (le fil du bois suit la longueur). */
+/* Les planches de la photo du bois, de gauche à droite : début et fin de chacune, sans les fentes. */
+const PLANKS = [[.006, .117], [.127, .239], [.251, .352], [.363, .458], [.469, .562], [.573, .658], [.669, .764], [.776, .874]];
+/* Une collection de boîtes fondues en un seul objet ; chacune a sa teinte et son morceau d'image (le fil du bois, vertical sur la photo, suit la longueur). uvBox : 'grain', 'cube', ou la taille d'un carreau d'image. */
 function tintBatch(uvBox) {
   const pos = [], uv = [], nor = [], col = [], idx = [], V = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), C = new THREE.Color();
   const F = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]];
+  const plank = (row, sd, long, lu, lv, A, B) => { const q = PLANKS[row], t = long ? lv : lu; uv.push(q[0] + (long ? B : A) * (q[1] - q[0]) * Math.min(1, t / 26), (long ? A * lu : B * lv) / 300 + (sd || 0) * 7); };      // une planche de l'image par planche du jeu
   return {
     n: 0,
+    /* une face quelconque : quatre coins, dans l'ordre où on les voit de l'extérieur */
+    face(p, hex, sd) {
+      const b = pos.length / 3, d = (i, j) => [p[j][0] - p[i][0], p[j][1] - p[i][1], p[j][2] - p[i][2]], u = d(0, 1), w = d(0, 3), t = d(0, 2), lu = Math.hypot(...u), lv = Math.hypot(...w), q = typeof uvBox === 'number' ? uvBox : 0; V.set(u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]).normalize(); C.set(hex === undefined ? 0xffffff : hex); this.n++;
+      p.forEach((c, k) => { const A = k === 1 || k === 2 ? 1 : 0, B = k > 1 ? 1 : 0; pos.push(c[0], c[1], c[2]); nor.push(V.x, V.y, V.z); col.push(C.r, C.g, C.b); if (q) uv.push(A * lu / q + (sd || 0) * 3, B * lv / q + (sd || 0) * 5); else plank(Math.floor((sd || 0) * 8) % 8, sd, lu > lv, lu, lv, A, B); }); idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    },
     /* centre, taille (l selon l'axe, h en hauteur, w en travers), cap a, pente p, dévers r, teinte, graine */
     add(cx, cy, cz, l, h, w, a, p, r, hex, sd) {
       Q.setFromEuler(E.set(r || 0, -(a || 0), p || 0, 'YZX')); C.set(hex === undefined ? 0xffffff : hex); const S = [l / 2, h / 2, w / 2], row = Math.floor((sd || 0) * 8) % 8; this.n++;
@@ -51,8 +60,8 @@ function tintBatch(uvBox) {
           V.set((n[0] + u[0] * i + v[0] * j) * S[0], (n[1] + u[1] * i + v[1] * j) * S[1], (n[2] + u[2] * i + v[2] * j) * S[2]).applyQuaternion(Q); pos.push(V.x + cx, V.y + cy, V.z + cz);
           V.set(n[0], n[1], n[2]).applyQuaternion(Q); nor.push(V.x, V.y, V.z); col.push(C.r, C.g, C.b); const A = (i + 1) / 2, B = (j + 1) / 2;
           if (uvBox === 'cube') { const q = (row + f) % 8; uv.push((q % 4 + (f === 1 || f === 3 ? B : A)) / 4, (1 - (q >> 2) + (f === 1 || f === 3 ? A : B)) / 2); }
-          else if (uvBox === 'grain') uv.push(A * lu / 50 + (sd || 0) * 3, B * lv / 50 + (sd || 0) * 5);
-          else { const U = (long ? A * lu : B * lv) / 300 + (sd || 0) * .6, W = (row + .07 + (long ? B * lv : A * lu) / Math.max(27, Math.min(lu, lv)) * .84) / 8; uv.push(U, W); }      // une planche de l'image par planche du jeu
+          else if (uvBox) { const q = uvBox === 'grain' ? 50 : uvBox; uv.push(A * lu / q + (sd || 0) * 3, B * lv / q + (sd || 0) * 5); }
+          else plank(row, sd, long, lu, lv, A, B);
         }
         idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
       });
@@ -123,21 +132,26 @@ function paintTex() {                             // peinture routière blanche,
 }
 /* Bandes de terrain (du nord au sud) que la piste traverse dans la rue : [z0, z1, demi-largeur de route, milieu]. */
 function streetLanes(tr) {
-  const out = []; for (let i = 0; i < tr.N; i++) { if (!onStreet(tr, tr.sx[i])) continue; let L = out.find(o => Math.abs(o.i - i) < 40); if (!L) out.push(L = { i, z0: 1e9, z1: -1e9, rd: 0, zc: 0, n: 0 }); L.i = i; L.z0 = Math.min(L.z0, tr.sz[i] - tr.half[i]); L.z1 = Math.max(L.z1, tr.sz[i] + tr.half[i]); L.rd = Math.max(L.rd, tr.rd[i]); L.zc += tr.sz[i]; L.n++; } for (const L of out) L.zc /= L.n; return out.sort((a, b) => a.z0 - b.z0);
+  const out = []; for (let i = 0; i < tr.N; i++) { if (!onStreet(tr, tr.sx[i], tr.sz[i])) continue; let L = out.find(o => Math.abs(o.i - i) < 40); if (!L) out.push(L = { i, z0: 1e9, z1: -1e9, rd: 0, zc: 0, n: 0 }); L.i = i; L.z0 = Math.min(L.z0, tr.sz[i] - tr.half[i]); L.z1 = Math.max(L.z1, tr.sz[i] + tr.half[i]); L.rd = Math.max(L.rd, tr.rd[i]); L.zc += tr.sz[i]; L.n++; } for (const L of out) L.zc /= L.n; return out.sort((a, b) => a.z0 - b.z0);
 }
 function buildStreet(tr) {
-  BRI.blink = []; BRI.beams = []; const S = tr.street; if (!S) return; const m = briMats(), g = new THREE.Group(), x0 = S.x0 + S.walk, x1 = S.x1 - S.walk, xc = (x0 + x1) / 2, Z0 = -9500, Z1 = 12500, lanes = streetLanes(tr); worldGroup.add(g);
+  BRI.blink = []; BRI.beams = []; const S = tr.street; if (!S) return; const m = briMats(), g = new THREE.Group(), x0 = S.x0 + S.walk, x1 = S.x1 - S.walk, xc = (x0 + x1) / 2, Z0 = -9500, Z1 = S.end || 12500, FADE = S.end ? 420 : 0, lanes = streetLanes(tr); worldGroup.add(g);
   const sheet = (xa, xb, za, zb, y, mat, tu, tv, order) => { const q = new THREE.PlaneGeometry(xb - xa, zb - za, 1, Math.max(1, Math.round((zb - za) / 2200))).rotateX(-Math.PI / 2), uv = q.attributes.uv, P = q.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (P.getX(i) + (xa + xb) / 2 - x0) / tu, (P.getZ(i) + (za + zb) / 2) / tv); const o = own(new THREE.Mesh(q, mat), false); o.position.set((xa + xb) / 2, y, (za + zb) / 2); o.renderOrder = order; g.add(o); return o; };
-  sheet(x0 - 4, x1 + 4, Z0, Z1, .95, m.asphalt, 560, 620, -2);
+  if (FADE) {                                     // le bitume finit dans le sable : son bord s'effrite, et le sable le recouvre peu à peu
+    const M = matCache.asphEnd || (matCache.asphEnd = m.asphalt.clone()); M.userData = {}; M.map = m.asphalt.map; M.normalMap = m.asphalt.normalMap; M.transparent = true; M.depthWrite = false; M.vertexColors = true; const nx = 26, nz = 10, g2 = new THREE.PlaneGeometry(x1 - x0 + 8, FADE, nx, nz).rotateX(-Math.PI / 2), P = g2.attributes.position, uv = g2.attributes.uv, C = [];
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i) + xc, f = (P.getZ(i) + FADE / 2) / FADE, w = .16 * Math.sin(x * .013) + .1 * Math.sin(x * .031 + 2) + .07 * Math.sin(x * .07 + f * 9); uv.setXY(i, (x - x0) / 560, (P.getZ(i) + Z1 - FADE / 2) / 620); C.push(1, 1, 1, f <= 0 ? 1 : f >= 1 ? 0 : clamp(1.35 - f * 1.5 + w, 0, 1)); } g2.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); const o = own(new THREE.Mesh(g2, M), false); o.position.set(xc, .95, Z1 - FADE / 2); o.renderOrder = -2; g.add(o);
+  }
+  sheet(x0 - 4, x1 + 4, Z0, Z1 - FADE, .95, m.asphalt, 560, 620, -2);
   // trottoirs : surélevés le long de la rue, abaissés devant la piste
   const K = tintBatch('grain'), kerb = (x, za, zb, h) => { const n = Math.max(1, Math.round((zb - za) / 130)), l = (zb - za) / n; for (let k = 0; k < n; k++) K.add(x, h / 2, za + (k + .5) * l, l - 2, h, 22, Math.PI / 2, 0, 0, [0xffffff, 0xeceae4, 0xf7f3ea][k % 3], k * .13); };
   for (const [xa, xb, kx] of [[S.x0 - 14, x0, x0 - 11], [x1, S.x1 + 14, x1 + 11]]) {
-    let z = Z0; for (const L of lanes.concat([null])) { const e = L ? L.z0 - 16 : Z1; sheet(xa, xb, z, e, 9, m.slab, 250, 250, -1); kerb(kx, Math.max(z, -4200), Math.min(e, 7200), 10.5); if (L) { sheet(xa, xb, e, L.z1 + 16, 1.1, m.slab, 250, 250, -1); kerb(kx, e, L.z1 + 16, 2.2); for (const [q, zz] of [[1, e], [-1, L.z1 + 16]]) { const w = own(new THREE.Mesh(new THREE.BoxGeometry(xb - xa, 9, 6), m.kerb), false); w.position.set((xa + xb) / 2, 4.6, zz - q * 3); g.add(w); } z = L.z1 + 16; } }
+    let z = Z0; for (const L of lanes.concat([null])) { const e = L ? L.z0 - 16 : Z1 - FADE * .6; sheet(xa, xb, z, e, 9, m.slab, 250, 250, -1); kerb(kx, Math.max(z, -4200), Math.min(e, 7200), 10.5); if (L) { sheet(xa, xb, e, L.z1 + 16, 1.1, m.slab, 250, 250, -1); kerb(kx, e, L.z1 + 16, 2.2); for (const [q, zz] of [[1, e], [-1, L.z1 + 16]]) { const w = own(new THREE.Mesh(new THREE.BoxGeometry(xb - xa, 9, 6), m.kerb), false); w.position.set((xa + xb) / 2, 4.6, zz - q * 3); g.add(w); } z = L.z1 + 16; } }
+    if (FADE) { const w = own(new THREE.Mesh(new THREE.BoxGeometry(xb - xa, 9, 6), m.kerb), false); w.position.set((xa + xb) / 2, 4.6, Z1 - FADE * .6 - 3); g.add(w); }
   }
   g.add(K.mesh(m.kerb, false));
   // marquages : pointillés, passages piétons en travers de la piste, lignes d'arrêt
   const pos = [], uv = [], idx = [], bar = (xa, xb, za, zb) => { const b = pos.length / 3; for (const [x, z] of [[xa, za], [xb, za], [xb, zb], [xa, zb]]) { pos.push(x, 1.5, z); uv.push(x / 256, z / 256); } idx.push(b, b + 2, b + 1, b, b + 3, b + 2); }, busy = (za, zb) => lanes.some(L => zb > L.z0 - 190 && za < L.z1 + 190);
-  for (let z = -4200; z < 7200; z += 420) if (!busy(z, z + 190)) bar(xc - 8, xc + 8, z, z + 190);
+  for (let z = -4200; z < Math.min(7200, Z1 - FADE - 200); z += 420) if (!busy(z, z + 190)) bar(xc - 8, xc + 8, z, z + 190);
   for (const L of lanes) { const n = 9, w = (x1 - x0) / n; for (let k = 0; k < n; k++) bar(x0 + (k + .24) * w, x0 + (k + .76) * w, L.zc - L.rd * .8, L.zc + L.rd * .8); bar(xc + 22, x1 - 30, L.z1 + 60, L.z1 + 96); bar(x0 + 30, xc - 22, L.z0 - 96, L.z0 - 60); }
   const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(idx); q.computeVertexNormals(); const pm = own(new THREE.Mesh(q, m.paint), false); pm.renderOrder = -1; g.add(pm);
   // plaques d'égout
@@ -151,6 +165,7 @@ function buildStreet(tr) {
   const car = (x, z, dir, hex, kind, top) => { const c = makeBigCar(hex, kind, top); c.position.set(x, 1, z); c.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2; g.add(c); BRI.beams.push({ x, z: z + dir * 430, m: c.userData.beam, t: 0 }); }, A = lanes[0], B = lanes[1], len = 836;
   const R = (x0 + x1) / 2 + (x1 - x0) / 4, L = (x0 + x1) / 2 - (x1 - x0) / 4;
   if (B && B.z0 - A.z1 > len + 170) car(R, A.z1 + 118 + len / 2, -1, 0xc2151c, 0); else if (B) car(R, (A.z1 + B.z0) / 2, -1, 0xc2151c, 0);
+  if (S.end) car(R, A.z1 + 128 + len / 2, -1, 0xc2151c, 0);
   car(L, A.z0 - 118 - len / 2, 1, [0x1f9fc4, 0x2f8f6a, 0xd9692b, 0xd2452f, 0x1f9fc4][tr.index] || 0x1f9fc4, 1, 0xf7f3e6); if (B) { car(R, B.z1 + 118 + len / 2, -1, 0x27518f, 0); car(L, A.z0 - 118 - len * 1.62, 1, 0xd9dcdf, 0); }
   // un panneau de fortune sur le trottoir : attention, petites voitures !
   lanes.forEach((L, k) => { for (const s of [-1, 1]) { const o = raceSign(); o.position.set(s < 0 ? S.x0 + 70 : S.x1 - 70, 9, s < 0 ? L.z0 - 64 : L.z1 + 64); o.rotation.y = s < 0 ? -.25 : Math.PI - .25; g.add(o); } });

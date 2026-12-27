@@ -7,6 +7,10 @@ Photos, relevés de surfaces et objets 3D de la bibliothèque Poly Haven (polyha
 - Matières (`mat/`) : brown_planks_03, weathered_planks, park_sand, concrete_floor_worn_001, metal_plate, plywood, rock_boulder_dry, concrete_pavement, hessian_380
 - Objets (`js/scans.js`) : cardboard_box_01, old_tyre, Barrel_01, namaqualand_boulder_02, namaqualand_boulder_05, fishermans_hat
 
+# Passants
+
+`js/gens/` et `js/foulees.js` : personnages fictifs. Images de départ puis modèles 3D générés par IA pour ce jeu (Higgsfield, Meshy), ensuite allégés, retouchés et animés par `scripts/park/passants.mjs`. Aucune personne réelle n'a servi de modèle.
+
 # Têtes en 3D
 
 Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe (licence Apache 2.0, texte dans `vendor/mediapipe.LICENSE`), convertis pour tourner directement dans le jeu. La photo du joueur n'est envoyée à aucun service.

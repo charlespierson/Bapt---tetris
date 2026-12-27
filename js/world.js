@@ -425,16 +425,10 @@ function knockBlocks(tr, x, z, rad, nx, nz, spd, y) {
 }
 
 /* ---------- route, raccourcis et marquages ---------- */
-function stripGeo(cnt, closed, sx, sz, tx, tz, hw, y, step, vLen, tr) {
-  const pos = [], uv = [], nor = [], idx = [], n = closed ? cnt + 1 : cnt;
-  for (let k = 0; k < n; k++) {
-    const i = k % cnt, w = typeof hw === 'number' ? hw : hw[i], nx = -tz[i], nz = tx[i], v = k * step / vLen;
-    pos.push(sx[i] - nx * w, y, sz[i] - nz * w, sx[i] + nx * w, y, sz[i] + nz * w); uv.push(0, v, 1, v); nor.push(0, 1, 0, 0, 1, 0);
-    if (k < n - 1 && !(tr && onStreet(tr, sx[i]) && onStreet(tr, sx[(k + 1) % cnt]))) { const a = k * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }      // dans la rue, le bitume remplace la terre
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-  if (tr) { const at = []; for (let k = 0; k < n; k++) { const i = k % cnt, w = hw[i]; at.push(...rutAttr(tr, i, -w, k), ...rutAttr(tr, i, w, k)); } g.setAttribute('aRut', new THREE.Float32BufferAttribute(at, 4)); }
-  return g;
+function stripGeo(cnt, sx, sz, tx, tz, w, y, step, vLen) {
+  const pos = [], uv = [], nor = [], idx = [];
+  for (let i = 0; i < cnt; i++) { const nx = -tz[i], nz = tx[i], v = i * step / vLen; pos.push(sx[i] - nx * w, y, sz[i] - nz * w, sx[i] + nx * w, y, sz[i] + nz * w); uv.push(0, v, 1, v); nor.push(0, 1, 0, 0, 1, 0); if (i < cnt - 1) { const a = i * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
 }
 function makeRoadTex(tr) {
   const th = tr.def.theme, ri = IMG.road[tr.index];
@@ -490,7 +484,7 @@ void main() {
 }`;
 const SWAY = { palmier: 1, pommier: .8, hortensia: 1.2, tournesol: 1.6, arbre: .8, chene: .45, pissenlit: 1.8, aigrette: 1.8, trefle: 1.5, hosta: 1.2 };
 /* Trop près de la rue pour planter un décor large de w ? */
-function nearStreet(tr, x, w) { return !!tr.street && x > tr.street.x0 - 30 - w * .5 && x < tr.street.x1 + 30 + w * .5; }
+function nearStreet(tr, x, w, z) { const S = tr.street; return !!S && x > S.x0 - 30 - w * .5 && x < S.x1 + 30 + w * .5 && !(z > (S.end || 1e9) + 60 + w * .5); }
 function buildSprites(tr) {
   const art = ART[tr.index].sprites, R = seeded(991 + tr.index * 131), bag = [], pos = [], cor = [], uv = [], idx = [], spots = [], blobs = new THREE.Group(), sil = [];
   art.forEach((s, k) => { for (let i = 0; i < s.n; i++) bag.push(k); });
@@ -501,11 +495,12 @@ function buildSprites(tr) {
     const m = new THREE.Mesh(flatCircle(), lam(0)); m.scale.set(w * .42, 1, w * .2); m.position.set(x, 1.2, z); blobs.add(m);
   };
   if (tr.def.deco === 'park') parkSpots(tr, R, put, art); else if (tr.arena) arenaSpots(tr, R, put, art); else {
-  const sea = z => tr.tide && z > tr.tide.high - 60;
+  const few = {}, sea = z => tr.tide && z > tr.tide.high - 60;
   // à l'intérieur du terrain, à l'écart de la piste
   for (let k = 0; k < 6000 && spots.length < 170; k++) {
     const x = 40 + R() * (WW - 80), z = 40 + R() * (WH - 80), ki = bag[Math.floor(R() * bag.length)], s = art[ki], sc = .85 + R() * .4, w = s.h * sc * s.ar;
-    if (sea(z) || nearStreet(tr, x, w) || trackHit(tr, x, z).m < 70 + w * .5 || tr.jets.some(j => Math.hypot(j.x - x, j.z - z) < 170) || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 + 40) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 280)) continue;
+    if (sea(z) || nearStreet(tr, x, w, z) || inWalk(tr, x, z, w * .5) || trackHit(tr, x, z).m < 70 + w * .5 + talusAt(tr, HIT.mi) || flyGap(tr, x, z) < 40 + w * .5 || tr.jets.some(j => Math.hypot(j.x - x, j.z - z) < 170) || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 + 40) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 280)) continue;
+    if (s.h < 140 && (few[ki] = (few[ki] || 0) + 1) > 12) continue;      // les petits objets trouvent toujours une place : on n'en garde que quelques-uns
     put(x, z, ki, sc);
   }
   // une ceinture de grands décors tout autour, pour fermer l'horizon
@@ -513,7 +508,7 @@ function buildSprites(tr) {
   for (let k = 0; k < 130; k++) {
     let d = (k + R() * .7) / 130 * P, off = 150 + R() * 620, x, z;
     if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); }
-    if (!sea(z) && !nearStreet(tr, x, 300)) put(x, z, R() < .55 ? 0 : bag[Math.floor(R() * bag.length)], 1.1 + R() * .8);
+    if (!sea(z) && !nearStreet(tr, x, 300, z) && !inWalk(tr, x, z, 260)) put(x, z, R() < .55 ? 0 : bag[Math.floor(R() * bag.length)], 1.1 + R() * .8);
   }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('corner', new THREE.Float32BufferAttribute(cor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
@@ -541,7 +536,7 @@ function bendAt(tr, i) { const N = tr.N, p = (i - 9 + N) % N, q = (i + 9) % N; r
 let runMesh = [];
 function buildEdges(tr) {
   const N = tr.N, step = tr.L / N, park = tr.def.deco === 'park', mat = runMat(tr), run = i => tr.half[i] - tr.rd[i], tile = tr.L / Math.round(tr.L / 270), th = tr.def.theme; runMesh = [];
-  for (const [i0, n] of runsOf(tr, i => run(i) > 3 && !onStreet(tr, tr.sx[i]) && (!park || tr.surf[i] === SURF.dirt))) for (const s of [-1, 1]) {
+  for (const [i0, n] of spans(tr, i => run(i) > 3 && !onStreet(tr, tr.sx[i], tr.sz[i]) && tr.surf[i] === SURF.dirt)) for (const s of [-1, 1]) {
     const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => { const a = tr.rd[i] - 34, b = tr.half[i] + 9, o = b + 46 + 9 * Math.sin(i * .7) + 7 * Math.sin(i * .31), C = [[a, .42, a / tile, 1], [b, .42, b / tile, 1]]; C.push([o, .3, o / tile, 0]); return s > 0 ? C : C.reverse().map(q => [-q[0], q[1], -q[2], q[3]]); }, tile), mat), false); m.renderOrder = -4; worldGroup.add(m); runMesh.push(m);
   }
   // vibreurs : béton peint, usé et terreux, au bord de la route dans les virages
@@ -550,9 +545,9 @@ function buildEdges(tr) {
     const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => { const a = tr.rd[i] - 5, C = [[a, .9, 0], [a + 9, 2.6, .4], [a + 24, 1, 1]]; return s > 0 ? C : C.reverse().map(q => [-q[0], q[1], q[2]]); }, 92), km), false); m.userData.km = true; m.renderOrder = -1; worldGroup.add(m);
   }
   // piquets et cordes le long des lignes droites : ils défilent et donnent la vitesse ; chevrons à l'extérieur des virages
-  const flags = [], signs = [], clear = (x, z, r) => trackHit(tr, x, z).m > r && !nearStreet(tr, x, 40) && !inWalk(tr, x, z, r) && !tr.arches.some(A => Math.hypot(A.x - x, A.z - z) < A.w + 60) && !(tr.swing && Math.abs(x - tr.swing.x) < 260) && !(tr.disc && Math.hypot(x - tr.disc.x, z - tr.disc.z) < 420) && x > -60 && z > -60;
+  const flags = [], signs = [], clear = (x, z, r) => trackHit(tr, x, z).m > r && flyGap(tr, x, z) > r && !nearStreet(tr, x, 40, z) && !inWalk(tr, x, z, r) && !tr.arches.some(A => Math.hypot(A.x - x, A.z - z) < A.w + 60) && !(tr.swing && Math.abs(x - tr.swing.x) < 260) && !(tr.disc && Math.hypot(x - tr.disc.x, z - tr.disc.z) < 420) && x > -60 && z > -60;
   for (let i = 0; i < N; i += 24) {
-    if ((park && tr.surf[i] !== SURF.dirt) || tr.sy[i] > 1) continue; const b = bendAt(tr, i), straight = Math.abs(b) < 1 / 1600;
+    if (tr.surf[i] !== SURF.dirt || tr.sy[i] > 1) continue; const b = bendAt(tr, i), straight = Math.abs(b) < 1 / 1600;
     for (const s of [-1, 1]) { const w = (tr.half[i] + 30) * s, x = tr.sx[i] - tr.tz[i] * w, z = tr.sz[i] + tr.tx[i] * w; if (!clear(x, z, 17)) continue; if (straight) flags.push([x, z, i, s]); else if (s * b < 0 && Math.abs(b) > 1 / 1200) signs.push([x, z, Math.atan2(tr.tz[i], tr.tx[i]), s]); }
   }
   edgeMarks(tr, flags, 24);
@@ -575,6 +570,7 @@ function refreshTextures(tr) {
   if (tr.def.deco === 'park') parkTextures(tr); else if (tr.arena) arenaTextures(tr); else if (roadMesh) { if (roadMesh.material.map) roadMesh.material.map.dispose(); roadMesh.material.map = makeRoadTex(tr); roadMesh.material.needsUpdate = true; relief(roadMesh.material, 'road' + i, IMG.road[i], tr.def.style === 'asphalt' ? 2.6 : 3.4, .8); }
   if (cutMat && tr.cuts.length && IMG.road[i] && !cutMat.userData.img) { cutMat.userData.img = true; cutMat.map.dispose(); cutMat.map = makeCutTex(tr); relief(cutMat, 'road' + i, IMG.road[i], tr.def.style === 'asphalt' ? 2.6 : 3.4, .8); cutMat.needsUpdate = true; }
   if (IMG.ground[i]) { const u = groundMat.userData.u; groundMat.userData.rk = 0; relief(groundMat, 'ground' + i, IMG.ground[i], tr.arena ? 1.6 : 3.2, tr.arena ? .5 : .85); u.uAvg.value = groundMat.userData['a' + i] || (groundMat.userData['a' + i] = avgLum(IMG.ground[i])); u.uMix.value = tr.arena ? 0 : 1; }
+  if (!tr.arena) { landTextures(); }
   if (IMG.sky[i] && !TEX.sky[i]) {
     const t = new THREE.Texture(IMG.sky[i]); t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; TEX.sky[i] = t;
     // couleur de la brume : celle du ciel juste au-dessus de l'horizon
@@ -596,17 +592,13 @@ function loadTrackWorld(tr) {
   // lumière du décor, accordée à son ciel
   { const d = _c.set(th.dust), a = tr.def.style === 'asphalt' ? .3 : tr.arena ? .12 : .6; DUST.value.set(d.r * .62, d.g * .6, d.b * .58, a); } setSun(th, tr.index);
   // route et raccourcis : des rubans posés sur le sol
-  const step = tr.L / tr.N, vLen = tr.L / (2 * Math.round(tr.L / 560));
-  if (tr.def.deco === 'park') { roadMesh = null; buildPark(tr); } else if (tr.arena) roadMesh = buildArena(tr); else {
-  roadMesh = new THREE.Mesh(stripGeo(tr.N, true, tr.sx, tr.sz, tr.tx, tr.tz, tr.rd, .7, step, vLen, tr), rutMat(new THREE.MeshPhongMaterial({ specular: 0x101010, shininess: 10, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), tr.def.key === 'parking' ? 'road' : tr.def.key === 'garden' ? 'pale' : 'dirt', tr.L));
-  roadMesh.receiveShadow = true; roadMesh.userData.own = true; roadMesh.material.userData.ownMap = true; roadMesh.renderOrder = -3; worldGroup.add(roadMesh);
-  }
+  if (tr.def.deco === 'park') { roadMesh = null; buildPark(tr); } else if (tr.arena) roadMesh = buildArena(tr); else buildLand(tr);
   if (!tr.arena) buildEdges(tr); else runMesh = []; buildSurprises(tr);
   cutMat = new THREE.MeshPhongMaterial({ specular: 0x101010, shininess: 10, map: makeCutTex(tr), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); cutMat.userData.ownMap = true; if (IMG.road[tr.index]) { cutMat.userData.img = true; relief(cutMat, 'road' + tr.index, IMG.road[tr.index], tr.def.style === 'asphalt' ? 2.6 : 3.4, .8); }
   gateVis = [];
   for (const cu of tr.cuts) {
-    const q0 = cu.fly ? cu.j1 + 14 : 0; if (cu.deck) worldGroup.add(makeDeck(tr, cu));      // q0 : le chemin au sol ne commence qu'après le vol
-    const m = new THREE.Mesh(stripGeo(cu.M - q0, false, cu.sx.subarray(q0), cu.sz.subarray(q0), cu.tx.subarray(q0), cu.tz.subarray(q0), cu.half, .35, 8, 140), cutMat); m.receiveShadow = true; m.userData.own = true; worldGroup.add(m);
+    const q0 = cu.fly ? cu.jo : 0; if (cu.deck) worldGroup.add(makeDeck(tr, cu));      // q0 : le chemin au sol ne commence qu'après le vol
+    const m = new THREE.Mesh(stripGeo(cu.M - q0, cu.sx.subarray(q0), cu.sz.subarray(q0), cu.tx.subarray(q0), cu.tz.subarray(q0), cu.half, .35, 8, 140), cutMat); m.receiveShadow = true; m.userData.own = true; worldGroup.add(m);
     const g = makeGate(tr, cu); gateVis.push(g); if (tr.def.deco === 'park') m.material = parkCutMat(tr); worldGroup.add(g.g);
   }
   const chk = matCache.chk || (matCache.chk = canvasTex(256, 1280, (c, W, H) => {      // damier peint au pochoir, mangé par les roues
@@ -615,7 +607,7 @@ function loadTrackWorld(tr) {
   chk.anisotropy = maxAniso;
   if (!tr.arena) worldGroup.add(flatMesh(chk, 40, tr.rd[0] * 2, tr.sx[0], tr.sz[0], Math.atan2(tr.tz[0], tr.tx[0]), 1));
   for (const p of tr.pads) { const m = flatMesh(matTex('turbo.jpg', '#8d8a80'), p.len, p.w, p.x, p.z, p.a, p.y + 1), o = m.material; m.material = matCache.padM || (matCache.padM = real('turbo.jpg', '#8d8a80', { roughness: .8, metalness: .1, polygonOffset: true, polygonOffsetFactor: o.polygonOffsetFactor, polygonOffsetUnits: o.polygonOffsetUnits })); if (o !== m.material) o.dispose(); worldGroup.add(layOn(m, tr, p.x, p.z, p.i)); }      // tôle striée, flèches jaunes à la bombe
-  for (const h of tr.hazards) worldGroup.add(tr.def.deco === 'park' ? makePuddle(h) : makeHazard(h));
+  for (const h of tr.hazards) worldGroup.add(h.kind === 'water' ? makePuddle(h, tr) : makeHazard(h));
   blockMesh = new THREE.InstancedMesh((tr.def.deco === 'park' ? logGeo() : barGeo()).clone(), tr.def.deco === 'park' ? logMat() : barMat(barKind(tr)), tr.blocks.length);
   blockMesh.frustumCulled = false; blockMesh.castShadow = tr.def.deco !== 'park'; blockMesh.receiveShadow = true;
   tr.blocks.forEach((b, i) => { b.col = th.blocks[i % th.blocks.length]; b.alive = true; setBlockMatrix(tr, i); blockMesh.setColorAt(i, tr.arena ? _c.set(b.col).multiplyScalar(1.5) : _c.setScalar([1, .86, 1.12, .94, .78, 1.05, .9][i * 5 % 7])); });
@@ -623,7 +615,7 @@ function loadTrackWorld(tr) {
   for (const r of tr.ramps) worldGroup.add(makeWoodRamp(r));
   loopVis = []; for (const L of tr.loops) worldGroup.add(makeLoop(L), makeLoopLane(L));
   bumperVis = tr.bumpers.map(b => { const v = makeBumper(b); worldGroup.add(v.g); return v; });
-  buildStreet(tr); buildSprites(tr); buildNature(tr); refreshTextures(tr);
+  buildStreet(tr); buildSprites(tr); buildNature(tr); buildFall(tr); buildFolk(tr); refreshTextures(tr);
   resetTrackWorld(tr);
 }
 /* Remet le circuit à neuf avant chaque course. */
@@ -726,7 +718,7 @@ function placeCamera(V, c, mode, dt, snap) {
 /* Vue d'ensemble qui tourne lentement autour du circuit (derrière le menu). */
 function overviewCamera(V, time) {
   const cam = V.cam; setFov(cam, 50, 40, V.w / V.h); const a = time * .06 + 1.2;
-  cam.position.set(WW / 2 + Math.cos(a) * 3700, 2150, WH / 2 + Math.sin(a) * 2500); cam.up.set(0, 1, 0); cam.lookAt(WW / 2, 0, WH / 2);
+  cam.position.set(WW / 2 + Math.cos(a) * 4300, 2350, WH / 2 + Math.sin(a) * 2700); cam.up.set(0, 1, 0); cam.lookAt(WW / 2, 0, WH / 2);
   V.fx = WW / 2; V.fz = WH / 2; V.fy = 0; V.sb = 3500; V.focus = FOCUS.map; V.blur = 0; V.lens = 1.6;
 }
 /* Un looping placé entre la caméra et la voiture du joueur s'efface à moitié : on ne perd jamais sa voiture de vue. */

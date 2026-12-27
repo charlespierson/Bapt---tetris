@@ -38,7 +38,7 @@ function castSilhouettes(L) {
 /* ---------- herbe en volume ---------- */
 /* Un point du terrain où rien ne gêne : hors de la piste, des raccourcis, de la rue, de l'eau et du bac à sable. */
 function openGround(tr, x, z, r) {
-  if (x < -300 || z < -300 || x > WW + 300 || z > WH + 300 || nearStreet(tr, x, r * 2) || trackHit(tr, x, z).m < r || (tr.tide && z > tr.tide.high - 130)) return false; const S = tr.def.deco === 'park' && tr.LY.sandbox;
+  if (x < -300 || z < -300 || x > WW + 300 || z > WH + 300 || nearStreet(tr, x, r * 2, z) || trackHit(tr, x, z).m < r + (tr.def.deco === 'park' ? 0 : talusAt(tr, HIT.mi)) || flyGap(tr, x, z) < r || (tr.tide && z > tr.tide.high - 130)) return false; const S = tr.def.deco === 'park' && tr.LY.sandbox;
   if (S && x > S.x0 - 40 && x < S.x1 + 40 && z > S.z0 - 40 && z < S.z1 + 40) return false; for (const c of tr.cuts) for (let j = 0; j < c.M; j += 2) if (Math.abs(c.sx[j] - x) < c.half + r && Math.abs(c.sz[j] - z) < c.half + r) return false; return true;
 }
 const CELLG = [[6, 218, 500, 290], [518, 109, 500, 399], [6, 640, 500, 380], [518, 672, 499, 348]].map(([x, y, w, h]) => [x / 1024, 1 - (y + h) / 1024, w / 1024, h / 1024, h / w]);      // touffes : gazon fleuri, prairie, herbe sèche, oyat des dunes
@@ -78,7 +78,7 @@ function buildBits(tr) {
   if (!mat.userData.asked) { mat.userData.asked = true; onMat('bits.webp', im => { const t = new THREE.Texture(im); t.anisotropy = maxAniso; t.needsUpdate = true; mat.map = sh.uniforms.map.value = t; mat.needsUpdate = true; }); }      // l'image peut déjà être là : les deux matières existent avant de la demander
   const M = new THREE.InstancedMesh(g, mat, n), S = new THREE.InstancedMesh(g, sh, n); S.instanceMatrix = M.instanceMatrix; let k = 0;
   for (let t = 0; t < n * 12 && k < n; t++) {
-    const i = Math.floor(R() * tr.N); if (tr.sy[i] > 1 || onStreet(tr, tr.sx[i])) continue; const s = R() < .5 ? -1 : 1, near = R() < .3, w = (near ? tr.rd[i] + 14 + R() * Math.max(0, tr.half[i] - tr.rd[i] - 22) : tr.half[i] + 16 + R() * R() * 190) * s, x = tr.sx[i] - tr.tz[i] * w, z = tr.sz[i] + tr.tx[i] * w, [c, sz] = L[Math.floor(R() * L.length)]; if (near ? c === 13 || c === 15 || c === 3 || c === 11 || c === 12 : !openGround(tr, x, z, 14)) continue; if (tr.tide && z > tr.tide.high - 100) continue;
+    const i = Math.floor(R() * tr.N); if (tr.sy[i] > 1 || onStreet(tr, tr.sx[i], tr.sz[i])) continue; const s = R() < .5 ? -1 : 1, near = R() < .3, w = (near ? tr.rd[i] + 14 + R() * Math.max(0, tr.half[i] - tr.rd[i] - 22) : tr.half[i] + 16 + R() * R() * 190) * s, x = tr.sx[i] - tr.tz[i] * w, z = tr.sz[i] + tr.tx[i] * w, [c, sz] = L[Math.floor(R() * L.length)]; if (near ? c === 13 || c === 15 || c === 3 || c === 11 || c === 12 : !openGround(tr, x, z, 14)) continue; if (tr.tide && z > tr.tide.high - 100) continue;
     const d = sz * (.75 + R() * .5); cell.set([(c % 4) / 4 + .004, 1 - (Math.floor(c / 4) + 1) / 4 + .004, .242, .242], k * 4); M.setMatrixAt(k, _m.compose(_p.set(x, 2.2, z), _q.setFromEuler(_e.set((R() - .5) * .14, R() * TAU, (R() - .5) * .14)), _s.set(d, 1, d))); M.setColorAt(k, _c.setScalar(.86 + R() * .22)); k++;
   }
   M.count = S.count = k; g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 4)); M.frustumCulled = S.frustumCulled = false; M.receiveShadow = true; M.renderOrder = 1; S.renderOrder = 0; worldGroup.add(S, M);
