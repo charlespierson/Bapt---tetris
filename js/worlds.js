@@ -90,7 +90,7 @@ function cartModel() {
 function rockModel(r, seed) {
   const g = new THREE.SphereGeometry(r, 26, 18), P = g.attributes.position, R = seeded(seed), W = []; for (let k = 0; k < 9; k++) W.push([R() * 6 - 3, R() * 6 - 3, R() * 6 - 3, R() * TAU, .35 + R() * .5]);
   for (let i = 0; i < P.count; i++) { const x = P.getX(i) / r, y = P.getY(i) / r, z = P.getZ(i) / r; let k = 0; for (const w of W) k += Math.sin(x * w[0] + y * w[1] + z * w[2] + w[3]) * w[4]; const f = 1 + .06 * Math.round(k * 2.2) / 2.2 - .035 * Math.abs(Math.sin(x * 9 + y * 7) * Math.sin(z * 8 - y * 5)); P.setXYZ(i, x * r * f, y * r * f * .95, z * r * f); g.attributes.uv.setXY(i, (x + z * .45) * .8, (y + z * .6) * .8); }
-  g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: matTex('rock.jpg', '#b5552d'), normalMap: matNor('rock.jpg', 3), normalScale: new THREE.Vector2(2, 2), color: 0xe2cfc2, roughness: .85 })); m.castShadow = true; m.receiveShadow = true; m.userData.own = true; return m;
+  g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: matTex('rock.jpg', '#a07a58'), normalMap: matNor('rock.jpg', 3), roughness: .85 })); m.castShadow = true; m.receiveShadow = true; m.userData.own = true; return m;
 }
 function jetModel(j) {
   const g = new THREE.Group(), base = merged(grp(cylMesh(13, 17, 8, 12, lam(0x2b3040), 0, 4, 0), cylMesh(4, 4, 40, 10, lam(0xf6b40e), 0, 26, 0), cylMesh(8, 8, 12, 12, lam(0x2fb26a), 0, 50, 0))); base.userData.own = true; g.add(base);
@@ -104,7 +104,7 @@ function jetModel(j) {
 const SEAX = [-26000, -9000, -3000, -900], SEAZ = [[0, .9, .2], [34, 1.6, .42], [90, 2.8, .6], [180, 5, .74], [300, 8, .85], [480, 11, .93], [900, 13, .97], [2400, 14, 1], [7000, 14, 1], [30000, 14, 1]];
 for (let x = -300; x <= WW + 300; x += 100) SEAX.push(x); SEAX.push(WW + 900, WW + 3000, WW + 9000, WW + 26000);
 function buildSea(tr) {
-  const n = SEAX.length, m = SEAZ.length, pos = new Float32Array(n * m * 3), uv = new Float32Array(n * m * 2), col = new Float32Array(n * m * 4), nor = new Float32Array(n * m * 3), idx = [], c0 = new THREE.Color(0x6cc9b8), c1 = new THREE.Color(0x1f98b4), c2 = new THREE.Color(0x136aa0);
+  const n = SEAX.length, m = SEAZ.length, pos = new Float32Array(n * m * 3), uv = new Float32Array(n * m * 2), col = new Float32Array(n * m * 4), nor = new Float32Array(n * m * 3), idx = [], c0 = new THREE.Color(0x86b0a0), c1 = new THREE.Color(0x2f7f8c), c2 = new THREE.Color(0x1b5674);
   for (let b = 0; b < m; b++) for (let a = 0; a < n; a++) { const i = b * n + a, f = Math.min(1, SEAZ[b][0] / 900); _c.copy(c0).lerp(c1, Math.min(1, f * 2.6)).lerp(c2, Math.max(0, f * 1.4 - .4)); col.set([_c.r, _c.g, _c.b, SEAZ[b][2]], i * 4); nor[i * 3 + 1] = 1; if (a < n - 1 && b < m - 1) idx.push(i, i + n, i + 1, i + 1, i + n, i + n + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
   const M = new THREE.Mesh(g, seaMat()); M.frustumCulled = false; M.userData.own = true; M.renderOrder = 3; M.receiveShadow = true;

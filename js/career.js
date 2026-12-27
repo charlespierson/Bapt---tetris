@@ -35,7 +35,7 @@ function stepCoins(dt) {
     for (const c of cars) if (c.human && c.dead <= 0 && !c.loop && Math.abs(c.x - q.x) + Math.abs(c.z - q.z) < 130 && Math.abs(c.y - q.y) < 60 && carDist(c, q.x, q.z) < 22) { q.t = 14; c.coins++; stats.coins++; puff(q.x, q.y + 28, q.z, 0xffcf5a, 6, 120, 4, .4, 140, 300); sfx.coin(c.coins); break; }
   }
 }
-function syncCoins(t) { if (!coinMesh) return; coinList.forEach((q, i) => coinMesh.setMatrixAt(i, _m.compose(_p.set(q.x, q.y + 27 + Math.sin(t * 3 + i) * 3, q.z), _q.setFromEuler(_e.set(0, t * 2.6 + i * .35, 0)), _s.setScalar(q.t > 0 ? 0 : 1)))); coinMesh.instanceMatrix.needsUpdate = true; }
+function syncCoins(t) { if (!coinMesh) return; coinList.forEach((q, i) => coinMesh.setMatrixAt(i, _m.compose(_p.set(q.x, q.y + 17 + Math.sin(t * 3 + i) * 1.5, q.z), _q.setFromEuler(_e.set(0, t * 2.6 + i * .35, 0)), _s.setScalar(q.t > 0 ? 0 : 1)))); coinMesh.instanceMatrix.needsUpdate = true; }
 
 /* ---------- contre-la-montre : records et fantôme ----------
    Le meilleur tour est enregistré 20 fois par seconde : [x, z, hauteur, direction, tangage, roulis]. */
@@ -44,7 +44,7 @@ const bestKey = (i, sp) => 'best' + i + (sp && sp !== 'normal' ? '-' + sp : '');
 function bestOf(i, sp) { const b = store(bestKey(i, sp)); return b && fin(b.t) && Array.isArray(b.g) && b.g.length % 6 === 0 && b.g.every(fin) && b.n === TRACKS[i].N ? b : null; }
 function ghostStart() { GHOST.rec = []; GHOST.t = 0; GHOST.isNew = false; GHOST.first = GHOST.best = bestOf(trackIdx, SPEED); ghostArm(); }
 function ghostArm() { const c = cars[1], b = GHOST.best; c.ghost = b ? b.g : null; c.vx = c.vz = 0; if (b) ghostLook(c.vis, true); }
-function ghostLook(v, on) { if (!v || !!v.ghosted === on || !v.modelMat) return; v.ghosted = on; for (const m of [v.modelMat, v.wheelMat]) { m.transparent = on; m.opacity = on ? .52 : 1; m.needsUpdate = true; } v.root.traverse(o => { if (o.isMesh) { if (on) { o.userData.cs = o.castShadow; o.castShadow = false; } else if (o.userData.cs !== undefined) o.castShadow = o.userData.cs; } }); }
+function ghostLook(v, on) { if (!v || !!v.ghosted === on || !v.modelMat) return; v.ghosted = on; for (const m of [v.modelMat, v.wheelMat]) { m.transparent = on; m.opacity = on ? .52 : 1; if (m.userData.u) m.userData.u.uSolid.value = on ? 0 : 1; m.needsUpdate = true; } v.root.traverse(o => { if (o.isMesh) { if (on) { o.userData.cs = o.castShadow; o.castShadow = false; } else if (o.userData.cs !== undefined) o.castShadow = o.userData.cs; } }); }
 function ghostTick(dt) {
   const c = cars.find(q => q.human); if (!c || c.finished) { cars[1].ghost = null; return; } const lt = raceTime - c.lapT0;
   if (lt >= GHOST.rec.length / 6 * GSTEP) GHOST.rec.push(Math.round(c.x), Math.round(c.z), Math.round(c.y), Math.round(c.a * 100) / 100, Math.round((c.loop ? c.loop.th : c.pitchV + c.flip) * 100) / 100, Math.round((c.rollV + c.tumble) * 100) / 100);

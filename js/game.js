@@ -101,7 +101,7 @@ function startRace(nHumans, newState, on) {
   for (const i of input) { i.fire = false; i.boost = false; }
   for (const k in stats) stats[k] = 0;
   suddenSaid = false; slowT = 0; slowAt = -99; news = null; resetTrackWorld(track); resetSurprises(); missiles = []; mines = []; oils = []; boxes = []; wrenches = []; props = []; booms = [];
-  if (MODE !== 'time') for (const s of track.boxSpots) { const vis = makeBoxVis(); vis.position.set(s.x, 26, s.z); dynGroup.add(vis); boxes.push({ x: s.x, z: s.z, y: s.y + s.up, i: s.i, lat: s.lat, t: 0, vis }); }
+  if (MODE !== 'time') for (const s of track.boxSpots) { const vis = makeBoxVis(); vis.position.set(s.x, s.y + s.up, s.z); vis.rotation.y = s.x * 1.7 + s.z; dynGroup.add(vis); boxes.push({ x: s.x, z: s.z, y: s.y + s.up, i: s.i, lat: s.lat, t: 0, vis }); }
   for (const s of track.propSpots) addProp(s.kind, s.x, s.z, s.i);
   resetLife();
   const order = on ? on.order : [0, 1, 2, 3].sort(() => Math.random() - .5), skills = [.99, .95, .91, .87].sort(() => Math.random() - .5);
@@ -264,7 +264,7 @@ function rollItem(rank) { let w = MODE === 'arena' ? ITEM_WA : ITEM_W[clamp(rank
 function spawnMissile(x, z, y, a, prog, owner, id) { const vis = makeMissileVis(owner.color.hex); dynGroup.add(vis); missiles.push({ id, x, z, y, a, prog, owner, life: 3.2, vis, smoke: 0 }); sfx.missile(); }
 function spawnOil(x, z, id, y) { const vis = makeOilVis(44), q = trackLat(x, z, y || 0); y = floorY(track, x, z, q.i, y || 0); vis.position.set(x, y + 1.5, z); layOn(vis, track, x, z, q.i); dynGroup.add(vis); oils.push({ id, x, z, y, r: 44, life: 26, vis, i: q.i, lat: q.lat }); sfx.drop(); }
 function spawnMine(x, z, id, y, by) { const vis = makeMineVis(), q = trackLat(x, z, y || 0); y = floorY(track, x, z, q.i, y || 0); vis.position.set(x, y, z); layOn(vis, track, x, z, q.i); dynGroup.add(vis); mines.push({ id, by, x, z, y, arm: .7, vis, i: q.i, lat: q.lat, dead: false }); sfx.drop(); }
-function spawnWrench(x, z, id, y) { const vis = makeGiftVis(), q = trackLat(x, z, y || 0); y = y || 0; vis.position.set(x, y + 28, z); dynGroup.add(vis); wrenches.push({ id, x, z, y, vis, i: q.i, lat: q.lat }); }
+function spawnWrench(x, z, id, y) { const vis = makeGiftVis(), q = trackLat(x, z, y || 0); y = y || 0; vis.position.set(x, y + 15, z); vis.rotation.y = x + z; dynGroup.add(vis); wrenches.push({ id, x, z, y, vis, i: q.i, lat: q.lat }); }
 function shockAt(x, z, src, y) {
   y = y || 0; sfx.shock(); shake = Math.max(shake, .25); flash(x, y + 6, z, 300, 0x9fe8ff, .45, true); flash(x, y + 12, z, 200, 0xffffff, .3, true);
   knockBlocks(track, x, z, 130, 0, 0, 260, y);
@@ -827,7 +827,7 @@ function stepItems(dt, go) {
   for (let k = oils.length - 1; k >= 0; k--) { const o = oils[k]; if ((o.life -= dt) <= 0) { dynGroup.remove(o.vis); scorchMark(o.x, o.z, o.r * .85, 0x1b1a1f, o.y, o.i); oils.splice(k, 1); } }
   for (let bi = 0; bi < boxes.length; bi++) {
     const b = boxes[bi]; if (b.t > 0) { b.t -= dt; b.vis.visible = false; continue; }
-    b.vis.visible = true; b.vis.rotation.y = simTime * 2 + b.x; b.vis.rotation.x = .5; b.vis.position.y = b.y + 32 + Math.sin(simTime * 3 + b.x) * 5;
+    b.vis.visible = true;
     for (const c of cars) if (!c.net && c.dead <= 0 && !c.loop && Math.abs(c.y - b.y) < 44 && carDist(c, b.x, b.z) < 15) {
       takeBox(b); netEv('b', bi); if (c.human) sfx.box();
       if (!c.item && c.roul <= 0) { c.pending = rollItem(c.rank); c.roul = .8; } break;
@@ -835,7 +835,7 @@ function stepItems(dt, go) {
   }
   if (go && (!NET.on || NET.host) && MODE !== 'time' && !sudden()) stepGifts(dt);      // en ligne, c'est l'hôte qui fait apparaître les cadeaux
   for (let k = wrenches.length - 1; k >= 0; k--) {
-    const w = wrenches[k]; w.vis.rotation.y = simTime * 1.6; w.vis.position.y = w.y + 28 + Math.sin(simTime * 3 + w.x) * 4;
+    const w = wrenches[k]; 
     for (const c of cars) if (!c.net && c.dead <= 0 && !c.loop && Math.abs(c.y - w.y) < 44 && carDist(c, w.x, w.z) < 19) { openGift(c); netEv('wp', w.id); takeWrench(k); break; }
   }
   for (let k = booms.length - 1; k >= 0; k--) { const b = booms[k]; if ((b.t -= dt) <= 0) { booms.splice(k, 1); explode(b.x, b.z, b.y, b.i, b.by); } }

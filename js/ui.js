@@ -18,7 +18,7 @@ function setLaps(n) { lapsSet = n; if (gstate === 'menu') LAPS = n; try { localS
 
 /* ---------- langue ---------- */
 const I18N = {
-  fr: { sub: 'Buggies télécommandés : 4 voitures, tous les coups sont permis', laps: 'Tours', uturn: 'DEMI-TOUR !', sec: ',', players: 'Joueurs', p1: '1 joueur', p2: '2 face à face', decor: 'Décor', language: 'Langue', next: 'Continuer',
+  fr: { sub: 'Buggies télécommandés : 4 voitures, tous les coups sont permis', laps: 'Tours', uturn: 'DEMI-TOUR !', sec: ',', players: 'Joueurs', p1: '1 joueur', p2: '2 face à face', decor: 'Décor', language: 'Langue', gfx: 'Image', gfxPhoto: 'Photo', gfxFast: 'Rapide', next: 'Continuer',
     help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Tiens un virage serré : la voiture dérape et charge un turbo, qui part quand tu redresses. Un raccourci coûte 50 %, 75 % ou 100 % de la jauge : avec assez de jauge tu le traverses à fond, sinon tu y roules moins vite. En ligne droite, la voiture prend de l\'élan ; colle une autre voiture pour profiter de l\'aspiration. Dans le gravier, tu ralentis, mais tu ne tapes pas tout de suite le mur. Les caisses « ? » donnent un objet, les cadeaux verts réparent la voiture et lui rendent sa carrosserie. Fonce dans les pigeons pour gagner du boost, mais gare à leur vengeance : une flaque ou la cascade rince l\'écran.',
     keys: 'Clavier : J1 ← → tourner, ↑ boost, Espace objet, ↓ marche arrière · J2 A D, W, E, S (positions d\'un clavier QWERTY).',
     player: 'Joueur', cpu: 'Ordi', ctrl: 'Commandes', arrows: 'Flèches ◀ ▶', arrowsSub: 'débutant', stick: 'Volant', stickSub: 'expert', side: 'Boost', left: 'À droite', right: 'À gauche', assist: 'Aide', aOn: 'Oui', aOnSub: 'garde l\'axe', aOff: 'Non', size: 'Taille', cam: 'Caméra', near: 'Proche', far: 'Lointaine', top: 'Dessus',
@@ -37,7 +37,7 @@ const I18N = {
     e_net: 'Le serveur qui met les joueurs en relation ne répond pas. Vérifie ta connexion internet, puis réessaie.', e_preview: 'Le jeu en ligne ne marche pas dans l\'aperçu sur claude.ai : utilise l\'appli ou l\'adresse web du jeu.',
     install: 'Installer l\'appli', iosHint: 'Pour installer le jeu sur iPhone ou iPad : dans Safari, touche le bouton Partager, puis « Sur l\'écran d\'accueil ».',
     win: 'Victoire !', again: 'Rejouer', settings: 'Réglages', racing: 'en course', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
-  en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', uturn: 'U-TURN!', sec: '.', players: 'Players', p1: '1 player', p2: '2 face to face', decor: 'Scenery', language: 'Language', next: 'Continue',
+  en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', uturn: 'U-TURN!', sec: '.', players: 'Players', p1: '1 player', p2: '2 face to face', decor: 'Scenery', language: 'Language', gfx: 'Picture', gfxPhoto: 'Photo', gfxFast: 'Fast', next: 'Continue',
     help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. A shortcut costs 50%, 75% or 100% of the gauge: with enough gauge you fly through it, otherwise you go slower. On straights the car builds up speed; tuck in behind another car to use its slipstream. Gravel slows you down before you reach the wall. "?" crates give an item, green gifts repair the car and put its bodywork back. Charge the pigeons to gain boost, but beware of their revenge: a puddle or the waterfall rinses the screen.',
     keys: 'Keyboard: P1 ← → steer, ↑ boost, Space item, ↓ reverse · P2 A D, W, E, S.',
     player: 'Player', cpu: 'CPU', ctrl: 'Controls', arrows: 'Arrows ◀ ▶', arrowsSub: 'beginner', stick: 'Wheel', stickSub: 'expert', side: 'Boost', left: 'On the right', right: 'On the left', assist: 'Assist', aOn: 'On', aOnSub: 'keeps you on track', aOff: 'Off', size: 'Size', cam: 'Camera', near: 'Close', far: 'Far', top: 'Top',
@@ -198,11 +198,10 @@ function drawButtons(c, V) {
     let it = car.item; if (car.roul > 0) it = ITEMS[Math.floor(simTime * 14) % ITEMS.length];
     const down = b.act === 'left' ? (inp.kl || inp.tl) : b.act === 'right' ? (inp.kr || inp.tr) : b.act === 'back' ? (inp.kb || inp.tb) : b.act === 'boost' ? car.boost > 0 : false, full = car.gauge >= .995;
     c.save(); c.translate(b.x, b.y);
-    c.globalAlpha = down ? .95 : (b.act === 'item' && it) || (b.act === 'boost' && car.gauge >= .12) ? .9 : .6;
-    c.fillStyle = b.act === 'item' ? (it ? ITEM_COL[it] : '#59607a') : b.act === 'back' ? '#2b3040' : b.act === 'boost' ? (full ? '#f2a516' : '#1f2a44') : col;
-    c.beginPath(); c.arc(0, 0, b.r, 0, TAU); c.fill(); c.globalAlpha = 1; c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.9)'; c.stroke(); c.fillStyle = '#fff';
+    c.globalAlpha = b.act === 'item' && it ? .82 : 1; c.fillStyle = b.act === 'item' ? (it ? ITEM_COL[it] : 'rgba(14,16,22,.36)') : b.act === 'boost' && full ? 'rgba(214,140,20,.78)' : 'rgba(14,16,22,.44)';
+    c.beginPath(); c.arc(0, 0, b.r, 0, TAU); c.fill(); if (down && b.act !== 'boost') { c.globalAlpha = .62; c.fillStyle = col; c.fill(); } c.globalAlpha = 1; c.lineWidth = 1.6; c.strokeStyle = down ? '#fff' : 'rgba(255,255,255,.55)'; c.stroke(); c.fillStyle = 'rgba(255,255,255,.94)';
     if (b.act === 'boost') {                     // l'anneau montre le niveau de la jauge
-      c.lineWidth = b.r * .2; c.strokeStyle = full ? '#fff3b0' : '#12b5f5'; c.beginPath(); c.arc(0, 0, b.r * .78, -Math.PI / 2, -Math.PI / 2 + TAU * car.gauge); c.stroke();
+      c.lineWidth = b.r * .13; c.strokeStyle = full ? '#fff3b0' : '#6cc6ee'; c.beginPath(); c.arc(0, 0, b.r * .78, -Math.PI / 2, -Math.PI / 2 + TAU * car.gauge); c.stroke();
       c.fillStyle = car.gauge >= .12 ? '#fff' : 'rgba(255,255,255,.4)'; bolt(c, b.r / 19);
     } else if (b.act === 'item') { if (it) itemIcon(c, it, b.r * .82); else { c.globalAlpha = .5; c.font = `800 ${Math.round(b.r)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 0, 2); c.globalAlpha = 1; } }
     else if (b.act === 'back') { c.font = `800 ${Math.round(b.r * .95)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('R', 0, 2); }
@@ -457,6 +456,7 @@ $('pl-on').onclick = () => { humans = 1; online = true; refreshPlayers(); };
 $('on-create').onclick = () => { initAudio(); onMsg(T('onConnecting')); netCreate(); };
 $('on-join').onclick = () => { const code = $('on-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[I1]/g, 'L'); if (code.length !== 5) { onMsg(T('e_code')); return; } initAudio(); onMsg(T('onJoining')); netJoin(code); };
 $('on-code').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('on-join').click(); });
+for (const k of ['photo', 'fast']) $('gfx-' + k).onclick = () => setGfx(k);
 for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { localStorage.setItem('mb-lang', l); } catch (e) {} applyLang(); };
 
 /* ---------- boucle principale ---------- */
@@ -477,19 +477,28 @@ function frame(ts) {
   if (views.length === 2) { hctx.fillStyle = '#0d1020'; hctx.fillRect(0, views[0].y - 2, CW, 4); }
   engineSound(cars, gstate === 'race' || gstate === 'countdown');
   { let lv = 0, kd = 'dirt'; if (gstate === 'race') for (const c of cars) if (c.human && !c.air && c.dead <= 0 && !c.loop) { const s = soilOf(c), q = clamp((c.slip - 60) / 200, 0, 1); if (q > lv) { lv = q; kd = s.hard ? 'hard' : s === SOIL.sand ? 'sand' : 'dirt'; } } slideSound(lv, kd); let wv = 0; if (gstate === 'race') for (const c of cars) if (c.human && c.dead <= 0) { wv = Math.max(wv, clamp((Math.hypot(c.vx, c.vz) * SPD - 300) / 600, 0, 1)); if (c.off > .5) wv = Math.max(wv, .4); } windSound(wv); }
-  // si l'appareil peine, on allège : d'abord le rendu des voitures (relief, reflets), puis les ombres, puis la finesse de l'image
-  if (gstate === 'race' && raw < .5 && !window.__noAdapt) { perfT += raw; perfN++; if (perfT > 3) { if (perfT / perfN > .027) { if (!liteCars) { liteCars = true; setCarDetail(true); } else if (!lowShadow) { lowShadow = true; setShadows(false); } else if (dprCap > 1) { dprCap = 1; resize(); } } perfT = perfN = 0; } }
+  // si l'appareil peine, on allège petit à petit (deux crans d'un coup s'il est vraiment à la traîne)
+  if (gstate === 'race' && raw < .5 && !window.__noAdapt) { perfT += raw; perfN++; if (perfT > 3) { const m = perfT / perfN; if (m > .027) lighten(); if (m > .045) lighten(); perfT = perfN = 0; } }
   requestAnimationFrame(frame);
 }
 
+/* Finesse de l'image. « Photo » : tout, puis allègement automatique cran par cran si l'appareil peine. « Rapide » : dessin direct, pour les téléphones modestes. */
+let gfx = store('gfx') === 'fast' ? 'fast' : 'photo', eased = 0;
+const EASE = [() => { if (dprCap > 1.5) { dprCap = 1.5; resize(); return dpr >= 1.5; } }, () => { PHOTO.q = Math.min(PHOTO.q, 1); return true; }, () => { if (liteCars) return false; liteCars = true; setCarDetail(true); return true; }, () => { lowShadow = true; setShadows(false); return true; }, () => { if (dprCap > 1.15) { dprCap = 1.15; resize(); } return true; }, () => { PHOTO.q = 0; return true; }];
+function lighten() { while (eased < EASE.length) if (EASE[eased++]()) return; }
+function setGfx(v, quiet) { gfx = v; const fast = v === 'fast'; eased = fast ? 3 : 0; PHOTO.q = fast ? 0 : 2; dprCap = fast ? 1.5 : 2; if (liteCars !== fast) { liteCars = fast; setCarDetail(fast); } if (lowShadow) { lowShadow = false; setShadows(true); } resize(); perfT = perfN = 0; for (const k of ['photo', 'fast']) $('gfx-' + k).setAttribute('aria-pressed', k === v); if (!quiet) store('gfx', v); }
+
 /* ---------- démarrage ---------- */
 const themeAsked = [];
-function loadImg(kind, i, file, then) { const im = new Image(); im.onload = () => { IMG[kind][i] = im; then(); }; im.src = 'assets/t' + i + '/' + file; }
+function loadImg(kind, i, file, then) { const im = new Image(), key = (i === 4 && kind !== 'ground' ? 'p' : '') + kind + i, done = () => { IMG[kind][i] = im; then(); }; im.onload = () => RELIEF.has(kind) ? loadRelief('assets/t' + i + '/' + kind + '_n.jpg', key, done) : done(); im.src = 'assets/t' + i + '/' + file; }
+/* Le relief photographié d'un sol (carte d'inclinaisons), chargé avec son image. S'il manque, il est déduit de la photo. */
+const RELIEF = new Set(['ground', 'road', 'sand', 'wood']);
+function loadRelief(url, key, then) { const im = new Image(); im.onload = () => { if (!NMAP[key]) { const t = NMAP[key] = new THREE.Texture(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; } then(); }; im.onerror = () => then(); im.src = url; }
 /* Charge les images d'un décor quand on en a besoin (le sol de tous les décors sert aussi aux vignettes du menu). */
 function loadTheme(i) {
   if (themeAsked[i]) return; themeAsked[i] = true; const tr = TRACKS[i], apply = () => { if (tr === track) refreshTextures(tr); };
-  const run = tr.def.deco === 'park' ? 'chips' : 'gravel'; if (!IMG.run[run]) { const im = new Image(); im.onload = () => { IMG.run[run] = im; if (track.def.deco === 'park' ? run === 'chips' : run === 'gravel') refreshTextures(track); }; im.src = 'assets/run/' + run + '.jpg'; }
-  for (const [kind, file] of [['road', 'road.jpg'], ['sky', 'sky.jpg'], ['props', 'props.webp']].concat((tr.def.extra || []).map(k => [k, k + '.jpg']))) loadImg(kind, i, file, apply);
+  const run = tr.def.deco === 'park' ? 'chips' : 'gravel'; if (!IMG.run[run]) { const im = new Image(); im.onload = () => loadRelief('assets/run/' + run + '_n.jpg', 'run' + run, () => { IMG.run[run] = im; if (track.def.deco === 'park' ? run === 'chips' : run === 'gravel') refreshTextures(track); }); im.src = 'assets/run/' + run + '.jpg'; }
+  for (const [kind, file] of [['road', 'road.jpg'], ['sky', 'sky.jpg'], ['env', 'env.jpg'], ['props', 'props.webp']].concat((tr.def.extra || []).map(k => [k, k + '.jpg']))) loadImg(kind, i, file, apply);
 }
 function loadImages() {
   TRACKS.forEach((tr, i) => loadImg('ground', i, 'ground.jpg', () => { paintThumb(tr); if (tr === track) refreshTextures(tr); }));
@@ -499,7 +508,7 @@ function loadImages() {
 let webglOk = true;
 try { initWorld(glCanvas); } catch (e) { webglOk = false; }
 if (webglOk) {
-  buildTrackButtons(); loadTrackWorld(track); menuScene(); refreshPlayers(); applyLang(); resize(); loadImages();
+  buildTrackButtons(); loadTrackWorld(track); menuScene(); refreshPlayers(); applyLang(); setGfx(gfx, true); loadImages();
   addEventListener('resize', resize); requestAnimationFrame(frame);
 } else { applyLang(); $('next').disabled = true; document.querySelector('#menu .help').textContent = T('nogl'); }
 

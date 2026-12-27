@@ -1,0 +1,8 @@
+# Origine des photos et objets numérisés
+
+Photos, relevés de surfaces et objets 3D de la bibliothèque Poly Haven (polyhaven.com), placés sous licence CC0 (libres de droits), recadrés, recolorés et allégés pour le jeu.
+
+- Panoramas (`t0`…`t5` : `sky.jpg`, `env.jpg`, lumière de `js/lieux.js`) : spiaggia_di_mondello, suburban_garden, goegap, driving_school, green_point_park, lythwood_room
+- Sols (`ground`, `road`, `sand`, `wood`, `run/`) : playground_sand, aerial_sand, gravel_floor, wood_chips, dirt, dirt_floor, coast_sand_01, red_laterite_soil_stones, asphalt_02, asphalt_04, wood_floor, terry_cloth, brown_planks_03 ; pelouses `t1` et `t4` calculées à partir des plantes numérisées grass_medium_01, grass_medium_02, dandelion_01, weed_plant_02
+- Matières (`mat/`) : brown_planks_03, weathered_planks, park_sand, concrete_floor_worn_001, metal_plate, plywood, rock_boulder_dry, concrete_pavement, hessian_380
+- Objets (`js/scans.js`) : cardboard_box_01, old_tyre, Barrel_01, namaqualand_boulder_02, namaqualand_boulder_05

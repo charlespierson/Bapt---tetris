@@ -25,9 +25,9 @@ function brushTex(kind) {
 function briMats() {
   if (BRI.mats) return BRI.mats; const grain = canvasTex(128, 128, (c, W, H) => { c.fillStyle = '#f2f2f2'; c.fillRect(0, 0, W, H); const R = seeded(44); for (let k = 0; k < 900; k++) { c.fillStyle = R() < .6 ? `rgba(40,20,10,${.05 + R() * .16})` : 'rgba(255,255,255,.4)'; c.fillRect(R() * W, R() * H, 1 + R() * 4, 1 + R() * 3); } }); grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
   return BRI.mats = {
-    wood: new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x1c1712, shininess: 16 }), brick: new THREE.MeshStandardMaterial({ vertexColors: true, map: matTex('kerb.jpg', '#e9e9e6'), normalMap: matNor('kerb.jpg', 3), roughness: .8 }), cube: new THREE.MeshLambertMaterial({ map: letterTex(), vertexColors: true }),
+    wood: new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x1c1712, shininess: 16 }), brick: new THREE.MeshStandardMaterial({ vertexColors: true, map: matTex('brique.jpg', '#a8664e'), normalMap: matNor('brique.jpg'), roughness: .9 }), cube: new THREE.MeshLambertMaterial({ map: letterTex(), vertexColors: true }),
     tin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .45, envMapIntensity: .8 }),
-    asphalt: new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x161616, shininess: 14, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), slab: new THREE.MeshPhongMaterial({ map: matTex('slab.jpg', '#b3b0a7'), normalMap: matNor('slab.jpg', 3, 512), specular: 0x101010, shininess: 8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), kerb: new THREE.MeshStandardMaterial({ map: matTex('kerb.jpg', '#e9e9e6'), normalMap: matNor('kerb.jpg', 3), color: 0xc4c1b8, roughness: .8 }),
+    asphalt: new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x161616, shininess: 14, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), slab: new THREE.MeshPhongMaterial({ map: matTex('slab.jpg', '#b3b0a7'), normalMap: matNor('slab.jpg', 3, 512), specular: 0x101010, shininess: 8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), kerb: real('beton.jpg', '#a9a49a'),
     paint: new THREE.MeshLambertMaterial({ map: paintTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
   };
 }
@@ -60,7 +60,7 @@ function tintBatch(uvBox) {
     mesh(mat, cast) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return own(new THREE.Mesh(g, mat), cast !== false); },
   };
 }
-const WOODS = [0xffffff, 0xf0dfc8, 0xe2c9a6, 0xfff0da, 0xd9bd97], BOOKS = [0xb3262b, 0x1f4f9c, 0x2b7a46, 0xd89a1a, 0x6a3a8c, 0x1d8a96], BRICKS = [0xb5523a, 0xa8452f, 0xc2644a, 0x9b3f2c];
+const WOODS = [0xffffff, 0xf0dfc8, 0xe2c9a6, 0xfff0da, 0xd9bd97], BOOKS = [0xb3262b, 0x1f4f9c, 0x2b7a46, 0xd89a1a, 0x6a3a8c, 0x1d8a96], BRICKS = [0xffffff, 0xe4d6cc, 0xffeadb, 0xcdbfb6];
 /* Un pied de rampe : une pile bancale, du sol jusqu'à la hauteur T. */
 function propUp(B, x, z, T, a, R) {
   const kind = R() < .34 ? 'brick' : R() < .5 ? 'book' : R() < .6 ? 'cube' : 'tin'; if (T < 7) return;
@@ -119,7 +119,7 @@ function makeWoodRamp(r) {
 
 /* ---------- la rue ---------- */
 function paintTex() {                             // peinture routière blanche, écaillée
-  const t = canvasTex(1024, 1024, (c, W, H) => { c.fillStyle = 'rgba(244,243,236,.94)'; c.fillRect(0, 0, W, H); const R = seeded(17); c.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 26000; k++) { const r = 1 + R() * R() * R() * 11; c.fillStyle = `rgba(0,0,0,${.12 + R() * .5})`; c.fillRect(R() * W, R() * H, r, r * (.6 + R())); } for (let k = 0; k < 30; k++) { c.strokeStyle = `rgba(0,0,0,${.4 + R() * .5})`; c.lineWidth = 1 + R() * 3; let x = R() * W, y = R() * H; c.beginPath(); c.moveTo(x, y); for (let q = 0; q < 7; q++) { x += (R() - .5) * 90; y += (R() - .3) * 70; c.lineTo(x, y); } c.stroke(); } c.globalCompositeOperation = 'source-over'; for (let k = 0; k < 40; k++) { c.fillStyle = 'rgba(60,60,60,.08)'; c.fillRect(R() * W, 0, 8 + R() * 50, H); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+  const t = canvasTex(1024, 1024, (c, W, H) => { c.fillStyle = 'rgba(205,202,192,.92)'; c.fillRect(0, 0, W, H); const R = seeded(17); c.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 26000; k++) { const r = 1 + R() * R() * R() * 11; c.fillStyle = `rgba(0,0,0,${.12 + R() * .5})`; c.fillRect(R() * W, R() * H, r, r * (.6 + R())); } for (let k = 0; k < 30; k++) { c.strokeStyle = `rgba(0,0,0,${.4 + R() * .5})`; c.lineWidth = 1 + R() * 3; let x = R() * W, y = R() * H; c.beginPath(); c.moveTo(x, y); for (let q = 0; q < 7; q++) { x += (R() - .5) * 90; y += (R() - .3) * 70; c.lineTo(x, y); } c.stroke(); } c.globalCompositeOperation = 'source-over'; for (let k = 0; k < 40; k++) { c.fillStyle = 'rgba(60,60,60,.08)'; c.fillRect(R() * W, 0, 8 + R() * 50, H); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 /* Bandes de terrain (du nord au sud) que la piste traverse dans la rue : [z0, z1, demi-largeur de route, milieu]. */
 function streetLanes(tr) {

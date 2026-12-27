@@ -11,7 +11,12 @@ function onMat(file, then) {
 }
 function blankTex(css) { const t = canvasTex(4, 4, c => { c.fillStyle = css; c.fillRect(0, 0, 4, 4); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 function matTex(file, css) { const k = 'mt' + file; if (matCache[k]) return matCache[k]; const t = matCache[k] = blankTex(css); onMat(file, im => { t.image = im; t.needsUpdate = true; }); return t; }
-function matNor(file, force, n) { const k = 'mn' + file; if (matCache[k]) return matCache[k]; const t = matCache[k] = blankTex('rgb(128,128,255)'); onMat(file, im => { t.image = normalOf(file, im, n || 256, force).image; t.needsUpdate = true; }); return t; }
+/* Matières photographiées sur de vraies surfaces : leur relief a été relevé en même temps que leur couleur. */
+const REALMAT = new Set(['bois', 'traverse', 'brique', 'beton', 'vibreur', 'turbo', 'contreplaque', 'pierre', 'rock', 'slab', 'corde'].map(n => n + '.jpg'));
+const real = (file, css, o) => new THREE.MeshStandardMaterial(Object.assign({ map: matTex(file, css), normalMap: matNor(file), roughness: .85 }, o));
+function matNor(file, force, n) {
+  if (REALMAT.has(file)) return matTex(file.replace('.jpg', '_n.jpg'), 'rgb(128,128,255)');
+  const k = 'mn' + file; if (matCache[k]) return matCache[k]; const t = matCache[k] = blankTex('rgb(128,128,255)'); onMat(file, im => { t.image = normalOf(file, im, n || 256, force).image; t.needsUpdate = true; }); return t; }
 const alu = () => pbr(0xc4cad3, .33, .82), dark = () => pbr(0x1b1d23, .45, .25), chrome = () => pbr(0xd4d9e0, .16, .95), rubber = () => pbr(0x1d1e22, .86, 0);
 
 /* ---------- formes ---------- */
@@ -89,35 +94,38 @@ function makeGate(tr, cu) {
 /* Les portiques des raccourcis passent au vert pour le joueur dont la jauge de boost est pleine. */
 function setGates(full) { for (const g of gateVis) g.lightMat.color.set(full ? 0x35d873 : 0xff4b4b); }
 
-/* ---------- pièces, caisses mystère, cadeaux ---------- */
-function coinVis() {                               // une pièce frappée : listel, champ creusé, éclair en relief sur les deux faces
-  const geo = geoCache.coin2 || (geoCache.coin2 = (() => {
-    const G = new THREE.Group(), m = lam(0xffffff); const e = put(G, lathe([[0, -1.5], [12.7, -1.5], [13.6, -2.6], [16.9, -2.3], [16.9, 2.3], [13.6, 2.6], [12.7, 1.5], [0, 1.5]], 28), m); e.rotation.x = Math.PI / 2;
-    const s = new THREE.Shape(); [[2, 9], [-5, -1], [-.5, -1], [-2, -9], [5, 1], [.5, 1]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); put(G, new THREE.ExtrudeGeometry(s, { depth: 5.4, bevelEnabled: false }).translate(0, 0, -2.7), m); return mergeGeo(G); })());
-  return [geo, matCache.gold || (matCache.gold = new THREE.MeshStandardMaterial({ color: 0xffc22e, roughness: .25, metalness: .9, emissive: 0x7a4e00, envMapIntensity: 1.25 }))];
+/* ---------- pièces, colis mystère, cadeaux ---------- */
+/* Une vraie pièce de laiton patiné : listel, éclair et grènetis gravés, tranche cannelée. */
+function coinVis() {
+  const geo = geoCache.coin2 || (geoCache.coin2 = (() => { const g = new THREE.CylinderGeometry(13, 13, 2.2, 32).rotateX(Math.PI / 2), U = g.attributes.uv, n = 33 * 2; for (let i = 0; i < n; i++) U.setXY(i, U.getX(i) * 3, i < 33 ? .998 : .985); g.clearGroups(); return g; })());
+  if (matCache.gold) return [geo, matCache.gold]; const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); x.fillStyle = '#7c7c7c'; x.fillRect(0, 0, n, n); for (let k = 0; k < n; k += 8) { x.fillStyle = '#fff'; x.fillRect(k, 0, 4, 5); }
+  x.fillStyle = '#e8e8e8'; x.beginPath(); x.arc(128, 128, 122, 0, TAU); x.fill(); x.fillStyle = '#6a6a6a'; x.beginPath(); x.arc(128, 128, 109, 0, TAU); x.fill(); x.fillStyle = '#cfcfcf'; for (let k = 0; k < 44; k++) { const a = k / 44 * TAU; x.beginPath(); x.arc(128 + Math.cos(a) * 101, 128 + Math.sin(a) * 101, 3.6, 0, TAU); x.fill(); }
+  x.filter = 'blur(1.2px)'; x.fillStyle = '#e4e4e4'; eclairPath(x, 128, 128, 8.4); x.fill(); x.filter = 'none';
+  const map = canvasTex(n, n, q => { const R = seeded(71); q.fillStyle = '#c39a4e'; q.fillRect(0, 0, n, n); q.globalAlpha = .5; q.globalCompositeOperation = 'multiply'; q.filter = 'blur(3px)'; q.drawImage(c, 0, 0); q.filter = 'none'; q.globalCompositeOperation = 'source-over'; for (let k = 0; k < 260; k++) { q.globalAlpha = .04 + R() * .12; q.fillStyle = R() < .6 ? '#4a3212' : '#f3dca0'; q.beginPath(); q.ellipse(R() * n, R() * n, 1 + R() * 14, 1 + R() * 5, R() * 3, 0, TAU); q.fill(); } });
+  matCache.gold = new THREE.MeshStandardMaterial({ map, normalMap: normalOf('coin', c, n, 2.4), color: 0xffe2ae, roughness: .42, metalness: .5, emissive: 0x2c1a04 }); return [geo, matCache.gold];
 }
+/* Le colis mystère : un vrai carton d'emballage, posé au sol, tamponné d'un gros point d'interrogation. */
 function makeBoxVis() {
-  const M = matCache.qMat || (matCache.qMat = (() => { const t = canvasTex(256, 256, (c, W) => {
-    const g = c.createLinearGradient(0, 0, W, W); g.addColorStop(0, '#ffb71c'); g.addColorStop(.5, '#f98a0c'); g.addColorStop(1, '#de4c06'); c.fillStyle = g; c.fillRect(0, 0, W, W); const r = c.createRadialGradient(128, 110, 10, 128, 128, 150); r.addColorStop(0, 'rgba(255,214,80,.5)'); r.addColorStop(1, 'rgba(255,214,80,0)'); c.fillStyle = r; c.fillRect(0, 0, W, W);
-    c.strokeStyle = '#fff4cf'; c.lineWidth = 13; c.strokeRect(19, 19, W - 38, W - 38); c.strokeStyle = 'rgba(150,60,0,.5)'; c.lineWidth = 4; c.strokeRect(28, 28, W - 56, W - 56); for (const x of [42, 214]) for (const y of [42, 214]) { c.fillStyle = '#fff4cf'; c.beginPath(); c.arc(x, y, 8, 0, TAU); c.fill(); }
-    c.font = '900 176px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = '#a33c02'; c.lineWidth = 20; c.strokeText('?', 128, 140); c.fillStyle = '#fff'; c.fillText('?', 128, 136); }); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .3, roughness: .26, envMapIntensity: .7 }); })());
-  const m = new THREE.Mesh(geoCache.qbox || (geoCache.qbox = rbox(33, 33, 33, 5.5)), M); m.castShadow = true; return m;
+  const ink = matCache.qInk || (matCache.qInk = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, map: canvasTex(256, 256, (c, W) => {
+    c.clearRect(0, 0, W, W); c.fillStyle = c.strokeStyle = 'rgba(28,20,14,.9)'; c.lineWidth = 11; c.strokeRect(30, 30, W - 60, W - 60); c.font = '900 176px "Arial Black", Impact, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 128, 138);
+    c.globalCompositeOperation = 'destination-out'; const R = seeded(83); for (let k = 0; k < 420; k++) { c.fillStyle = `rgba(0,0,0,${.15 + R() * .5})`; c.beginPath(); c.ellipse(R() * W, R() * W, .6 + R() * 5, .5 + R() * 2, R() * 3, 0, TAU); c.fill(); } }) }));
+  const g = new THREE.Group(), box = scanMesh('carton', 30); g.add(box); const sheet = geoCache.qSheet || (geoCache.qSheet = new THREE.PlaneGeometry(21, 21));
+  scan('carton', q => { const b = q.geo.boundingBox, k = 30 / b.max.y, X = b.max.x * k, Z = b.max.z * k; for (const [x, z, a] of [[0, Z, 0], [X, 0, Math.PI / 2], [0, -Z, Math.PI], [-X, 0, -Math.PI / 2]]) { const m = new THREE.Mesh(sheet, ink); m.position.set(x * .985, 14.5, z * .985); m.rotation.y = a; m.receiveShadow = true; m.renderOrder = 1; g.add(m); } }); return g;
 }
 /* Ruban : une bande souple de largeur w le long d'une courbe (points [x, y, z]), tendue dans la direction side. */
 function strap(pts, side, w) {
   const C = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), n = 22, P = [], U = [], I = []; for (let k = 0; k <= n; k++) { const q = C.getPoint(k / n); for (const s of [-1, 1]) { P.push(q.x + side[0] * s * w / 2, q.y, q.z + side[1] * s * w / 2); U.push(k / n, s * .5 + .5); } if (k < n) { const a = k * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
-/* Cadeau de réparation : papier vert étoilé, ruban de satin rouge, médaillon à clé plate, et une colonne de lumière verte qui se voit de loin. */
+/* Cadeau de réparation : papier vert étoilé, ruban de satin rouge, étiquette à clé plate. */
 function makeGiftVis() {
   return cook('gift', G => {
-    const paper = new THREE.MeshStandardMaterial({ map: matTex('gift.jpg', '#0f7a46'), normalMap: matNor('gift.jpg', 1.2), normalScale: new THREE.Vector2(.5, .5), roughness: .3, envMapIntensity: 1.1, emissive: 0x0a3a20 }), satin = new THREE.MeshStandardMaterial({ color: 0xe01a28, roughness: .27, metalness: .12, side: THREE.DoubleSide, envMapIntensity: 1.2, emissive: 0x3a0306 });
-    const glow = new THREE.MeshBasicMaterial({ color: 0x4dff9a, transparent: true, opacity: .24, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, alphaMap: canvasTex(4, 64, (c, W, H) => { const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#000'); g.addColorStop(1, '#fff'); c.fillStyle = g; c.fillRect(0, 0, W, H); }) });
-    const badge = new THREE.MeshStandardMaterial({ transparent: true, alphaTest: .5, roughness: .35, emissive: 0x404040, map: canvasTex(256, 256, c => { c.fillStyle = '#d9a520'; c.beginPath(); c.arc(128, 128, 124, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(128, 128, 110, 0, TAU); c.fill(); c.translate(128, 128); c.rotate(Math.PI / 4); c.fillStyle = '#0f8d4a'; c.fillRect(-17, -52, 34, 104); for (const s of [-1, 1]) { c.beginPath(); c.arc(0, s * 55, 36, 0, TAU); c.fill(); } c.fillStyle = '#fff'; for (const s of [-1, 1]) c.fillRect(-13, s > 0 ? 54 : -98, 26, 44); }) });
+    const paper = new THREE.MeshStandardMaterial({ map: matTex('gift.jpg', '#0f7a46'), normalMap: matNor('gift.jpg', 1.2), normalScale: new THREE.Vector2(.5, .5), roughness: .42 }), satin = new THREE.MeshStandardMaterial({ color: 0xa8141e, roughness: .36, metalness: .05, side: THREE.DoubleSide });
+    const badge = new THREE.MeshStandardMaterial({ transparent: true, alphaTest: .5, roughness: .6, map: canvasTex(256, 256, c => { c.fillStyle = '#b08a3a'; c.beginPath(); c.arc(128, 128, 124, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(128, 128, 110, 0, TAU); c.fill(); c.translate(128, 128); c.rotate(Math.PI / 4); c.fillStyle = '#0f8d4a'; c.fillRect(-17, -52, 34, 104); for (const s of [-1, 1]) { c.beginPath(); c.arc(0, s * 55, 36, 0, TAU); c.fill(); } c.fillStyle = '#fff'; for (const s of [-1, 1]) c.fillRect(-13, s > 0 ? 54 : -98, 26, 44); }) });
     put(G, rbox(34, 28, 34, 1.8, .5), paper, 0, -1, 0); put(G, rbox(38, 8, 38, 1.8, .55), paper, 0, 15, 0); for (const r of [0, 1]) { put(G, rbox(r ? 7.5 : 34.9, 28.4, r ? 34.9 : 7.5, .8), satin, 0, -1, 0); put(G, rbox(r ? 8 : 38.8, 8.7, r ? 38.8 : 8, .8), satin, 0, 15, 0); }
     for (const [a, L, H] of [[.35, 17, 13], [Math.PI + .35, 17, 13], [1.95, 13, 11], [Math.PI + 1.95, 13, 11]]) { const x = Math.cos(a), z = Math.sin(a); put(G, strap([[0, 19.6, 0], [x * L * .55, 19.6 + H * .85, z * L * .55], [x * L, 19.6 + H * .8, z * L], [x * L * 1.02, 19.6 + H * .28, z * L * 1.02], [x * L * .5, 20.2, z * L * .5], [0, 20, 0]], [-z, x], 7), satin); }
     for (const a of [2.6, 5.4]) { const x = Math.cos(a), z = Math.sin(a); put(G, strap([[0, 20, 0], [x * 9, 21, z * 9], [x * 19, 19.8, z * 19], [x * 23, 14, z * 23]], [-z, x], 6.5), satin); } const knot = put(G, new THREE.SphereGeometry(4.6, 14, 10), satin, 0, 22, 0); knot.scale.set(1.1, .85, 1.1);
-    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, m = put(G, new THREE.PlaneGeometry(19, 19), badge, Math.sin(a) * 17.9, -2, Math.cos(a) * 17.9, false); m.rotation.y = a; } const ray = put(G, new THREE.CylinderGeometry(25, 21, 170, 24, 1, true), glow, 0, 62, 0, false); ray.renderOrder = 7; return G;
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, m = put(G, new THREE.PlaneGeometry(19, 19), badge, Math.sin(a) * 17.9, -2, Math.cos(a) * 17.9, false); m.rotation.y = a; } return G;
   });
 }
 
@@ -152,33 +160,27 @@ function makeHazard(h) {
   const g = new THREE.Group(), add = (geo, mat, s, y, o) => { const m = new THREE.Mesh(geo, mat); m.scale.set(h.r * s * 1.1, 1, h.r * s * .92); m.position.y = y; m.renderOrder = o; m.receiveShadow = true; g.add(m); return m; }, seed = Math.round(h.x + h.z) % 9 + 1; g.position.set(h.x, 0, h.z); g.rotation.y = seed;
   if (h.kind === 'oil') { add(blotGeo(seed, .5), matCache.oilRim || (matCache.oilRim = new THREE.MeshBasicMaterial({ color: 0x0b0b0e, vertexColors: true, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 1.16, .9, 1); add(blotGeo(seed, .06), oilMat(), 1, 1.2, 2); return g; }
   add(blotGeo(seed, .4), matCache.wetRim || (matCache.wetRim = new THREE.MeshBasicMaterial({ color: 0x2e1c0d, vertexColors: true, transparent: true, opacity: .55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 1.28, .9, 1);
-  add(blotGeo(seed, .07), h.kind === 'mud' ? matCache.mudM || (matCache.mudM = wetMat({ color: 0x3d2817, roughness: .42, normalMap: matNor('kerb.jpg', 3), normalScale: new THREE.Vector2(2.6, 2.6), envMapIntensity: .4 })) : matCache.waterM || (matCache.waterM = wetMat({ color: 0x2c4c58, roughness: .03, metalness: .3, opacity: .78, envMapIntensity: 1.5 })), 1, 1.2, 2); return g;
+  add(blotGeo(seed, .07), h.kind === 'mud' ? matCache.mudM || (matCache.mudM = wetMat({ color: 0x3d2817, roughness: .42, normalMap: matNor('pierre.jpg'), envMapIntensity: .4 })) : matCache.waterM || (matCache.waterM = wetMat({ color: 0x2c4c58, roughness: .03, metalness: .3, opacity: .78, envMapIntensity: 1.5 })), 1, 1.2, 2); return g;
 }
 
 /* ---------- objets à renverser ---------- */
-function tyreMat() {
-  if (matCache.tyreM) return matCache.tyreM; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#3a3a3a'; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 16; k++) for (const s of [0, 1]) { x.fillStyle = '#d8d8d8'; x.save(); x.translate(k * 16 + (s ? 8 : 0), s ? 140 : 116); x.transform(1, 0, s ? .35 : -.35, 1, 0, 0); x.fillRect(1, -13, 11, 26); x.restore(); } for (const y of [40, 60, 200, 216]) { x.fillStyle = '#6a6a6a'; x.fillRect(0, y, 256, 3); }
-  const t = canvasTex(256, 256, (q, W, H) => { q.fillStyle = '#26272b'; q.fillRect(0, 0, W, H); const R = seeded(18); for (let k = 0; k < 500; k++) { q.fillStyle = R() < .5 ? 'rgba(120,104,84,.16)' : 'rgba(0,0,0,.25)'; q.fillRect(R() * W, R() * H, 2 + R() * 10, 1 + R() * 3); } }); t.wrapS = THREE.RepeatWrapping; const n = normalOf('tyre', c, 256, 3.4); n.repeat.set(3, 1); t.repeat.set(3, 1); return matCache.tyreM = new THREE.MeshStandardMaterial({ map: t, normalMap: n, normalScale: new THREE.Vector2(1.3, 1.3), roughness: .82 });
-}
-const tyreShape = (R, h) => lathe([[R * .52, h * .22], [R * .55, h * .08], [R * .72, 0], [R * .92, h * .06], [R, h * .24], [R, h * .76], [R * .92, h * .94], [R * .72, h], [R * .55, h * .92], [R * .52, h * .78], [R * .5, h * .5], [R * .52, h * .22]], 26);
 function makePropVis(kind) {
+  if (kind === 'tyre') { const g = new THREE.Group(); for (let k = 0; k < 3; k++) { const m = scanMesh('pneu', 11); m.position.set((k - 1) * 1.5, k * 10.6, (k % 2) * 1.2); m.rotation.y = k * 1.9; g.add(m); } return g; }
+  if (kind === 'barrel') { const g = new THREE.Group(); g.add(scanMesh('baril', 34)); return g; }
   return cook('prop' + kind, G => {
     if (kind === 'ball') { const t = canvasTex(512, 256, (c, W, H) => { const C = ['#e12b30', '#f7f6f1', '#2263dd', '#f7f6f1', '#f6b40e', '#f7f6f1']; for (let k = 0; k < 6; k++) { c.fillStyle = C[k]; c.fillRect(k * W / 6, 0, W / 6 + 1, H); c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(k * W / 6, 0, 2, H); c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(k * W / 6 + 2, 0, 2, H); } c.fillStyle = '#f7f6f1'; c.fillRect(0, 0, W, 15); c.fillRect(0, H - 15, W, 15); }); put(G, new THREE.SphereGeometry(30, 32, 20), new THREE.MeshStandardMaterial({ map: t, roughness: .2, envMapIntensity: 1.1 })); }
-    else if (kind === 'cone') { const o = pbr(0xf4600c, .5, 0), w = pbr(0xf6f6f2, .28, .1), at = y => 9.6 - y * .262; put(G, rbox(27, 3.4, 27, 1.2), rubber(), 0, 1.7, 0); put(G, lathe([[11.4, 3.2], [10.4, 3.6], [at(4), 5.4], [at(9), 10]], 24), o); put(G, lathe([[at(9), 10], [at(15), 16]], 24), w); put(G, lathe([[at(15), 16], [at(19), 20]], 24), o); put(G, lathe([[at(19), 20], [at(23), 24]], 24), w); put(G, lathe([[at(23), 24], [2.7, 29], [2.2, 30.6], [1.4, 30.2], [1.6, 26]], 24), o); }
-    else if (kind === 'tyre') { for (let i = 0; i < 3; i++) { const m = put(G, tyreShape(19, 10.6), tyreMat(), (i - 1) * 1.5, i * 10.4, (i % 2) * 1.2); m.rotation.y = i; } put(G, new THREE.CylinderGeometry(10, 10, .6, 18), pbr(0x0b0b0d, .95, 0), 1.5, 25, 0, false); }
+    else if (kind === 'cone') { const o = pbr(0xf4600c, .5, 0), w = pbr(0xf6f6f2, .28, .1), at = y => 9.6 - y * .262; put(G, new THREE.BoxGeometry(27, 3.4, 27), rubber(), 0, 1.7, 0); put(G, lathe([[11.4, 3.2], [10.4, 3.6], [at(4), 5.4], [at(9), 10]], 14), o); put(G, lathe([[at(9), 10], [at(15), 16]], 14), w); put(G, lathe([[at(15), 16], [at(19), 20]], 14), o); put(G, lathe([[at(19), 20], [at(23), 24]], 14), w); put(G, lathe([[at(23), 24], [2.7, 29], [2.2, 30.6], [1.4, 30.2], [1.6, 26]], 14), o); }
     else if (kind === 'crate') { put(G, rbox(33, 33, 33, 1.1), new THREE.MeshStandardMaterial({ map: matTex('crate.jpg', '#a98a62'), normalMap: matNor('crate.jpg', 2.4), roughness: .72 }), 0, 16.5, 0); }
-    else { const d = new THREE.MeshStandardMaterial({ map: matTex('drum.jpg', '#c4241f'), normalMap: matNor('drum.jpg', 1.6), roughness: .36, metalness: .25 }), s = lathe([[13.9, .8], [14, 9.6], [14.9, 10.3], [14.9, 11.1], [14, 11.8], [14, 20.6], [14.9, 21.3], [14.9, 22.1], [14, 22.8], [13.9, 32]], 30), P = s.attributes.position, U = s.attributes.uv; for (let i = 0; i < P.count; i++) U.setY(i, P.getY(i) / 32.5); put(G, s, d); const top = pbr(0x9c1c1a, .42, .4); put(G, lathe([[14.6, 0], [14.7, 1.3], [13.9, 1.8]], 30), top); put(G, lathe([[13.9, 31.6], [14.7, 32], [14.6, 33.2], [13.6, 33.2], [13.3, 31.9], [0, 31.9]], 30), top); put(G, new THREE.CylinderGeometry(2.6, 2.6, 1.6, 10), chrome(), 7, 32.6, 0); put(G, new THREE.CylinderGeometry(1.5, 1.5, 1.4, 8), chrome(), -8, 32.5, 2); }
     return G;
   });
 }
 
 /* ---------- plots rebondissants ---------- */
+/* Deux vrais pneus empilés, peints en rouge et blanc comme au bord des circuits. */
 function makeBumper(b) {
-  const g = cook('bumper', G => { const w = pbr(0xf3f3ef, .22, 0); put(G, lathe([[23.5, 0], [23.8, 3], [21, 5.5], [20.4, 18], [21.6, 20], [19.6, 21.5], [0, 21.6]], 32), w); put(G, lathe([[24.2, 0], [24.6, 1.6], [23.6, 2.6]], 32), chrome()); put(G, lathe([[20.6, 19.6], [21.9, 20.6], [20.2, 22]], 32), chrome()); return G; });
-  const ring = new THREE.Mesh(geoCache.bring || (geoCache.bring = new THREE.TorusGeometry(24, 5.5, 12, 36)), pbr(0xd81f26, .42, 0)); ring.rotation.x = Math.PI / 2; ring.position.y = 13; ring.castShadow = true;
-  const t = matCache.bcap || (matCache.bcap = canvasTex(256, 256, (c, W) => { const q = c.createRadialGradient(128, 128, 10, 128, 128, 128); q.addColorStop(0, '#fff1b0'); q.addColorStop(.6, '#ffc526'); q.addColorStop(1, '#e88a08'); c.fillStyle = q; c.fillRect(0, 0, W, W); c.translate(128, 128); c.fillStyle = '#d3222a'; c.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, r = k % 2 ? 40 : 96; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 8; c.lineJoin = 'round'; c.stroke(); }));
-  const geo = geoCache.bcapG || (geoCache.bcapG = (() => { const q = lathe([[17.6, 0], [17.4, 2.4], [14.5, 5.2], [8, 7], [0, 7.6]], 30), P = q.attributes.position, U = q.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, .5 + P.getX(i) / 36, .5 - P.getZ(i) / 36); return q; })()), cap = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, roughness: .18, emissive: 0x000000, envMapIntensity: 1.2 })); cap.position.y = 21.5; cap.castShadow = true;
-  g.add(ring, cap); g.position.set(b.x, 0, b.z); return { g, ring, cap };
+  const g = new THREE.Group(), paint = hex => new THREE.MeshStandardMaterial({ color: hex, roughness: .62 }), cap = new THREE.Group(), ring = new THREE.Group(), low = new THREE.Mesh(new THREE.BufferGeometry(), matCache.tyreW || (matCache.tyreW = paint(0xcfcabd))), top = new THREE.Mesh(low.geometry, paint(0xa3201c)); low.visible = top.visible = false; top.material.userData.own = true;
+  scan('pneu', q => { for (const m of [low, top]) { m.geometry = q.geo; m.visible = true; m.castShadow = m.receiveShadow = true; m.scale.set(.42, .42, .42); m.material.normalMap = q.nor; m.material.aoMap = null; m.material.needsUpdate = true; } top.position.y = 15.4; top.rotation.y = 1.3; });
+  cap.material = top.material; ring.add(low, top, cap); g.add(ring); g.position.set(b.x, 0, b.z); return { g, ring, cap };
 }
 
 /* ---------- barrières ---------- */
@@ -189,14 +191,20 @@ function barGeo() {
   for (const x of [-.5, .5]) { const b = P.length / 3; for (const p of S) { P.push(x, p[0], p[1]); U.push(p[1] * .25, p[0] * .25); } for (let q = 1; q < S.length - 1; q++) if (x > 0) I.push(b, b + q, b + q + 1); else I.push(b, b + q + 1, b + q); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return geoCache.bar = g;
 }
-function barMat(hex) { const k = 'bar' + (hex === undefined ? '' : hex); return matCache[k] || (matCache[k] = new THREE.MeshStandardMaterial({ color: hex === undefined ? 0xffffff : hex, map: matTex('kerb.jpg', '#e9e9e6'), normalMap: matNor('kerb.jpg', 3), normalScale: new THREE.Vector2(.7, .7), roughness: .5 })); }
+/* Une vraie matière par décor : planches grises de bord de mer, briques, traverses de chemin de fer, bordures de béton peintes, cubes de bois peints. Chaque pièce montre un autre morceau de l'image. */
+const BARS = { bois: ['bois.jpg', '#9a9282', 1, .9, .25], brique: ['brique.jpg', '#a8664e', .9, .92, .37], traverse: ['traverse.jpg', '#4c423a', 1, .88, .25], beton: ['vibreur.jpg', '#b0aca4', .8, .85, .5], cube: ['bois.jpg', '#9a9282', .6, .62, .25] };
+const barKind = tr => tr.arena ? 'cube' : ['bois', 'brique', 'traverse', 'beton', 'bois'][tr.index] || 'bois';
+function barMat(kind, hex) {
+  const k = 'bar' + kind + (hex || ''); if (matCache[k]) return matCache[k]; const [f, css, n, rough, step] = BARS[kind], m = matCache[k] = real(f, css, { roughness: rough, normalScale: new THREE.Vector2(n, n), color: hex || 0xffffff });
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n vUv.y *= ${kind === 'beton' ? '.6' : '.92'};\n #ifdef USE_INSTANCING\n vec2 pq = instanceMatrix[3].xz; vUv += vec2(fract(pq.x * .0137 + pq.y * .0071), floor(fract(pq.x * .0531 + pq.y * .0377) * ${(1 / step).toFixed(3)}) * ${step.toFixed(3)});\n #endif`); }; m.customProgramCacheKey = () => 'bar' + kind; return m;
+}
 /* Rondins de l'aire de jeux : bois veiné avec son relief, bouts sciés aux cernes visibles. */
 function logGeo() { if (geoCache.log) return geoCache.log; const g = new THREE.CylinderGeometry(.5, .5, 1, 12, 1), U = g.attributes.uv; for (let i = 0; i < 26; i++) { const u = U.getX(i); U.setXY(i, U.getY(i) * .9, u * .75); } g.rotateZ(Math.PI / 2); return geoCache.log = g; }
 function logMat() {
   return matCache.log || (matCache.log = [new THREE.MeshStandardMaterial({ map: matTex('log.jpg', '#a9763f'), normalMap: matNor('log.jpg', 2.6), color: 0xd8c4ae, roughness: .74 }), ...[0, 1].map(() => matCache.logEnd || (matCache.logEnd = new THREE.MeshStandardMaterial({ roughness: .8, map: canvasTex(128, 128, (c, W, H) => { c.fillStyle = '#d2a66c'; c.fillRect(0, 0, W, H); const R = seeded(6); for (let r = 4; r < 64; r += 3 + R() * 3) { c.strokeStyle = `rgba(112,68,30,${.25 + R() * .4})`; c.lineWidth = 1 + R() * 1.6; c.beginPath(); c.ellipse(64 + R() * 2, 64 + R() * 2, r, r * .97, 0, 0, TAU); c.stroke(); } c.strokeStyle = 'rgba(70,38,14,.6)'; c.lineWidth = 1.6; for (let k = 0; k < 5; k++) { const a = R() * TAU; c.beginPath(); c.moveTo(64, 64); c.lineTo(64 + Math.cos(a) * 50, 64 + Math.sin(a) * 50); c.stroke(); } }) })))]);
 }
 
-/* ---------- looping : une piste de circuit en plastique moulé ---------- */
+/* ---------- looping : du contreplaqué cintré sur des tasseaux, bordé de bois ---------- */
 let loopVis = [];
 /* Une bande épaisse (dessus rayé, dessous nervuré) entre deux rebords. Il devient translucide quand il se trouve entre la caméra et la voiture du joueur. */
 function makeLoop(L) {
@@ -211,28 +219,32 @@ function makeLoop(L) {
     uv.push(0, k / 12, 1, k / 12); if (k < S) { const q = k * 2; idx.push(q, q + 1, q + 3, q, q + 3, q + 2); rdx.push(q, q + 3, q + 1, q, q + 2, q + 3); }
   }
   const geo = (p, ix) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g; };
-  const tex = matCache.loopTex || (matCache.loopTex = canvasTex(512, 512, (c, W, H) => {
-    const g = c.createLinearGradient(0, 0, W, 0); for (const [p, k] of [[0, '#c94f06'], [.06, '#f47a16'], [.5, '#ff8f26'], [.94, '#f47a16'], [1, '#c94f06']]) g.addColorStop(p, k); c.fillStyle = g; c.fillRect(0, 0, W, H); for (const x of [150, 362]) { c.fillStyle = 'rgba(90,32,0,.5)'; c.fillRect(x - 7, 0, 14, H); c.fillStyle = 'rgba(255,226,170,.55)'; c.fillRect(x + 7, 0, 4, H); }      // deux gorges
-    c.fillStyle = '#ffe9b8'; for (const y of [40, 210, 380]) { c.beginPath(); c.moveTo(200, y + 84); c.lineTo(256, y); c.lineTo(312, y + 84); c.lineTo(286, y + 84); c.lineTo(256, y + 40); c.lineTo(226, y + 84); c.closePath(); c.fill(); }
-    const R = seeded(33); for (let k = 0; k < 130; k++) { c.fillStyle = R() < .5 ? 'rgba(255,240,210,.16)' : 'rgba(60,20,0,.12)'; c.fillRect(R() * W, R() * H, 1 + R() * 3, 30 + R() * 130); } c.fillStyle = 'rgba(70,24,0,.7)'; c.fillRect(0, 0, W, 6); c.fillStyle = 'rgba(255,230,180,.6)'; c.fillRect(0, 6, W, 4); for (const x of [40, 472]) { c.fillStyle = '#3c4250'; c.beginPath(); c.arc(x, 30, 10, 0, TAU); c.fill(); c.fillStyle = '#c8ced8'; c.beginPath(); c.arc(x - 2, 28, 6, 0, TAU); c.fill(); } }));
-  tex.wrapT = THREE.RepeatWrapping; const P = o => new THREE.MeshStandardMaterial(Object.assign({ roughness: .26, envMapIntensity: 1 }, o));
-  const mats = [P({ map: tex, side: THREE.DoubleSide }), P({ color: 0xd9600f, side: THREE.DoubleSide }), P({ color: 0x1f4fd0 }), P({ color: 0x23262e, roughness: .5 })], out = grp(new THREE.Mesh(geo(top, idx), mats[0]), new THREE.Mesh(geo(bot, rdx), mats[1]), new THREE.Mesh(mergeGeo(ribs), mats[3]));
+  const P = (f, css, o) => real(f, css, Object.assign({ roughness: .78 }, o));
+  const mats = [P('contreplaque.jpg', '#b8986e', { side: THREE.DoubleSide }), P('contreplaque.jpg', '#b8986e', { side: THREE.DoubleSide, color: 0xb9a892 }), P('traverse.jpg', '#4c423a'), P('bois.jpg', '#9a9282')], out = grp(new THREE.Mesh(geo(top, idx), mats[0]), new THREE.Mesh(geo(bot, rdx), mats[1]), new THREE.Mesh(mergeGeo(ribs), mats[3]));
   for (const pts of [lp, rp]) out.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 110, 4.6, 8, false), mats[2]));
   out.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.own = true; } }); loopVis.push({ L, mats, a: 1 }); return out;
 }
 
-/* ---------- bord de piste : fanions et chevrons ---------- */
-/* Un fanion : mât blanc à boule dorée et toile qui ondule au vent. aFlag = 0 pour le mât, puis distance au mât. */
-function flagGeo() {
-  if (geoCache.flag) return geoCache.flag; const P = [], N = [], C = [], F = [], I = [], add = (g, c, f) => { const b = P.length / 3, A = g.attributes; for (let i = 0; i < A.position.count; i++) { P.push(A.position.getX(i), A.position.getY(i), A.position.getZ(i)); N.push(A.normal.getX(i), A.normal.getY(i), A.normal.getZ(i)); C.push(...c); F.push(f ? f(i) : 0); } for (let i = 0; i < g.index.count; i++) I.push(b + g.index.getX(i)); };
-  add(new THREE.CylinderGeometry(1.5, 2.1, 108, 6, 1, true).translate(0, 54, 0), [.93, .93, .95]); add(new THREE.SphereGeometry(3.4, 6, 4).translate(0, 110, 0), [1, .72, .16]); add(new THREE.CylinderGeometry(5, 6, 3, 7, 1, true).translate(0, 1.5, 0), [.16, .17, .2]);
-  const c = new THREE.PlaneGeometry(1, 1, 7, 1), Q = c.attributes.position; for (let i = 0; i < Q.count; i++) { const u = .5 - Q.getX(i), v = Q.getY(i); Q.setXYZ(i, -2 - u * 58, 88 + v * 38 * (1 - u * .82), 0); } add(c, [1, 1, 1], i => (-2 - Q.getX(i)) / 58 + .001);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aFlag', new THREE.Float32BufferAttribute(F, 1)); g.setIndex(I); return geoCache.flag = g;
+/* ---------- bord de piste : piquets, corde, rubalise, cônes ---------- */
+/* L : points [x, z, i, côté] posés le long des lignes droites. Des piquets de bois reliés par une corde (ou un ruban de chantier) ; des cônes sur le bitume. */
+function edgeMarks(tr, L, every) {
+  if (!L.length) return; const cone = tr.def.style === 'asphalt', R = seeded(91);
+  if (cone) { makePropVis('cone'); for (const [geo, mat, mx, cast] of COOK.propcone) { const M = own(new THREE.InstancedMesh(geo.clone(), mat, L.length), cast); M.frustumCulled = false; L.forEach(([x, z], k) => M.setMatrixAt(k, _m.compose(_p.set(x, 0, z), _q.setFromEuler(_e.set(0, k * 2.4, 0)), _s.setScalar(1.5)).multiply(mx))); worldGroup.add(M); } return; }
+  const H = 58, tape = tr.def.deco === 'dirt' || tr.index === 2, g = new THREE.CylinderGeometry(2.9, 3.3, H + 8, 9, 1), U = g.attributes.uv; for (let i = 0; i < U.count; i++) { const u = U.getX(i); U.setXY(i, U.getY(i) * .8, u * .24); } g.clearGroups(); g.translate(0, H / 2 - 4, 0);
+  const S = own(new THREE.InstancedMesh(g, real('bois.jpg', '#9a9282', { roughness: .92 }), L.length), true, false); S.frustumCulled = false; const top = L.map(([x, z], k) => { const a = (R() - .5) * .12, b = (R() - .5) * .12, h = .9 + R() * .16; S.setMatrixAt(k, _m.compose(_p.set(x, 0, z), _q.setFromEuler(_e.set(a, R() * 6, b)), _s.set(1, h, 1))); S.setColorAt(k, _c.setScalar(.82 + R() * .3)); return [x - b * H * .8, H * .84 * h, z + a * H * .8]; }); worldGroup.add(S);
+  const P = [], N = [], T = [], I = [], F = [], seg = 9, near = new Map(); L.forEach((q, k) => near.set(q[2] + '_' + q[3], k));
+  L.forEach((q, k) => {                                        // entre deux piquets voisins : une chaînette
+    const o = near.get((q[2] + every) % tr.N + '_' + q[3]); if (o === undefined) return; const A = top[k], B = top[o], d = Math.hypot(B[0] - A[0], B[2] - A[2]); if (d > 460) return; const sag = d * (.045 + R() * .03), nx = (B[2] - A[2]) / d, nz = -(B[0] - A[0]) / d, base = P.length / 3, W = tape ? 2 : 5;
+    for (let j = 0; j <= seg; j++) { const t = j / seg, x = A[0] + (B[0] - A[0]) * t, y = A[1] + (B[1] - A[1]) * t - sag * 4 * t * (1 - t), z = A[2] + (B[2] - A[2]) * t; for (let w = 0; w < W; w++) { if (tape) { const tw = Math.sin(t * 9 + k) * .9; P.push(x + nx * (w - .5) * 7 * Math.sin(tw), y + (w - .5) * 7 * Math.cos(tw), z + nz * (w - .5) * 7 * Math.sin(tw)); N.push(nx * Math.cos(tw), -Math.sin(tw), nz * Math.cos(tw)); F.push(4 * t * (1 - t)); T.push(d * t / 26, w); } else { const a = w / 4 * TAU, c = Math.cos(a), s = Math.sin(a); P.push(x + nx * c * 1.25, y + s * 1.25, z + nz * c * 1.25); N.push(nx * c, s, nz * c); F.push(t * (1 - t)); T.push(d * t / 20, w / 4 * .5); } } }
+    for (let j = 0; j < seg; j++) for (let w = 0; w < W - 1; w++) { const a = base + j * W + w; I.push(a, a + 1, a + W, a + 1, a + W + 1, a + W); }
+  });
+  if (!I.length) return; const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); r.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); r.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); r.setAttribute('aFree', new THREE.Float32BufferAttribute(F, 1)); r.setIndex(I);
+  worldGroup.add(own(new THREE.Mesh(r, tape ? tapeMat() : ropeMat()), true, false));
 }
-function flagMat() {
-  if (matCache.flagM) return matCache.flagM; const m = matCache.flagM = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .55 });
-  m.onBeforeCompile = sh => { sh.uniforms.uWind = WIND; sh.vertexShader = 'uniform float uWind; attribute float aFlag; varying float vFlag;\n' + sh.vertexShader.replace('#include <color_vertex>', 'vFlag = aFlag; vColor = color; if (aFlag > 0.0) vColor = instanceColor;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float fw = aFlag * 7.0 - uWind * 7.5 + instanceMatrix[3][0] * 0.02; transformed.z += sin(fw) * 7.5 * aFlag; transformed.y += cos(fw * 0.7) * 2.0 * aFlag;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n if (aFlag > 0.0) objectNormal = normalize(vec3(cos(aFlag * 7.0 - uWind * 7.5 + instanceMatrix[3][0] * 0.02) * 0.8, 0.0, 1.0));'); sh.fragmentShader = 'varying float vFlag;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (vFlag > 0.05 && vFlag < 0.2) diffuseColor.rgb = vec3(0.96);'); }; return m;
-}
+/* Ce qui pend entre les piquets bouge avec le vent, d'autant plus qu'on est loin des attaches. */
+function windy(m, amp) { m.onBeforeCompile = sh => { sh.uniforms.uWind = WIND; sh.vertexShader = 'uniform float uWind; attribute float aFree;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n { float w = uWind * 3.1 + position.x * .011 + position.z * .013; transformed += aFree * vec3(sin(w), .45 * sin(w * 1.7 + 1.), cos(w * .8)) * ${amp.toFixed(1)}; }`); }; m.customProgramCacheKey = () => 'windy' + amp; return m; }
+const ropeMat = () => matCache.ropeM || (matCache.ropeM = windy(real('corde.jpg', '#a38a66', { roughness: .95 }), 6));
+const tapeMat = () => matCache.tapeM || (matCache.tapeM = windy(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .38, map: (() => { const t = canvasTex(128, 32, (c, W, H) => { c.fillStyle = '#e9e6de'; c.fillRect(0, 0, W, H); c.fillStyle = '#c0231f'; for (const x of [-32, 32, 96]) { c.beginPath(); c.moveTo(x, H); c.lineTo(x + 32, H); c.lineTo(x + 64, 0); c.lineTo(x + 32, 0); c.closePath(); c.fill(); } }); t.wrapS = THREE.RepeatWrapping; return t; })() }), 13));
 /* Panneau de virage : tôle pliée réfléchissante, dos en métal nu, quatre rivets. */
 function chevronMat(s) {
   return matCache['chev' + s] || (matCache['chev' + s] = new THREE.MeshStandardMaterial({ roughness: .32, metalness: .15, map: canvasTex(512, 512, (c, W) => {

@@ -4,7 +4,8 @@
 (() => {
   const view = `
 vec3 mbView(vec3 c) {
-  c = min(c, vec3(0.7)) + 0.3 * (1.0 - exp(-max(c - 0.7, vec3(0.0)) / 0.3));          // les blancs s'arrondissent au lieu de s'écraser
+  c = max(c, vec3(0.0)); c *= 1.0 + 0.35 * exp(-c / 0.18);                            // les ombres gardent du détail, comme sur une pellicule
+  c = min(c, vec3(0.55)) + 0.45 * (1.0 - exp(-max(c - 0.55, vec3(0.0)) / 0.55));      // les blancs s'arrondissent au lieu de s'écraser
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, 1.04), vec3(0.0));
   return pow(c, vec3(0.4545));
 }
@@ -18,11 +19,6 @@ void main() {`;
   // la lumière diffuse du ciel vient déjà de la lampe d'ambiance : le ciel ne sert plus qu'aux reflets
   THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getLightProbeIndirectIrradiance( geometry, maxMipLevel );', '');
 })();
-/* Règle la lampe du soleil et celle du ciel selon le décor. */
-function setSun(th) {
-  hemiLight.color.set(th.hemi || 0xeef4ff).convertSRGBToLinear(); hemiLight.groundColor.set(th.hemiG || 0x9a917f).convertSRGBToLinear(); hemiLight.intensity = .68 * (th.hemiI || .8) / .8;
-  sunLight.color.set(th.sun || 0xfff0d6).convertSRGBToLinear(); sunLight.intensity = 1.3 * (th.sunI || .62) / .62;
-}
 /* Relief fin calculé à partir d'une photo : les creux sombres et les bosses claires deviennent une carte d'inclinaisons. */
 const NMAP = {};
 function normalOf(key, im, n, force, wrap) {
