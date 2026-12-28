@@ -27,7 +27,7 @@ function stageInit() {
 /* Ce que reflètent la carrosserie et les chromes : le mur d'outils, l'établi, la fenêtre et une rampe de néons au plafond. */
 function stageEnv(im) {
   const t = envData(canvasTex(512, 256, (x, W, H) => {
-    let g = x.createLinearGradient(0, 0, 0, H * .5); g.addColorStop(0, '#6d665c'); g.addColorStop(1, '#8d7d68'); x.fillStyle = g; x.fillRect(0, 0, W, H / 2); g = x.createLinearGradient(0, H * .5, 0, H); g.addColorStop(0, '#94683a'); g.addColorStop(1, '#6a4524'); x.fillStyle = g; x.fillRect(0, H / 2, W, H / 2);
+    let g = x.createLinearGradient(0, 0, 0, H * .5); g.addColorStop(0, '#6d665c'); g.addColorStop(1, '#8d7d68'); x.fillStyle = g; x.fillRect(0, 0, W, H / 2); g = x.createLinearGradient(0, H * .5, 0, H); g.addColorStop(0, '#8f765c'); g.addColorStop(1, '#5c4a3a'); x.fillStyle = g; x.fillRect(0, H / 2, W, H / 2);
     if (im) for (const [u, f] of [[.05, 1], [.55, -1]]) { x.save(); x.translate((u + .2) * W, 0); x.scale(f, 1); x.drawImage(im, 0, 0, im.width * .74, im.height * .52, -.2 * W, H * .22, .4 * W, H * .29); x.restore(); }
     x.fillStyle = '#ffffff'; x.fillRect(W * .37, H * .27, W * .07, H * .2); x.fillStyle = '#fff4e0'; x.fillRect(W * .02, H * .12, W * .4, H * .045); x.fillRect(W * .56, H * .15, W * .3, H * .04); x.fillStyle = '#ffe2b0'; x.beginPath(); x.arc(W * .13, H * .3, H * .03, 0, TAU); x.fill();
   }).image); if (!pmrem) pmrem = new THREE.PMREMGenerator(renderer); const r = pmrem.fromEquirectangular(t); t.dispose(); if (STAGE.env) STAGE.env.dispose(); STAGE.env = r; STAGE.sc.environment = STAGE.ts.environment = r.texture;

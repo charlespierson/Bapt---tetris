@@ -1,0 +1,6 @@
+// Profil bas d'une coque : hauteur du bord le long de la voiture, pour trouver les passages de roue
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+for (const f of process.argv.slice(2)) { const d = await io.read(f), p = d.getRoot().listMeshes()[0].listPrimitives()[0], A = p.getAttribute('POSITION').getArray(), n = A.length / 3; let mx = [-9, -9, -9], mn = [9, 9, 9]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { mx[k] = Math.max(mx[k], A[3 * i + k]); mn[k] = Math.min(mn[k], A[3 * i + k]); }
+  const N = 44, lo = new Array(N).fill(9), w = new Array(N).fill(0), top = new Array(N).fill(0), L = mx[1] - mn[1]; for (let i = 0; i < n; i++) { const b = Math.min(N - 1, Math.floor((A[3 * i + 1] - mn[1]) / L * N)), y = -A[3 * i + 2], x = Math.abs(A[3 * i]); w[b] = Math.max(w[b], x); top[b] = Math.max(top[b], y); } for (let i = 0; i < n; i++) { const b = Math.min(N - 1, Math.floor((A[3 * i + 1] - mn[1]) / L * N)); if (Math.abs(A[3 * i]) > w[b] * .86) lo[b] = Math.min(lo[b], -A[3 * i + 2]); }
+  console.log('==', f, 'long', L.toFixed(3)); for (let b = 0; b < N; b++) console.log((mn[1] + (b + .5) * L / N).toFixed(3), 'bas', lo[b].toFixed(3), 'haut', top[b].toFixed(3), 'large', w[b].toFixed(3), '#'.repeat(Math.round(lo[b] * 120))); }
