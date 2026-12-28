@@ -763,5 +763,6 @@ function renderView(V, CH, gaugeFull) {
     if (!v || v.ci === V.ci || !v.root.visible) continue; const dx = v.root.position.x - V.cam.position.x, dz = v.root.position.z - V.cam.position.z;
     if (dx * dx + dz * dz < 150 * 150 && V.cam.position.y - v.root.position.y < 160) { v.root.visible = false; hid.push(v.root); const H = PK.hands[v.ci]; if (H && H.visible) { H.visible = false; hid.push(H); } }   // une voiture collée à la caméra ne doit pas boucher la vue, ni la main géante qui la tient
   }
+  for (const o of views) if (o !== V && o.pow && o.pow.g.visible) { o.pow.g.visible = false; hid.push(o.pow.g); }      // chacun son POWWW
   placeFaces(V); fadeLoops(V); setGates(gaugeFull); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const o of hid) o.visible = true;
 }

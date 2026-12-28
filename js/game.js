@@ -41,7 +41,7 @@ function slowmo(d) { if (NET.on || gstate !== 'race' || views.length !== 1 || si
 const FIG = { jump: [60, .05], big: [120, .1], roll: [200, .18], flip: [260, .24], loop: [150, .12], near: [80, .12], pass: [70, .07], legs: [250, 0], drift1: [80, 0], drift2: [160, 0] };
 function figure(c, k) {
   if (c.net || gstate !== 'race' || c.finished || c.out || c.dead > 0) return; const f = FIG[k]; c.combo = simTime - c.comboT < 5 ? Math.min(5, c.combo + 1) : 1; c.comboT = simTime; stats.figs++;
-  const m = 1 + .5 * (c.combo - 1), p = Math.round(f[0] * m / 10) * 10; c.score += p; if (c.flat <= 0) c.gauge = Math.min(1, c.gauge + f[1] * m * (c.pl ? 1 : .5)); if (c.human) { c.figs.unshift({ k, p, n: c.combo, t: 1.9 }); if (c.figs.length > 3) c.figs.length = 3; sfx.trick(c.combo); }
+  const m = 1 + .5 * (c.combo - 1), p = Math.round(f[0] * m / 10) * 10; c.score += p; if (c.flat <= 0) c.gauge = Math.min(1, c.gauge + f[1] * m * (c.pl ? 1 : .5)); if (c.human) { if (p >= 60) crowdHit(4, c.x, c.z, clamp(p / 300, .2, .9)); c.figs.unshift({ k, p, n: c.combo, t: 1.9 }); if (c.figs.length > 3) c.figs.length = 3; sfx.trick(c.combo); }
 }
 /* En l'air : tourner lance un tonneau, la marche arrière un salto. La figure est calée sur la durée du vol : on retombe toujours sur ses roues si on s'y prend à temps. */
 function airTrick(c, dt, steer, back) {
@@ -102,7 +102,7 @@ function startRace(nHumans, newState, on) {
   gstate = newState; raceTime = 0; countT = 3; goT = 0; doneT = 0; shake = 0; lastBeep = 0; humanKey = null; giftT = [5, 6, 7]; firstFinT = -1;
   for (const i of input) { i.fire = false; i.boost = false; }
   for (const k in stats) stats[k] = 0;
-  suddenSaid = false; slowT = 0; slowAt = -99; news = null; resetTrackWorld(track); resetSurprises(); missiles = []; mines = []; oils = []; boxes = []; wrenches = []; props = []; booms = [];
+  suddenSaid = false; powClear(); slowT = 0; slowAt = -99; news = null; resetTrackWorld(track); resetSurprises(); missiles = []; mines = []; oils = []; boxes = []; wrenches = []; props = []; booms = [];
   if (MODE !== 'time') for (const s of track.boxSpots) { const vis = makeBoxVis(); vis.position.set(s.x, s.y + s.up, s.z); vis.rotation.y = s.x * 1.7 + s.z; dynGroup.add(vis); boxes.push({ x: s.x, z: s.z, y: s.y + s.up, i: s.i, lat: s.lat, t: 0, vis }); }
   for (const s of track.propSpots) addProp(s.kind, s.x, s.z, s.i);
   resetLife();
@@ -177,7 +177,7 @@ function damageCar(c, amt, px, pz, by) {
   if (by && by !== c) { c.lastBy = by; c.lastByT = simTime; }
   if (c.net || c.dead > 0 || c.inv > 0 || c.loop) return false;   // une voiture distante ne subit de dégâts que sur l'appareil de son joueur
   if (c.shield > 0) { if (amt >= 6) { c.shield = 0; sfx.shieldPop(); puff(c.x, c.y + 24, c.z, 0x9fe8ff, 10, 170, 6, .4, 80, 300); } return false; }
-  if (sudden()) amt *= 2; amt *= c.uA; if (c.human && amt >= 15) slowmo(.8);
+  if (sudden()) amt *= 2; amt *= c.uA; if (c.human && amt >= 15) slowmo(.8); if (amt >= 11) crowdHit(2, c.x, c.z, clamp(amt / 26, .3, .95));
   if (!c.pl) amt *= lvl().hurt;                         // l'ordinateur évite mieux les murs que nous : ses chocs comptent plus, pour que tout le monde s'use au même rythme
   if (c.hp < 30 && amt < 8) amt *= .6;            // presque en miettes : elle tient encore un peu
   c.hp -= amt; c.hitT = .3; showHit(c, px, pz, Math.min(1, amt / 11)); checkWing(c);
@@ -194,9 +194,9 @@ function wreck(c) {
   for (let w = 0; w < 4; w++) if (w !== c.wheelOff) throwWheel(c, w, 240);
   const ch = c.vis.model ? loosePart(c.vis, false) : shadowed(boxMesh(72, 6, 26, lam(0x23262e), 0, 0, 0)); ch.rotation.y = -c.a; addDebris(ch, c.x, c.y + 16, c.z, c.vx * .4 + rnd(120), 330, c.vz * .4 + rnd(120), c.vis.model ? ch.userData.rest : 3.5); debris[debris.length - 1].flat = true;
   flash(c.x, c.y + 20, c.z, 95, 0xffc23d, .3); puff(c.x, c.y + 18, c.z, 0xff8a1f, 12, 240, 14, .5, 170, 500); puff(c.x, c.y + 26, c.z, 0x5a5a62, 9, 110, 17, 1, 90, -60); scorchMark(c.x, c.z, 52, undefined, c.gy, c.prog);
-  stats.wrecks++; crowdCheer(1); sfx.wreck(); shake = Math.max(shake, .4); c.dead = 2.3; c.vx = c.vz = c.vy = 0; c.drift = 0; c.carry = null; c.boost = 0; c.shield = 0; c.spinOut = 0; c.loop = null; c.cut = null;
-  say(c, 'wreck'); const by = !c.net && c.lastBy && simTime - c.lastByT < 5 ? c.lastBy : null; if (c.human) slowmo(1.25); else if (by && by.human && inSight(c.x, c.z)) slowmo(.9);
-  if (by && gstate === 'race') { creditKo(by); netEv('ko', by.id); }
+  stats.wrecks++; crowdHit(1, c.x, c.z, 1); crowdCheer(.35); sfx.wreck(); shake = Math.max(shake, .4); c.dead = 2.3; c.vx = c.vz = c.vy = 0; c.drift = 0; c.carry = null; c.boost = 0; c.shield = 0; c.spinOut = 0; c.loop = null; c.cut = null;
+  say(c, 'wreck'); const by = !c.net && c.lastBy && simTime - c.lastByT < 5 ? c.lastBy : null; if (by && gstate === 'race') { creditKo(by, c); netEv('ko', by.id, c.id); } if (c.human && !POW.on) slowmo(1.25);
+  if (by && POW.on && POW.on.x === c.x) powBlast(c, ch);
   if (MODE === 'arena' && gstate === 'race' && !c.net) { if (--c.lives <= 0) { c.lives = 0; c.out = true; c.outAt = raceTime; c.dead = 1e9; stats.outs++; tell('outArena', c); return; } say(c, 'life'); }
   if (!c.net) { c.dead = 0; pickUp(c, true, 1.15); }   // la main rapporte une voiture réparée
 }
@@ -228,7 +228,7 @@ function stepGifts(dt) {
   }
 }
 /* Une voiture mise en miettes compte pour celle qui l'a touchée en dernier. */
-function creditKo(c) { c.kos++; say(c, 'ko'); if (MODE === 'arena' && c.pl && !c.net) { c.score += 200; c.gauge = Math.min(1, c.gauge + .35); } }
+function creditKo(c, lost) { c.kos++; if (!(lost && powMoment(c, lost))) say(c, 'ko'); if (MODE === 'arena' && c.pl && !c.net) { c.score += 200; c.gauge = Math.min(1, c.gauge + .35); } }
 function toss(c, nx, nz, push, up) {
   c.tossT = simTime; c.flipA = null; c.flip = 0;
   c.vx += nx * push; c.vz += nz * push; c.vy = Math.max(c.vy, up); c.y = Math.max(c.y, 2); c.air = true;
@@ -240,7 +240,7 @@ function breakCrate(p) {
 }
 function explode(x, z, y, i, by) {
   y = y || 0;
-  const R = 125; stats.booms++; crowdCheer(.55); sfx.explode(); shake = Math.max(shake, .35);
+  const R = 125; stats.booms++; crowdHit(2, x, z, .5); sfx.explode(); shake = Math.max(shake, .35);
   flash(x, y + 22, z, R * .72, 0xffc23d, .28); flash(x, y + 3, z, R * 1.15, 0xfff1c0, .38, true);
   puff(x, y + 16, z, 0xff8a1f, 12, 260, 15, .5, 170, 500); puff(x, y + 20, z, 0xffd24a, 8, 190, 11, .4, 230, 500); puff(x, y + 26, z, 0x5a5a62, 9, 110, 17, 1, 90, -60);
   scorchMark(x, z, R * .46, undefined, y, i); scorchMark(x + rnd(30), z + rnd(30), R * .26, undefined, y, i); knockBlocks(track, x, z, R * .55, 0, 0, 320, y);

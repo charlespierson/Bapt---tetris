@@ -253,7 +253,7 @@ function netEvent(e) {
   else if (t === 'o') { if (ok(2, 4) && oils.length < 16) spawnOil(e[3], e[4], e[2], fin(e[5]) ? e[5] : 0); }
   else if (t === 'n') { if (ok(2, 4) && mines.length < 16) spawnMine(e[3], e[4], e[2], fin(e[5]) ? e[5] : 0); }
   else if (t === 'nx') { const m = mines.find(q => q.id === e[2]); if (m && !m.dead) { m.dead = true; booms.push({ x: m.x, z: m.z, y: m.y, i: m.i, t: 0 }); } }
-  else if (t === 'ko') { if (cars[e[2]]) creditKo(cars[e[2]]); }
+  else if (t === 'ko') { if (cars[e[2]]) creditKo(cars[e[2]], cars[e[3]]); }
   else if (t === 'p') { const o = cars[e[3]], q = cars[e[4]]; if (PRANKS[e[2]] && o && q && o !== q) prank(o, PRANKS[e[2]], q); }
   else if (t === 'k') { const m = track.movers[e[2]]; if (m && m.kind === 'cart' && ok(3, 4) && !(m.hit && lifeT - m.hit.t < 4)) kickCart(m, clamp(e[3], -1500, 1500), clamp(e[4], -1500, 1500)); }
   else if (t === 's') { if (ok(2, 3)) shockAt(e[2], e[3], cars[e[4]] || null, fin(e[5]) ? e[5] : 0); }

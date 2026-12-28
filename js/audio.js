@@ -12,7 +12,7 @@ function initAudio() {
   } catch (e) { actx = null; }
 }
 function setupAudio(ctx) {
-  actx = ctx; masterGain = actx.createGain(); masterGain.gain.value = soundOn ? .5 : 0; const lim = actx.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; lim.attack.value = .004; lim.release.value = .16; masterGain.connect(lim); lim.connect(actx.destination);
+  actx = ctx; masterGain = actx.createGain(); masterGain.gain.value = soundOn ? .5 : 0; const lim = actx.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; lim.attack.value = .004; lim.release.value = .16; worldLP = actx.createBiquadFilter(); worldLP.type = 'lowpass'; worldLP.frequency.value = 20000; worldLP.Q.value = .3; cineGain = actx.createGain(); cineGain.gain.value = masterGain.gain.value; masterGain.connect(worldLP); worldLP.connect(lim); cineGain.connect(lim); lim.connect(actx.destination);
   noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   for (const k in SONS) { const b = atob(SONS[k]), B = SND[k] = actx.createBuffer(1, b.length, SONS_HZ), D = B.getChannelData(0); for (let i = 0; i < b.length; i++) { const v = b.charCodeAt(i) / 127.5 - 1; D[i] = Math.sign(v) * (Math.pow(256, Math.abs(v)) - 1) / 255; } }
   for (let k = 0; k < 4; k++) engines.push(makeEngine(k));
@@ -31,7 +31,7 @@ function makeEngine(k) {
   const lp = actx.createBiquadFilter(), pk = actx.createBiquadFilter(), g = actx.createGain(), pan = actx.createStereoPanner ? actx.createStereoPanner() : null; lp.type = 'lowpass'; lp.frequency.value = 5000; lp.Q.value = .5; pk.type = 'peaking'; pk.frequency.value = 1600; pk.Q.value = .8; pk.gain.value = 5; g.gain.value = 0;
   pk.connect(lp); lp.connect(g); if (pan) { g.connect(pan); pan.connect(masterGain); } else g.connect(masterGain); return { a: loopOf(SND.moteur, pk, .9), b: loopOf(humBuf(k), pk, .16), lp, g: g.gain, pan, sp: 0, ld: 0, f: 300, t: 0, st: 0, stT: 0, blip: 1 + Math.random() };
 }
-let duckK = 1; function duckGame(k) { duckK = k; if (masterGain) masterGain.gain.value = soundOn ? .5 * k : 0; }
+let duckK = 1; function duckGame(k) { duckK = k; if (masterGain) masterGain.gain.value = cineGain.gain.value = soundOn ? .5 * k : 0; }
 function setSound(on) { soundOn = on; duckGame(duckK); for (const a of VOX.outs.values()) a.muted = !on; }
 function audible() { return actx && typeof gstate !== 'undefined' && gstate !== 'menu'; }
 function tone(f0, f1, dur, type, vol, delay) {

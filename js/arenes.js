@@ -1,9 +1,9 @@
 'use strict';
 /* Les arènes : un amphithéâtre romain inspiré de celui de Nîmes (il n'en est pas la copie exacte). Un ovale de sable, un mur de pierre, deux étages de gradins, une galerie d'arcades en partie ruinée,
-   quatre portes, des bannières au crocodile et au palmier, et des milliers de spectateurs photographiés qui se lèvent quand ça casse. Au centre, la statue de bronze.
+   quatre portes, des bannières au crocodile et au palmier, et des milliers de spectateurs filmés qui applaudissent, se lèvent et crient quand ça casse. Au centre, la statue de bronze.
    Tout ce qui est derrière la palissade est décoratif : la limite de jeu est l'ovale de tracks.js (rx, rz).
    Une position dans les gradins se donne par (t, d) : t = angle autour du centre, d = distance derrière le mur. */
-const AR = { S: 176, tile: 300, rows: 8, up: 7, h: 36, dep: 62, y0: 112, d0: 78, wedges: 20, m: 62, cheer: 0, u: { map: { value: null }, uT: { value: 0 }, uCheer: { value: 0 } }, ok: false };
+const AR = { S: 176, tile: 300, rows: 8, up: 7, h: 36, dep: 62, y0: 112, d0: 78, wedges: 20, m: 62, cheer: 0, t: 0, u: { map: { value: null }, uT: { value: 0 }, uCheer: { value: 0 }, uE0: { value: new THREE.Vector4() }, uE1: { value: new THREE.Vector4() } }, ok: false };
 AR.y1 = AR.y0 + AR.rows * AR.h; AR.d1 = AR.d0 + AR.rows * AR.dep + 66; AR.y2 = AR.y1 + 98; AR.d2 = AR.d1 + 14; AR.y3 = AR.y2 + AR.up * AR.h; AR.d3 = AR.d2 + AR.up * AR.dep + 70;
 const COURSE = [0, .163, .318, .474, .63, .747, .861, 1];      // hauteur des rangs de pierre dans la photo (depuis le haut)
 const EDGE = { x: 0, z: 0, nx: 0, nz: 0 };
@@ -103,20 +103,48 @@ function buildBanners(Y, G, whole, gates, PW) {
   const M = own(new THREE.InstancedMesh(g, m, L.length), false, false), F = L.filter(q => q[5]), H = own(new THREE.InstancedMesh(new THREE.CylinderGeometry(3.4, 5, 340, 8).translate(0, 170, 0), pbr(0x5a4632, .8, 0), F.length), false, false), V = own(new THREE.InstancedMesh(new THREE.CylinderGeometry(2.6, 2.6, 112, 6).rotateZ(Math.PI / 2), pbr(0x5a4632, .8, 0), F.length), false, false); M.frustumCulled = H.frustumCulled = V.frustumCulled = false;
   L.forEach(([t, d, y, w, h], k) => M.setMatrixAt(k, rimFrame(Y, t, d - 6, y).scale(_s.set(w, h, 1)))); F.forEach(([t, d], k) => { H.setMatrixAt(k, rimFrame(Y, t, d, AR.y3)); V.setMatrixAt(k, rimFrame(Y, t, d - 5, AR.y3 + 332)); }); worldGroup.add(M, H, V);
 }
-/* Le public. Une personne = un rectangle tourné vers le sable ; la photo a deux poses (assis, debout les bras levés) que la carte graphique choisit selon l'ambiance (uCheer). */
-const CROWD_VS = `uniform float uT, uCheer; attribute vec4 iA; attribute vec4 iB; varying vec2 vUv; varying vec3 vL;
+/* Le public : 24 personnes filmées sur fond vert, 18 images chacune. Une personne = un rectangle qui se tourne un peu vers la caméra ; la carte graphique choisit le geste et l'image.
+   Planche (assets/t5/props.webp, 4096 x 2048) : 6 rangs de 40 cases « debout » (1 image pour se lever, 6 pour crier les bras en l'air, 3 pour se prendre la tête), puis 4 rangs de 48 cases « assis » (4 images pour regarder, 4 pour applaudir).
+   uE0, uE1 : les deux derniers événements (x, z, heure, sorte + force) ; chacun réagit un peu après, selon sa distance et son tempérament. Sortes : 1 K.-O. (choc, cris de joie, applaudissements), 2 gros impact (choc puis applaudissements), 3 victoire, 4 applaudissements. */
+const CROWD_VS = `uniform float uT, uCheer; uniform vec4 uE0, uE1; attribute vec4 iA; attribute vec4 iB; varying vec2 vUv, vUw; varying float vMix; varying vec3 vL, vDye;
 #include <fog_pars_vertex>
+float hash(float n) { return fract(sin(n * 78.233) * 43758.5453); }
+/* Geste (0 regarde, 1 applaudit, 2 crie debout, 3 sous le choc ; -1 : rien) et temps écoulé depuis son début ; z : temps restant. */
+vec3 react(vec4 e, float r) {
+  if (e.w <= 0.0) return vec3(-1.0, 0.0, 0.0);
+  float kind = floor(e.w), s = fract(e.w) * 1.02, t = uT - e.z - distance(iA.xz, e.xy) / 3200.0 - r * 0.3, m = hash(iB.y * 3.1 + e.z), q = hash(iB.y * 7.7 + e.z); if (t < 0.0) return vec3(-1.0, 0.0, 0.0);
+  float a, b, c; bool joins = m < 0.3 + 0.7 * s;
+  if (kind < 1.5) { a = joins ? 0.9 + 0.7 * q : 0.0; b = a + (joins ? 1.6 + 3.2 * s * q : 0.0); c = b + 1.5 + 3.0 * r; }
+  else if (kind < 2.5) { a = joins ? 0.8 + 1.3 * q : 0.0; b = a; c = b + (r < 0.6 ? 0.6 + 2.0 * r : 0.0); }
+  else if (kind < 3.5) { a = 0.0; b = joins ? 1.5 + 4.5 * s * q : 0.0; c = b + 1.0 + 3.0 * r; }
+  else { a = 0.0; b = 0.0; c = joins ? 1.0 + 2.6 * q : 0.0; }
+  if (t < a) return vec3(3.0, t, b > a ? 9.0 : a - t); if (t < b) return vec3(2.0, a > 0.0 ? 9.0 : t, b - t); if (t < c) return vec3(1.0, t - b, c - t); return vec3(-1.0, 0.0, 0.0);
+}
 void main() {
-  float beat = floor(uT * 0.23 + iB.y * 7.0), mood = fract(sin(beat * 12.9 + iB.y * 78.2) * 43758.5), wave = smoothstep(0.93, 1.0, sin(iA.w * 1.0 - uT * 0.55)), up = step(mood, 0.05 + uCheer * 0.92 + wave * 0.75);
-  vec2 size = up > 0.5 ? vec2(97.2, 146.3) : vec2(60.1, 90.5); size *= iB.z; float jump = up * abs(sin(uT * (5.2 + iB.y * 2.0) + iB.y * 40.0)) * (4.0 + 13.0 * uCheer), side = up * sin(uT * 3.1 + iB.y * 30.0) * 3.0 + (1.0 - up) * sin(uT * 0.7 + iB.y * 50.0) * 0.9;
-  vec2 f = vec2(cos(iA.w), sin(iA.w)); vec3 p = iA.xyz + vec3(-f.y, 0.0, f.x) * (position.x * size.x + side * position.y) + vec3(0.0, position.y * size.y + jump, 0.0);
-  float c = mod(iB.x, 12.0), r = floor(iB.x / 12.0) + up * 2.0; vUv = vec2((c + 0.5 + position.x * 0.985) / 12.0, 1.0 - (r + 1.0 - position.y * 0.985 - 0.004) / 4.0); vL = vec3(iB.w) * mix(0.60, 1.06, smoothstep(0.0, 0.75, position.y));
+  float r = iB.y, k = uT * 0.21 + r * 7.0, m = hash(floor(k) * 12.9 + r * 78.2), ola = step(0.62, fract(uT / 47.0)) * step(0.985, sin(iA.w - uT * 0.75 - r * 0.12));
+  vec3 g = react(uE1, r); if (g.x < 0.0) g = react(uE0, r); if (g.x < 0.0) { float up = max(step(m, 0.03 + 0.85 * uCheer), ola); g = vec3(up > 0.5 ? 2.0 : m < 0.2 + uCheer ? 1.0 : 0.0, fract(k) / 0.21, (1.0 - fract(k)) / 0.21); if (ola > 0.5) g.yz = vec2(9.0); }
+  float f, n0, n1; bool stand = g.x > 1.5;
+  if (g.x < 0.5) { f = uT * 0.8 + r * 37.0; float j = mod(floor(f), 6.0), i = mod(j + 1.0, 6.0); n0 = j < 3.5 ? j : 6.0 - j; n1 = i < 3.5 ? i : 6.0 - i; f = smoothstep(0.55, 1.0, fract(f)); }
+  else if (g.x < 1.5) { f = uT * (13.0 + 5.0 * r) + r * 37.0; n0 = 4.0 + mod(floor(f), 4.0); n1 = 4.0 + mod(floor(f) + 1.0, 4.0); f = fract(f); }
+  else if (min(g.y, g.z) < 0.13) { n0 = n1 = 0.0; f = 0.0; }
+  else if (g.x < 2.5) { f = uT * (10.0 + 5.0 * r) + r * 37.0; n0 = 1.0 + mod(floor(f), 6.0); n1 = 1.0 + mod(floor(f) + 1.0, 6.0); f = fract(f); }
+  else { f = uT * 2.6 + r * 37.0; float j = mod(floor(f), 4.0), i = mod(j + 1.0, 4.0); n0 = 7.0 + (j < 2.5 ? j : 4.0 - j); n1 = 7.0 + (i < 2.5 ? i : 4.0 - i); f = fract(f); }
+  vec2 size = (stand ? vec2(70.2, 155.0) : vec2(50.4, 100.3)) * iB.z, cell = stand ? vec2(1.0 / 40.0, 226.0 / 2048.0) : vec2(1.0 / 48.0, 170.0 / 2048.0); float per = stand ? 10.0 : 8.0, cols = stand ? 40.0 : 48.0, top = stand ? 0.0 : 1356.0 / 2048.0;
+  float jump = stand && g.x < 2.5 ? abs(sin(uT * (5.2 + r * 2.0) + r * 40.0)) * (2.0 + 9.0 * hash(r * 5.0)) : 0.0;
+  vec2 to = cameraPosition.xz - iA.xz, f0 = vec2(cos(iA.w), sin(iA.w)); float turn = clamp(atan(to.x * f0.y - to.y * f0.x, -dot(to, f0)), -0.9, 0.9), ct = cos(turn), st = sin(turn); vec2 fw = vec2(f0.x * ct - f0.y * st, f0.y * ct + f0.x * st);
+  vec3 p = iA.xyz + vec3(-fw.y, 0.0, fw.x) * position.x * size.x + vec3(0.0, position.y * size.y + jump - 1.0, 0.0);
+  vec2 u = vec2(0.5 + position.x * (hash(r * 17.0) < 0.5 ? -0.97 : 0.97), 1.0 - 0.99 * position.y - 0.005); float c0 = iB.x * per + n0, c1 = iB.x * per + n1;
+  vUv = (vec2(mod(c0, cols), floor(c0 / cols)) + u) * cell; vUv.y = 1.0 - vUv.y - top; vUw = (vec2(mod(c1, cols), floor(c1 / cols)) + u) * cell; vUw.y = 1.0 - vUw.y - top; vMix = f;
+  float h = hash(r * 31.0), white = iB.x < 7.5 ? 0.62 : 0.3; vDye = h < white ? vec3(1.0) : (0.6 + 0.4 * cos(6.2832 * (vec3(0.0, 0.35, 0.67) + hash(r * 53.0)))) * mix(0.55, 1.05, hash(r * 91.0));
+  vL = vec3(iB.w) * mix(0.58, 1.06, smoothstep(0.0, stand ? 0.35 : 0.62, position.y));
   vec4 mvPosition = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
-const CROWD_FS = `uniform sampler2D map; varying vec2 vUv; varying vec3 vL;
+const CROWD_FS = `uniform sampler2D map; varying vec2 vUv, vUw; varying float vMix; varying vec3 vL, vDye;
 #include <fog_pars_fragment>
-void main() { vec4 c = texture2D(map, vUv); float a = clamp((c.a - 0.45) / max(fwidth(c.a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.1) discard; gl_FragColor = vec4(c.rgb * vL, a);
+void main() {
+  vec4 c = mix(texture2D(map, vUv), texture2D(map, vUw), vMix); float a = clamp((c.a - 0.42) / max(fwidth(c.a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.1) discard;
+  float d = smoothstep(0.93, 0.85, c.a) * smoothstep(0.62, 0.72, c.a) * smoothstep(0.35, 0.6, min(c.r, min(c.g, c.b))); gl_FragColor = vec4(c.rgb * mix(vec3(1.0), vDye, d) * vL, a);
   #include <fog_fragment>
 }`;
 function buildCrowd(Y, cut, W, gates, PW, R) {
@@ -124,7 +152,7 @@ function buildCrowd(Y, cut, W, gates, PW, R) {
   const near = (t, x, z, w) => { const r = rimAt(Y, t, 0); return Math.abs((r.x - x) * r.nz - (r.z - z) * r.nx) < w; };
   for (const [d0, y0, n, fill, low] of [[AR.d0, AR.y0, AR.rows, .93, 1], [AR.d2, AR.y2, AR.up, .8, 0]]) for (let k = 0; k < n; k++) {
     const d = d0 + k * AR.dep, T = rimSteps(Y, Math.round((10870 + TAU * d) / 45), d), seat = T.length - 1; const stairs = cut.map(t => { const r = rimAt(Y, t, d); return [r.x, r.z]; }), G = gates.map(t => { const r = rimAt(Y, t, d); return [r.x, r.z]; });
-    for (let q = 0; q < seat; q++) { const t = T[q] + (T[q + 1] - T[q]) * (.5 + (R() - .5) * .3), hole = .5 + .5 * Math.sin(t * 9 + k * .7 + n) * Math.sin(t * 5.3 + 2); if (R() > fill * (.82 + .2 * hole)) continue; const r = rimAt(Y, t, d); if (stairs.some(s => Math.hypot(s[0] - r.x, s[1] - r.z) < 56) || (low && k < 4 && G.some(s => Math.hypot(s[0] - r.x, s[1] - r.z) < PW / 2 + 30))) continue; sit(t, d - 8 + (R() - .5) * 6, y0 + k * AR.h); }
+    for (let q = 0; q < seat; q++) { const t = T[q] + (T[q + 1] - T[q]) * (.5 + (R() - .5) * .3), hole = .5 + .5 * Math.sin(t * 9 + k * .7 + n) * Math.sin(t * 5.3 + 2); if (R() > fill * (.82 + .2 * hole)) continue; const r = rimAt(Y, t, d); if (stairs.some(s => Math.hypot(s[0] - r.x, s[1] - r.z) < 56) || (low && k < 4 && G.some(s => Math.hypot(s[0] - r.x, s[1] - r.z) < PW / 2 + 30))) continue; sit(t, d - 21 + (R() - .5) * 5, y0 + k * AR.h); }
   }
   for (const t of gates) for (let k = -4; k <= 4; k++) { const q = Math.hypot(Y.rx * Math.sin(t), Y.rz * Math.cos(t)); sit(t + (k + (R() - .5) * .3) * 37 / q, 52 + (k & 1) * 30, 250, true); }      // la tribune des Romains, au-dessus de chaque porte
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(C), 4)); g.instanceCount = A.length / 4;
@@ -132,7 +160,17 @@ function buildCrowd(Y, cut, W, gates, PW, R) {
 }
 /* Le public s'enflamme (k de 0 à 1), puis se calme. */
 function crowdCheer(k) { if (track.arena) AR.cheer = Math.min(1, Math.max(AR.cheer, k)); }
-function syncArena(tr, dt) { if (!tr.arena) return; AR.u.uT.value = simTime % 1000; AR.cheer = Math.max(0, AR.cheer - dt * .3); AR.u.uCheer.value += (AR.cheer - AR.u.uCheer.value) * Math.min(1, dt * 5); }
+/* Il se passe quelque chose en (x, z). kind : 1 K.-O., 2 gros impact, 3 victoire, 4 belle figure ; k : force de 0 à 1. Les gradins réagissent de proche en proche, avec le son. */
+const HIT_RANK = [0, 4, 2, 3, 1];
+function crowdHit(kind, x, z, k) {
+  if (!track.arena) { crowdSound(kind, k); return; } const E = AR.u.uE1.value, age = AR.t - E.z, was = Math.floor(E.w); if (was && HIT_RANK[was] > HIT_RANK[kind] && age < 3.5 && age >= 0) return;
+  if (!(was === kind && age < .6 && age >= 0)) { AR.u.uE0.value.copy(E); E.set(x, z, AR.t, kind + clamp(k, .02, .98)); } crowdSound(kind, k);
+}
+/* dt : temps du jeu. Le public garde son horloge : pendant un grand ralenti, on le voit encore bouger. */
+function syncArena(tr, dt) {
+  if (!tr.arena) return; const real = dt / (SPD * TS.k); AR.t += real * Math.max(TS.k, .5); if (AR.t > 900) { AR.t -= 900; AR.u.uE0.value.z -= 900; AR.u.uE1.value.z -= 900; } AR.u.uT.value = AR.t;
+  AR.cheer = Math.max(0, AR.cheer - real * .3); AR.u.uCheer.value += (AR.cheer - AR.u.uCheer.value) * Math.min(1, real * 5);
+}
 
 /* ---------- ce qui est sur le sable ---------- */
 /* Tronçon de colonne romaine cannelée, cassé en biais, cerclé de pneus : c'est lui qui renvoie les voitures. */

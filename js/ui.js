@@ -306,6 +306,7 @@ function drawViewHud(V) {
   const c = hctx, car = viewCar(V), own = car === cars[V.ci]; if (!car) return;
   c.save(); if (V.flip) { c.translate(V.x + V.w, V.y + V.h); c.rotate(Math.PI); } else c.translate(V.x, V.y);
   c.beginPath(); c.rect(0, 0, V.w, V.h); c.clip();
+  if (V.pow && drawPow(c, V)) { c.restore(); return; }
   if (gstate === 'race' || gstate === 'done') { drawSpeed(c, V, car); drawTags(c, V, car); }
   drawDrops(c, V, car); if (car.poops.length) drawPoops(c, V, car); drawJam(c, V, car); drawSlow(c, V);
   if (own && !car.out) drawButtons(c, V); else if (!own) { const s = clamp(V.w * .026, 12, 18), t = Tn('outMe', { c: carName(car) }); c.font = `800 ${Math.round(s)}px ${FONT}`; const w = c.measureText(t).width + s * 1.8; c.fillStyle = 'rgba(15,18,30,.8)'; rr(c, V.w / 2 - w / 2, V.h - V.ins.b - s * 5.2, w, s * 2.1, s); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, V.w / 2, V.h - V.ins.b - s * 4.1); }
@@ -326,7 +327,7 @@ function drawViewHud(V) {
     if (gstate === 'countdown') outlined(c, String(Math.ceil(countT)), V.w / 2, V.h * .36, Math.min(V.h * .3, V.w * .22), '#fff');
     else if (goT > 0) outlined(c, T(SPEED === 'crazy' ? 'startCrazy' : 'start'), V.w / 2, V.h * .36, Math.min(V.h * .18, V.w * .12), SPEED === 'crazy' ? '#ffb04a' : '#fff');
     else if (!own) {} else if (car.wrongT > .6) drawUturn(c, V, car);
-    else if (car.msg) { const ms = Math.min(V.h * .11, V.w * .08); c.globalAlpha = Math.min(1, car.msg.t * 3); outlined(c, T('m_' + car.msg.k), V.w / 2, Math.max(V.h * .3, V.w > 560 ? 0 : V.top + ms * .7 + (news ? 34 : 0)), ms, MSG_COL[car.msg.k] || '#fff'); c.globalAlpha = 1; }
+    else if (car.msg && !V.pow) { const ms = Math.min(V.h * .11, V.w * .08); c.globalAlpha = Math.min(1, car.msg.t * 3); outlined(c, T('m_' + car.msg.k), V.w / 2, Math.max(V.h * .3, V.w > 560 ? 0 : V.top + ms * .7 + (news ? 34 : 0)), ms, MSG_COL[car.msg.k] || '#fff'); c.globalAlpha = 1; }
   }
   c.restore();
 }
@@ -418,7 +419,7 @@ function go() {
   armDevice(); topbar.hidden = false; perfT = perfN = 0; gstate = 'countdown'; countT = 3; renderCards(null);
 }
 function again() { clearTouches(); prepare(); startRace(humans, 'setup'); for (const V of views) V.snap = true; go(); }
-onRaceEnd = sorted => { lastSorted = sorted; slowT = 0; settle(sorted); topbar.hidden = true; clearTouches(); renderCards('results'); if (NET.on && NET.host) netHostDone(sorted); };
+onRaceEnd = sorted => { lastSorted = sorted; slowT = 0; powClear(); crowdHit(3, WW / 2, WH / 2, 1); settle(sorted); topbar.hidden = true; clearTouches(); renderCards('results'); if (NET.on && NET.host) netHostDone(sorted); };
 
 /* ---------- partie en ligne : ce que le module réseau demande à l'interface ---------- */
 function onlineLobby() {                          // salon : les voitures sont sur la grille, chacun règle ses commandes
@@ -464,22 +465,25 @@ for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { l
 /* ---------- boucle principale ---------- */
 let lastTs = 0, simAcc = 0;
 function frame(ts) {
-  const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; if (slowT > 0) slowT -= dt; simAcc += dt * (slowT > 0 ? .3 : 1) * SPD; const sdt = dt * SPD, most = Math.ceil(8 * SPD);
+  const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; const slow = timeScale(dt); simAcc += dt * slow * SPD; const sdt = dt * SPD * slow, most = Math.ceil(8 * SPD);
   if (garageOpen && webglOk) { netFrame(dt); hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH); engineSound([], false); stageFrame(dt); simAcc = 0; requestAnimationFrame(frame); return; }
   netFrame(dt); if (NET.dirty) { NET.dirty = false; if (cardKind === 'lobby' || cardKind === 'wait') renderCards(cardKind); }
   let n = 0; while (simAcc >= STEP && n < most) { update(STEP); simAcc -= STEP; n++; } if (n === most) simAcc = 0;
+  // au ralenti, la simulation avance par à-coups : on dessine chaque voiture là où elle est entre deux pas
+  const ahead = slow < .9 && simAcc > 0 ? simAcc : 0; if (ahead) for (const c of cars) { c.sx0 = c.x; c.sy0 = c.y; c.sz0 = c.z; if (c.dead <= 0 && !c.loop) { c.x += c.vx * ahead; c.z += c.vz * ahead; if (c.air) c.y += c.vy * ahead; } }
   for (const c of cars) { syncCar(c, sdt, simTime); syncFace(c, dt); }
   updateWorldFx(sdt, simTime, track);
   hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH);
   pvFrame(dt);
   for (const V of views) {
     const car = V.p >= 0 ? viewCar(V) : null; if (car !== V.seen) { V.seen = car; V.snap = true; }
-    if (car) { input[V.p].assist = PSET[V.p].assist !== 'off'; placeCamera(V, car, PSET[V.p].cam, sdt, V.snap); V.snap = false; if (shake > 0) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else heroCamera(V, dt);
+    if (car) { input[V.p].assist = PSET[V.p].assist !== 'off'; placeCamera(V, car, PSET[V.p].cam, sdt, V.snap); V.snap = false; if (V.pow) powCamera(V, dt); if (shake > 0 && !POW.on) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else heroCamera(V, dt);
     renderView(V, CH, !!car && car.gauge >= .995);
     if (car) drawViewHud(V);
   }
+  if (ahead) for (const c of cars) { c.x = c.sx0; c.y = c.sy0; c.z = c.sz0; }
   if (views.length === 2) { hctx.fillStyle = '#0d1020'; hctx.fillRect(0, views[0].y - 2, CW, 4); }
-  engineSound(cars, gstate === 'race' || gstate === 'countdown');
+  engineSound(cars, gstate === 'race' || gstate === 'countdown'); crowdLoop();
   { let lv = 0, kd = 'dirt'; if (gstate === 'race') for (const c of cars) if (c.human && !c.air && c.dead <= 0 && !c.loop) { const s = soilOf(c), q = clamp((c.slip - 60) / 200, 0, 1); if (q > lv) { lv = q; kd = s.hard ? 'hard' : s === SOIL.sand ? 'sand' : 'dirt'; } } slideSound(lv, kd); let wv = 0; if (gstate === 'race') for (const c of cars) if (c.human && c.dead <= 0) { wv = Math.max(wv, clamp((Math.hypot(c.vx, c.vz) * SPD - 300) / 600, 0, 1)); if (c.off > .5) wv = Math.max(wv, .4); } windSound(wv); }
   // si l'appareil peine, on allège petit à petit (deux crans d'un coup s'il est vraiment à la traîne)
   if (gstate === 'race' && raw < .5 && !window.__noAdapt) { perfT += raw; perfN++; if (perfT > 3) { const m = perfT / perfN; if (m > .027) lighten(); if (m > .045) lighten(); perfT = perfN = 0; } }

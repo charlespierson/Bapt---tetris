@@ -9,7 +9,7 @@ Photos, relevés de surfaces et objets 3D de la bibliothèque Poly Haven (polyha
 
 # Arènes
 
-Le décor de `js/arenes.js` est inspiré des arènes de Nîmes, sans en être la copie exacte. Images générées par IA pour ce jeu (Higgsfield) : spectateurs (`t5/props.webp`, personnages fictifs), porte (`mat/porte.jpg`) et bannière au crocodile et au palmier (`mat/banniere.jpg`). La statue (`js/gens/croco.js`) est un modèle 3D généré de la même façon, puis allégé.
+Le décor de `js/arenes.js` est inspiré des arènes de Nîmes, sans en être la copie exacte. Images générées par IA pour ce jeu (Higgsfield) : spectateurs (`t5/props.webp` : 24 personnages fictifs, filmés dans des vidéos générées par IA, puis détourés et découpés image par image), porte (`mat/porte.jpg`) et bannière au crocodile et au palmier (`mat/banniere.jpg`). La statue (`js/gens/croco.js`) est un modèle 3D généré de la même façon, puis allégé.
 
 # Passants
 
@@ -25,6 +25,7 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 # Sons
 
 - `js/sons.js` : chocs, roulement, moteur, atterrissage et souffle du boost générés par IA pour ce jeu, puis découpés et raccordés.
+- `js/gens/public.js` : voix du public, explosion, souffle et voix du « POWWW » générés par IA pour ce jeu (Higgsfield), puis coupés, mixés et compressés. Aucune voix réelle n'a été imitée.
 - Tout le reste (moteurs, signaux, effets) est calculé par `js/audio.js`.
 
 # Garage, accueil et police
@@ -33,4 +34,4 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 - Atelier (`garage/atelier.jpg`) : image générée par IA pour ce jeu (Higgsfield), étiquettes effacées.
 - Cartes des circuits (`pistes/*.jpg`) : photos prises dans le jeu.
 - Pneus, jantes, ailerons, moteurs, batteries, amortisseurs et pare-chocs : dessinés par `js/pieces.js`.
-- Police Kanit (`fonts/`) : licence SIL Open Font License 1.1, texte dans `fonts/OFL.txt`.
+- Police Kanit (`fonts/`, et les quatre lettres en relief de `js/ko.js`) : licence SIL Open Font License 1.1, texte dans `fonts/OFL.txt`.
