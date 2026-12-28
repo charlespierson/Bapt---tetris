@@ -146,6 +146,8 @@ function aiAvoidWalkers(c, want) {
 function walkerNear(x, z) {
   return track.walkers.some(w => { const R = reachOf(w); if (Math.abs(x - w.x) > R.x + HAND_R) return false; for (let t = 0; t <= 2.1; t += .35) if (Math.abs(walkerAt(w, lifeT + t).z - z) < R.z + HAND_R) return true; return false; });
 }
+/* À cheval sur un tremplin, ou si près que le pouce de la main le toucherait ? */
+function rampNear(tr, x, z) { return tr.ramps.some(r => { const dx = x - r.x, dz = z - r.z, u = dx * r.ca + dz * r.sa; return u > -70 && u < r.len + 70 && Math.abs(-dx * r.sa + dz * r.ca) < r.w / 2 + 78; }); }
 function respawnSpot(c, far) {
   const tr = track, N = tr.N; let j = c.prog, x = c.x, z = c.z, base = far || 0;
   if (tr.arena) {                                // dans l'arène : l'endroit le plus éloigné des autres
@@ -154,7 +156,7 @@ function respawnSpot(c, far) {
   } while (tr.noSpawn && tr.noSpawn[(c.prog - base + N) % N] && base < 400 + (far || 0)) base++;
   // la première place libre : au milieu, sur les côtés, sinon un peu plus en arrière
   search: for (let back = base; back < base + 60; back += 15) for (const w of spawnLats(tr, (c.prog - back + 2 * N) % N)) {
-    const q = (c.prog - back + 2 * N) % N, by = besideLoop(q); if ((by && w) || (tr.noSpawn && tr.noSpawn[q])) continue; const sl = by || clamp(w, -tr.half[q] + 50, tr.half[q] - 50), X = tr.sx[q] - tr.tz[q] * sl, Z = tr.sz[q] + tr.tx[q] * sl; if (tr.sy[q] < 60 && walkerNear(X, Z)) continue; j = q; x = X; z = Z;
+    const q = (c.prog - back + 2 * N) % N, by = besideLoop(q); if ((by && w) || (tr.noSpawn && tr.noSpawn[q])) continue; const sl = by || clamp(w, -tr.half[q] + 50, tr.half[q] - 50), X = tr.sx[q] - tr.tz[q] * sl, Z = tr.sz[q] + tr.tx[q] * sl; if (tr.sy[q] < 60 && (walkerNear(X, Z) || rampNear(tr, X, Z))) continue; j = q; x = X; z = Z;
     if (!cars.some(o => o !== c && Math.abs(o.y - tr.sy[j]) < 90 && ((o.dead <= 0 && Math.hypot(o.x - x, o.z - z) < 122) || (o.carry && Math.hypot(o.carry.p1.x - x, o.carry.p1.z - z) < 122)))) break search;
   }
   return { j, x, z, y: groundY(tr, x, z, j), a: Math.atan2(tr.tz[j], tr.tx[j]) };

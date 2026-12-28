@@ -45,8 +45,8 @@ function syncFace(c, dt) {
 /* Avant de dessiner l'écran d'un joueur : les têtes regardent sa caméra, en tournant un peu dans les virages. La sienne est plus petite, pour ne pas cacher la route. */
 function placeFaces(V) {
   let cam = null; for (const c of cars) {
-    const F = FACES[c.id]; if (!F || !F.T) continue; const v = c.vis, T = F.T, R = T.root; F.vis = R.visible = F.on && c.pl && V.p >= 0 && v.root.visible; if (!F.vis) continue;
-    if (!cam) { cam = V.cam; cam.updateMatrixWorld(); } const own = v.ci === V.ci, top = PSET[V.p].cam === 'top', d = cam.position.distanceTo(v.root.position), k = own ? top ? 1.95 : 1.62 : clamp(1.45 + d * .0023, 1.7, 3.4);
+    const F = FACES[c.id]; if (!F || !F.T) continue; const v = c.vis, T = F.T, R = T.root; const grip = handGrip(c); if (F.grip > .5 && grip <= .5) F.vs += 5; F.grip = grip; F.vis = R.visible = F.on && c.pl && V.p >= 0 && v.root.visible && grip < .93; if (!F.vis) continue;      // tenue par la main géante, la tête rentre dans la voiture, puis ressort d'un coup
+    if (!cam) { cam = V.cam; cam.updateMatrixWorld(); } const own = v.ci === V.ci, top = PSET[V.p].cam === 'top', d = cam.position.distanceTo(v.root.position), k = (own ? top ? 1.95 : 1.62 : clamp(1.45 + d * .0023, 1.7, 3.4)) * (1 - grip);
     _fb.set(own && !top ? -14 : -6, 31, 0).applyQuaternion(v.root.quaternion).add(v.root.position); _fu.set(F.tx, 1, F.tz).normalize().applyQuaternion(v.root.quaternion); if (_fu.y < -.2 && !c.loop) _fu.y = Math.abs(_fu.y);
     /* repère du ressort : sa direction, et le devant tourné vers la caméra */
     _fd.copy(cam.position).sub(_fb).normalize(); const el = Math.asin(clamp(_fd.dot(_fu), -1, 1)); _fc.copy(_fd).addScaledVector(_fu, -_fd.dot(_fu)); if (_fc.lengthSq() < 1e-4) _fc.set(0, 0, 1); _fc.normalize(); _fx.crossVectors(_fu, _fc); _fm.makeBasis(_fx, _fu, _fc); R.quaternion.setFromRotationMatrix(_fm); R.position.copy(_fb); R.scale.setScalar(k);

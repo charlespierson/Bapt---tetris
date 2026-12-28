@@ -7,7 +7,7 @@ const [dir, out] = process.argv.slice(2), tmp = fs.mkdtempSync(path.join(os.tmpd
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 const PY = 'import sys\nfrom PIL import Image\nim = Image.open(sys.argv[1]).convert("RGB").resize((int(sys.argv[3]),) * 2, Image.LANCZOS)\nim.save(sys.argv[2], quality=int(sys.argv[4]), optimize=True)\n';
 const CYCLE = 42 / 30;                            // durée d'une foulée complète (deux pas) dans l'animation d'origine
-const LIST = { pigeon: [.75, 512, 80], pigfly: [.85, 512, 80], bucket: [.6, 512, 82], hand: [.62, 512, 82], castle: [.6, 1024, 78] };   // part de triangles gardée, taille et qualité de la texture
+const LIST = { pigeon: [.75, 512, 80], pigfly: [.85, 512, 80], bucket: [.6, 512, 82], castle: [.6, 1024, 78] };   // part de triangles gardée, taille et qualité de la texture
 const res = {}; let tot = 0;
 for (const [name, [ratio, size, q]] of Object.entries(LIST)) {
   const doc = await io.read(path.join(dir, name + '.glb')), root = doc.getRoot();

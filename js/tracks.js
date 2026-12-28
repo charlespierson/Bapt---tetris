@@ -9,7 +9,7 @@ const CAR_COLORS = [
 ];
 const TREMPLIN = { len: 124, h: 30, w: 172, soft: true };     // tremplin en bois posé sur la moitié de la route : on le prend, ou on passe à côté
 const SURF = { dirt: 0, wood: 1, slide: 2, sand: 3 };   // nature du sol, point par point (circuits en relief)
-const HAND_R = 92;   // HAND_R : rayon de la main géante
+const HAND_R = 100;   // HAND_R : rayon de la main géante
 const NEAR = { d: 0, i: 0 }, HIT = { m: 0, mainM: 0, mi: 0, d: 0, x: 0, z: 0, cut: -1, j: 0 };
 
 function seeded(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -324,12 +324,15 @@ function gateSpot(tr, cu) {
   if (cu.fly) return Math.round((cu.g0 + cu.j1) / 2) - 3; let j = Math.min(cu.M - 1, cu.g0 + 2); while (j < cu.g1 && !clear(j)) j++; return j;
 }
 /* Écarts où la main peut reposer une voiture au point i : au milieu ou de chaque côté, mais seulement au milieu entre deux rambardes. */
-function spawnLats(tr, i) { return !tr.relief ? [0, 85, -85] : tr.surf[i] === SURF.wood || tr.surf[i] === SURF.slide ? [0] : [0, 62, -62]; }
+function spawnLats(tr, i) { return !tr.relief ? [0, 85, -85] : tr.surf[i] === SURF.wood || tr.surf[i] === SURF.slide ? [0] : [0, 1, -1].map(k => k * Math.max(0, Math.min(62, tr.half[i] - 110))); }
 /* La main géante, qui descend du ciel jusqu'au point (x, z) à la hauteur y, toucherait-elle quelque chose ? Tablier ou rambarde plus haut ou tout près, portiques, balançoire, passants. */
 function underArch(tr, x, z) { return tr.arches.some(A => { const dx = x - A.x, dz = z - A.z; return Math.abs(dx * A.ca + dz * A.sa) < HAND_R + 24 && Math.abs(-dx * A.sa + dz * A.ca) < A.w + HAND_R; }); }
 function overhead(tr, x, z, y) {
   if (underArch(tr, x, z)) return true;
-  if (!tr.relief) return false; const i0 = nearestOn(tr, x, z, y).i, deck = i => tr.surf[i] === SURF.wood || tr.surf[i] === SURF.slide;
+  if (!tr.relief) return false;
+  if (tr.hoops.some(p => Math.abs(p.y - y) < 120 && Math.hypot(p.x - x, p.z - z) < p.w && Math.abs((x - p.x) * p.ca + (z - p.z) * p.sa) < HAND_R + 14)) return true;      // portique du pont suspendu
+  for (const cu of tr.cuts) if (cu.deck) for (let j = cu.j0; j <= cu.j1; j++) if (cu.sy[j] - y > 25 && Math.hypot(cu.sx[j] - x, cu.sz[j] - z) < cu.half + 14 + HAND_R) return true;      // planches d'un raccourci, tremplin d'où l'on saute du pont
+  const i0 = nearestOn(tr, x, z, y).i, deck = i => tr.surf[i] === SURF.wood || tr.surf[i] === SURF.slide;
   if (deck(i0) && Math.abs(tr.sy[i0] - y) < 60 && NEAR.d > tr.half[i0] + 12 - HAND_R) return true;      // sur le bois : la main doit tenir entre les rambardes
   for (let i = 0; i < tr.N; i++) {
     if (!deck(i) || Math.abs((i - i0 + tr.N * 1.5) % tr.N - tr.N / 2) < 45) continue; const dx = tr.sx[i] - x, dz = tr.sz[i] - z, r = tr.half[i] + 12 + HAND_R; if (Math.abs(dx) > r || Math.abs(dz) > r) continue; if (tr.sy[i] - y > -75 && Math.hypot(dx, dz) < r) return true;      // un autre tablier, plus haut ou voisin
@@ -450,6 +453,7 @@ function buildTrack(def, index) {
   if (relief) for (let i = 0; i < N; i++) { const near = (q, d) => q && Math.hypot(sx[i] - q.x, sz[i] - q.z) < d && sy[i] < 60; if (surf[i] === SURF.slide || open[i] || (def.deco === 'park' && surf[i] === SURF.sand && sx[i] < 6160 + WIDER) || near(tr.disc, 330) || near(tr.saws[0], 320) || near(tr.swing, 230)) tr.noSpawn[i] = 1; }
   for (const A of tr.arches) for (let k = -18; k <= 18; k++) tr.noSpawn[(A.i + k + N) % N] = 1;      // la main n'y descend pas : elle traverserait le portique
   for (const cu of tr.cuts) cu.gate = gateSpot(tr, cu);
+  tr.hoops = []; if (def.key === 'dirt') for (let i = 0; i < N; i++) if (surf[i] === SURF.wood) for (const [k, q] of [[-1, i + 3], [1, i - 3]]) if (surf[(i + k + N) % N] !== SURF.wood) { const j = (q + N) % N; tr.hoops.push({ x: sx[j], z: sz[j], y: sy[j], ca: tx[j], sa: tz[j], w: half[j] + 60 }); }      // les deux portiques du pont suspendu (ponts.js, hangCables)
   if (relief) for (let i = 0; i < N; i++) if (!tr.noSpawn[i] && (Math.abs(sy[(i + 8) % N] - sy[(i - 8 + N) % N]) > 16 * step * .3 || spawnLats(tr, i).some(w => overhead(tr, sx[i] - tz[i] * w, sz[i] + tx[i] * w, sy[i])))) tr.noSpawn[i] = 1;
   for (const c of tr.cuts) if (c.deck && c.jump && !c.fly) { const j = c.j1 - 1; tr.solids.push({ x: c.sx[j], z: c.sz[j], a: Math.atan2(c.tz[j], c.tx[j]), c: c.tx[j], s: c.tz[j], hl: 6, hw: c.half + 4, top: c.sy[j] - 3, from: 1 }); }      // à contresens, le bout d'une planche est un mur
   tr.obst = tr.bumpers.map(b => ({ i: b.i, lat: b.lat })).concat(tr.hazards.map(h => ({ i: h.i, lat: h.lat })));

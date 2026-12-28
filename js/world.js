@@ -744,7 +744,7 @@ function renderView(V, CH, gaugeFull) {
   skyMesh.position.copy(V.cam.position);
   const hid = []; if (V.p >= 0) for (const v of carVis) {
     if (!v || v.ci === V.ci || !v.root.visible) continue; const dx = v.root.position.x - V.cam.position.x, dz = v.root.position.z - V.cam.position.z;
-    if (dx * dx + dz * dz < 150 * 150 && V.cam.position.y - v.root.position.y < 160) { v.root.visible = false; hid.push(v); }   // une voiture collée à la caméra ne doit pas boucher la vue
+    if (dx * dx + dz * dz < 150 * 150 && V.cam.position.y - v.root.position.y < 160) { v.root.visible = false; hid.push(v.root); const H = PK.hands[v.ci]; if (H && H.visible) { H.visible = false; hid.push(H); } }   // une voiture collée à la caméra ne doit pas boucher la vue, ni la main géante qui la tient
   }
-  placeFaces(V); fadeLoops(V); setGates(gaugeFull); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const v of hid) v.root.visible = true;
+  placeFaces(V); fadeLoops(V); setGates(gaugeFull); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const o of hid) o.visible = true;
 }

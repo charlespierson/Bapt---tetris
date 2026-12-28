@@ -11,6 +11,9 @@ Photos, relevés de surfaces et objets 3D de la bibliothèque Poly Haven (polyha
 
 `js/gens/` et `js/foulees.js` : personnages fictifs. Images de départ puis modèles 3D générés par IA pour ce jeu (Higgsfield, Meshy), ensuite allégés, retouchés et animés par `scripts/park/passants.mjs`. Aucune personne réelle n'a servi de modèle.
 
+# Main géante
+`js/gens/main.js` : main fictive. Image de départ puis modèle 3D générés par IA pour ce jeu (Higgsfield, Meshy), ensuite allégé, muni d'os, posé sur la voiture et prolongé par sa manche avec `scripts/park/main.mjs`. Aucune personne réelle n'a servi de modèle.
+
 # Têtes en 3D
 
 Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe (licence Apache 2.0, texte dans `vendor/mediapipe.LICENSE`), convertis pour tourner directement dans le jeu. La photo du joueur n'est envoyée à aucun service.

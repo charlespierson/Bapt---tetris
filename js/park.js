@@ -252,7 +252,7 @@ function loadParkModels() {
   const done = () => { if (--left) return; PK.models = M; if (!track.arena && worldGroup && PK.group) addModels(track); };
   for (const n of names) parse(n, g => {
     if (g) { let mesh = null; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isMesh) mesh = o; }); const t = mesh.material.map; t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.needsUpdate = true;
-      const skin = !!mesh.isSkinnedMesh, mat = new THREE.MeshLambertMaterial({ map: t, skinning: skin, color: n === 'bucket' ? 0xb4b4b4 : 0xffffff, emissive: n === 'hand' ? 0x3a2418 : 0 }); M[n] = { g, mesh, mat, geo: skin ? null : bakeGeo(mesh) }; }
+      const skin = !!mesh.isSkinnedMesh, mat = new THREE.MeshLambertMaterial({ map: t, skinning: skin, color: n === 'bucket' ? 0xb4b4b4 : 0xffffff, }); M[n] = { g, mesh, mat, geo: skin ? null : bakeGeo(mesh) }; }
     done();
   });
 }
@@ -340,17 +340,39 @@ function syncPark(tr, dt) {
     PK.stand.count = a; PK.flyer.count = f; PK.stand.instanceMatrix.needsUpdate = PK.flyer.instanceMatrix.needsUpdate = true;
   }
 }
-/* La main : elle descend sur la voiture, la porte, puis repart vers le ciel. */
-function handMesh() {
-  if (PK.models && PK.models.hand) { const M = PK.models.hand, m = new THREE.Mesh(M.geo, M.mat); m.castShadow = true; m.scale.setScalar(330); m.position.y = 330 * .48 + 12; return grp(m); }
-  const skin = lam(0xf0b48c), g = grp(cylMesh(46, 40, 300, 14, lam(0xd8262b), 0, 300, 0), sphMesh(46, skin, 0, 120, 0)); for (let k = 0; k < 5; k++) { const a = k * TAU / 5; g.add(cylMesh(11, 9, 96, 8, skin, Math.cos(a) * 44, 58, Math.sin(a) * 44)); } return shadowed(g);
+/* ---------- la main géante ----------
+   Elle descend ouverte, referme le pouce, l'index et le majeur sur les flancs de la voiture, la porte, puis rouvre les doigts et repart vers le ciel.
+   Son fichier (js/gens/main.js : modèle, os, poses « ouverte » et « prise ») est lu au début de la première course. */
+function loadHand() {
+  if (PK.handL || !THREE.GLTFLoader || typeof FOLK_GLB === 'undefined') return; PK.handL = true; const s = document.createElement('script');
+  s.onload = () => { const bin = atob(FOLK_GLB.main), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); delete FOLK_GLB.main; s.remove();
+    new THREE.GLTFLoader().parse(buf.buffer, '', g => { const parts = []; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isSkinnedMesh) return; const t = o.material.map; t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.needsUpdate = true; renderer.initTexture(t); parts.push({ geo: o.geometry, mat: new THREE.MeshLambertMaterial({ map: t, color: 0xd2cdca, skinning: true, side: THREE.DoubleSide }), sk: o.skeleton }); }); PK.hand = parts; }, () => {}); };
+  s.src = 'js/gens/main.js'; document.head.appendChild(s);
 }
+const HAND_Q = [new THREE.Quaternion(), new THREE.Quaternion()];
+function handMesh() {
+  const g = new THREE.Group(); if (PK.hand) {
+    const src = PK.hand[0].sk, bones = src.bones.map(b => { const n = new THREE.Bone(); n.name = b.name; n.position.copy(b.position); return n; }), sk = new THREE.Skeleton(bones, src.boneInverses); src.bones.forEach((b, i) => { const p = src.bones.indexOf(b.parent); if (p >= 0) bones[p].add(bones[i]); }); bones[0].scale.setScalar(HAND.s); g.add(bones[0]);
+    for (const P of PK.hand) { const m = new THREE.SkinnedMesh(P.geo, P.mat); m.bind(sk, _m.identity()); m.castShadow = true; m.frustumCulled = false; g.add(m); } g.userData.bones = bones; poseHand(g, 0); return g;
+  }
+  const skin = lam(0xd9a07c), k0 = grp(cylMesh(40, 36, 700, 14, lam(0x36465a), 0, 500, 0), sphMesh(46, skin, 0, 120, 0)); for (let k = 0; k < 5; k++) { const a = k * TAU / 5; k0.add(cylMesh(11, 9, 96, 8, skin, Math.cos(a) * 44, 58, Math.sin(a) * 44)); } g.add(shadowed(k0)); return g;
+}
+/* k : 0 = ouverte, 1 = doigts refermés sur la voiture. Le pouce part le premier, l'auriculaire le dernier. */
+function poseHand(H, k) {
+  const B = H.userData.bones; if (!B) return; const O = HAND.open, C = HAND.hold; B[0].position.set(O.p[0] + (C.p[0] - O.p[0]) * k, O.p[1] + (C.p[1] - O.p[1]) * k, O.p[2] + (C.p[2] - O.p[2]) * k);
+  B.forEach((b, i) => { const late = i < 2 ? 0 : [.06, .1, .16, .22, 0][Math.floor((i - 2) / 3)], u = clamp((k - late) / (1 - .22), 0, 1), e = i < 2 ? k : u * u * (3 - 2 * u); b.quaternion.copy(HAND_Q[0].fromArray(O.q[i])).slerp(HAND_Q[1].fromArray(C.q[i]), e); });
+}
+/* De 0 (rien) à 1 : à quel point la main tient cette voiture. La tête sur ressort rentre dans la voiture pendant ce temps. */
+function handGrip(c) { const H = PK.hands[c.id]; return H && H.visible ? H.userData.k : 0; }
 function syncHands(dt) {
+  if (!PK.handL && gstate !== 'menu') loadHand();
   for (const c of cars) {
-    const k = c.carry, busy = (k && k.wait <= 0) || c.held || c.hand > 0; let H = PK.hands[c.id];
-    if (!busy) { if (H) H.visible = false; continue; }
-    if (!H || H.parent !== scene || (H.userData.plain && PK.models)) { if (H && H.parent) H.parent.remove(H); H = PK.hands[c.id] = handMesh(); H.userData.plain = !PK.models; scene.add(H); if (!PK.models) loadParkModels(); }
-    H.visible = true; let up = 0; if (k && k.wait <= 0 && !k.drop) up = Math.max(0, 1 - k.t / .36) ** 2 * 700; if (!k && c.hand > 0 && !c.held) up = (c.hand / .7) ** 2 * 900;
-    if (k || c.held) { H.userData.x = c.x; H.userData.z = c.z; H.userData.y = c.y; H.userData.a = c.a; } H.position.set(H.userData.x, H.userData.y + up, H.userData.z); H.rotation.y = -H.userData.a + 1.2;
+    const k = c.carry, on = k && k.wait <= 0, busy = on || c.held || c.hand > 0; let H = PK.hands[c.id];
+    if (!busy) { if (H) { H.visible = false; H.userData.k = 0; } continue; }
+    if (!H || H.parent !== scene || (H.userData.plain && PK.hand)) { if (H && H.parent) H.parent.remove(H); H = PK.hands[c.id] = handMesh(); H.visible = false; H.userData.plain = !PK.hand; H.userData.k = 0; scene.add(H); }
+    const U = H.userData; let up = 0, want = 0; if (!H.visible) { U.t = 0; U.sky = on ? k.drop : c.y - (c.gy || 0) > 150; U.k = U.sky ? 1 : 0; } H.visible = true; U.t += dt;
+    if (on) { up = k.drop ? 0 : Math.max(0, 1 - k.t / .36) ** 2 * 700; want = k.gone ? k.t > .27 : k.drop ? k.t < 1 : k.t > .27 && k.t < 1.55; }
+    else if (c.held) { up = U.sky ? 0 : Math.max(0, 1 - U.t / .3) ** 2 * 700; want = U.sky || U.t > .2; } else up = (c.hand / .7) ** 2 * 900;
+    U.k += (want - U.k) * (1 - Math.exp(-dt * (want ? 24 : 15))); poseHand(H, U.k); if (k || c.held) { U.x = c.x; U.z = c.z; U.y = c.y + (c.sus || 0); U.a = c.a; } H.position.set(U.x, U.y + up, U.z); H.rotation.y = -U.a;
   }
 }
