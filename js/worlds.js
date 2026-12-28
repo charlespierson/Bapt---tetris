@@ -1,5 +1,5 @@
 'use strict';
-/* Les surprises de chaque monde : la marée de la plage, les arroseurs du jardin, les rochers du canyon, les caddies du parking, et la chambre d'enfant de l'arène.
+/* Les surprises de chaque monde : la marée de la plage, les arroseurs du jardin, les rochers du canyon, les caddies du parking. (L'arène est dans arenes.js.)
    Comme dans life.js, tout ce qui bouge tout seul est calculé à partir de l'heure de la course (lifeT) : en ligne, chaque appareil voit la même chose au même moment. */
 
 /* ---------- où sont-ils à l'instant t ? ---------- */
@@ -126,21 +126,6 @@ function syncSea() {
     for (let b = 0; b < FOAMZ.length; b++) { const i = b * n + a, q = FOAMZ[b], far = q[0] > 120, z = e + q[0] + w * (far ? .55 + .5 * Math.sin(x / 640 + t * .5) : 1) + (far ? 26 * Math.sin(x / 420 - t * .35) : 0); Q.setXYZ(i, x, q[1] + (far ? 1.6 : 0), z); V.setXY(i, x / 270 + (far ? .4 : 0), z / 270 - t * (far ? .05 : .015)); }
   }
   P.needsUpdate = U.needsUpdate = Q.needsUpdate = V.needsUpdate = true;
-}
-/* La chambre : un grand tapis ovale posé sur le parquet, bordé d'un galon. */
-function buildArena(tr) {
-  const Y = tr.LY, R = Y.rz, hx = Y.rx - Y.rz, shape = r => { const s = new THREE.Shape(); s.absarc(hx, 0, r, -Math.PI / 2, Math.PI / 2, false); s.absarc(-hx, 0, r, Math.PI / 2, Math.PI * 1.5, false); return s; };
-  const lay = (r0, r1, y, mat, tile) => { const s = shape(r1); if (r0) s.holes.push(shape(r0)); const g = new THREE.ShapeGeometry(s, 40), P = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, P.getX(i) / tile, P.getY(i) / tile); g.rotateX(-Math.PI / 2); const m = own(new THREE.Mesh(g, mat), false); m.position.set(Y.cx, y, Y.cz); worldGroup.add(m); return m; }, off = k => ({ polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -k });
-  const rug = lay(0, R + 22, .7, new THREE.MeshPhongMaterial(Object.assign({ color: 0xffffff, specular: 0x060606, shininess: 4 }, off(2))), 560); lay(R - 44, R - 26, 1, new THREE.MeshLambertMaterial(Object.assign({ color: 0xf6b40e }, off(3))), 100); lay(R + 12, R + 40, .8, new THREE.MeshLambertMaterial(Object.assign({ color: 0xe5383b }, off(3))), 100); return rug;
-}
-function arenaTextures(tr) {
-  const im = IMG.road[tr.index], m = roadMesh.material; m.color.set(im ? 0xffffff : tr.def.theme.road); if (im && !m.map) { const t = new THREE.Texture(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; m.map = t; m.needsUpdate = true; } relief(m, 'road' + tr.index, im, 3, .9);
-}
-/* Les jouets géants autour du tapis. */
-function arenaSpots(tr, R, put, art) {
-  const Y = tr.LY, spots = []; for (let k = 0; k < 900 && spots.length < 30; k++) {
-    const near = spots.length < 15, a = R() * TAU, r = near ? 270 + R() * 260 : 700 + R() * 1500, x = Y.cx + Math.cos(a) * (Y.rx + r), z = Y.cz + Math.sin(a) * (Y.rz + r), ki = Math.floor(R() * art.length), sc = near ? .8 + R() * .3 : 1.1 + R() * .7, w = art[ki].h * sc * art[ki].ar; if (spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 + 90)) continue; spots.push([x, z, w]); put(x, z, ki, sc);
-  }
 }
 function buildSurprises(tr) {
   SP.g = new THREE.Group(); worldGroup.add(SP.g); SP.sea = SP.foam = null; SP.carts = []; SP.rocks = []; SP.jets = [];

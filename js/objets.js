@@ -12,7 +12,7 @@ function onMat(file, then) {
 function blankTex(css) { const t = canvasTex(4, 4, c => { c.fillStyle = css; c.fillRect(0, 0, 4, 4); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 function matTex(file, css) { const k = 'mt' + file; if (matCache[k]) return matCache[k]; const t = matCache[k] = blankTex(css); onMat(file, im => { t.image = im; t.needsUpdate = true; }); return t; }
 /* Matières photographiées sur de vraies surfaces : leur relief a été relevé en même temps que leur couleur. */
-const REALMAT = new Set(['bois', 'traverse', 'brique', 'beton', 'vibreur', 'turbo', 'contreplaque', 'pierre', 'rock', 'slab', 'corde'].map(n => n + '.jpg'));
+const REALMAT = new Set(['bois', 'traverse', 'brique', 'beton', 'vibreur', 'turbo', 'contreplaque', 'pierre', 'rock', 'slab', 'corde', 'gradin'].map(n => n + '.jpg'));
 const real = (file, css, o) => new THREE.MeshStandardMaterial(Object.assign({ map: matTex(file, css), normalMap: matNor(file), roughness: .85 }, o));
 function matNor(file, force, n) {
   if (REALMAT.has(file)) return matTex(file.replace('.jpg', '_n.jpg'), 'rgb(128,128,255)');
@@ -166,6 +166,8 @@ function makeHazard(h) {
 /* ---------- objets à renverser ---------- */
 function makePropVis(kind) {
   if (kind === 'tyre') { const g = new THREE.Group(); for (let k = 0; k < 3; k++) { const m = scanMesh('pneu', 11); m.position.set((k - 1) * 1.5, k * 10.6, (k % 2) * 1.2); m.rotation.y = k * 1.9; g.add(m); } return g; }
+  if (kind === 'amphora') return cook('amphore', amphoraMesh);
+  if (kind === 'ball' && track.arena) return cook('cuir', leatherBall);
   if (kind === 'barrel') { const g = new THREE.Group(); g.add(scanMesh('baril', 34)); return g; }
   return cook('prop' + kind, G => {
     if (kind === 'ball') { const t = canvasTex(512, 256, (c, W, H) => { const C = ['#e12b30', '#f7f6f1', '#2263dd', '#f7f6f1', '#f6b40e', '#f7f6f1']; for (let k = 0; k < 6; k++) { c.fillStyle = C[k]; c.fillRect(k * W / 6, 0, W / 6 + 1, H); c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(k * W / 6, 0, 2, H); c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(k * W / 6 + 2, 0, 2, H); } c.fillStyle = '#f7f6f1'; c.fillRect(0, 0, W, 15); c.fillRect(0, H - 15, W, 15); }); put(G, new THREE.SphereGeometry(30, 32, 20), new THREE.MeshStandardMaterial({ map: t, roughness: .2, envMapIntensity: 1.1 })); }
@@ -192,8 +194,8 @@ function barGeo() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return geoCache.bar = g;
 }
 /* Une vraie matière par décor : planches grises de bord de mer, briques, traverses de chemin de fer, bordures de béton peintes, cubes de bois peints. Chaque pièce montre un autre morceau de l'image. */
-const BARS = { bois: ['bois.jpg', '#9a9282', 1, .9, .25], brique: ['brique.jpg', '#a8664e', .9, .92, .37], traverse: ['traverse.jpg', '#4c423a', 1, .88, .25], beton: ['vibreur.jpg', '#b0aca4', .8, .85, .5], cube: ['bois.jpg', '#9a9282', .6, .62, .25] };
-const barKind = tr => tr.arena ? 'cube' : ['bois', 'brique', 'traverse', 'beton', 'bois'][tr.index] || 'bois';
+const BARS = { bois: ['bois.jpg', '#9a9282', 1, .9, .25], brique: ['brique.jpg', '#a8664e', .9, .92, .37], traverse: ['traverse.jpg', '#4c423a', 1, .88, .25], beton: ['vibreur.jpg', '#b0aca4', .8, .85, .5], palis: ['bois.jpg', '#9a9282', 1, .8, .25] };
+const barKind = tr => tr.arena ? 'palis' : ['bois', 'brique', 'traverse', 'beton', 'bois'][tr.index] || 'bois';
 function barMat(kind, hex) {
   const k = 'bar' + kind + (hex || ''); if (matCache[k]) return matCache[k]; const [f, css, n, rough, step] = BARS[kind], m = matCache[k] = real(f, css, { roughness: rough, normalScale: new THREE.Vector2(n, n), color: hex || 0xffffff });
   m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n vUv.y *= ${kind === 'beton' ? '.6' : '.92'};\n #ifdef USE_INSTANCING\n vec2 pq = instanceMatrix[3].xz; vUv += vec2(fract(pq.x * .0137 + pq.y * .0071), floor(fract(pq.x * .0531 + pq.y * .0377) * ${(1 / step).toFixed(3)}) * ${step.toFixed(3)});\n #endif`); }; m.customProgramCacheKey = () => 'bar' + kind; return m;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mini Bolides</title>
-<meta name="claude:search" content="Mini Bolides est un jeu de course de buggies télécommandés en 3D, jouable au doigt ou au clavier, seul, à deux face à face sur le même écran, ou en ligne avec un code. On pilote en vue poursuite, on ramasse des objets, on gère une jauge de boost et on prend des raccourcis. Course, championnat avec garage, élimination, arène de destruction, contre-la-montre avec fantôme et défi du jour. Un jeu de kart d'arcade coloré avec six décors : aire de jeux en relief, plage avec marée, jardin avec arroseurs, canyon, parking et chambre d'enfant.">
+<meta name="claude:search" content="Mini Bolides est un jeu de course de buggies télécommandés en 3D, jouable au doigt ou au clavier, seul, à deux face à face sur le même écran, ou en ligne avec un code. On pilote en vue poursuite, on ramasse des objets, on gère une jauge de boost et on prend des raccourcis. Course, championnat avec garage, élimination, combat jusqu'à huit voitures dans des arènes romaines, contre-la-montre avec fantôme et défi du jour. Un jeu de kart d'arcade coloré avec six décors : aire de jeux en relief, plage avec marée, jardin avec arroseurs, canyon, parking et arènes romaines.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#20242c">
@@ -213,6 +213,7 @@ ol.rank .face{margin:-3px 0}
       <div class="field" id="f-level"><div class="label" data-t="level">Adversaires</div><div class="seg"><button type="button" id="lv-easy"></button><button type="button" id="lv-normal"></button><button type="button" id="lv-hard"></button></div></div>
       <div class="field" id="f-laps"><div class="label" data-t="laps">Tours</div><div class="seg"><button type="button" id="laps-3">3</button><button type="button" id="laps-5">5</button><button type="button" id="laps-7">7</button></div></div>
       <div class="field" id="f-lives"><div class="label" data-t="lives">Vies</div><div class="seg"><button type="button" id="lf-1">1</button><button type="button" id="lf-2">2</button><button type="button" id="lf-3">3</button></div></div>
+      <div class="field" id="f-cars"><div class="label" data-t="ncars">Voitures</div><div class="seg"><button type="button" id="cn-4">4</button><button type="button" id="cn-6">6</button><button type="button" id="cn-8">8</button></div></div>
       <div class="field" id="f-speed"><div class="label" data-t="speed">Vitesse</div><div class="seg"><button type="button" id="sp-slow"></button><button type="button" id="sp-normal"></button><button type="button" id="sp-fast"></button><button type="button" id="sp-crazy" class="hot"></button></div></div>
     </div>
     <div class="tracks" id="tracks"></div>
@@ -253,6 +254,7 @@ ol.rank .face{margin:-3px 0}
 <script src="js/nature.js"></script>
 <script src="js/life.js"></script>
 <script src="js/worlds.js"></script>
+<script src="js/arenes.js"></script>
 <script src="js/career.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="js/game.js"></script>

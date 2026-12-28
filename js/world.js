@@ -200,7 +200,7 @@ function splitWing(g) {
 }
 /* La peinture : les zones rouges de la texture prennent la couleur du joueur, en gardant leurs ombres et leurs reflets.
    0.62 est la luminosité habituelle de la peinture dans la texture : à cette valeur, on obtient exactement la couleur demandée. */
-const PAINT = [0xdb1a1d, 0x1c5fe6, 0xf7b400, 0x16a34f];
+const PAINT = [0xdb1a1d, 0x1c5fe6, 0xf7b400, 0x16a34f, 0xf26a08, 0x7430dc, 0xf552a4, 0x08b0ba];
 const PAINT_GLSL = `float film = 0.0;
 #ifdef USE_MAP
   vec4 texelColor = texture2D( map, vUv );
@@ -408,7 +408,7 @@ function flash(x, y, z, r, hex, dur, ring) {
 /* ---------- barrières ---------- */
 function setBlockMatrix(tr, i) {
   const b = tr.blocks[i];
-  _e.set(0, -b.a, b.p, 'YZX'); _q.setFromEuler(_e); const h = b.alive ? (tr.arena ? 36 : 17) : 5, log = tr.def.deco === 'park'; _p.set(b.x, b.y + (log ? (b.alive ? 6.5 : -2) : h / 2), b.z); _s.set(b.len - (log ? 1 : 2), log ? 17 : h, log ? 17 : b.alive ? 11 : 9);   // un bloc arraché laisse son socle
+  _e.set(0, -b.a, b.p, 'YZX'); _q.setFromEuler(_e); const h = b.alive ? (tr.arena ? 46 : 17) : 5, log = tr.def.deco === 'park'; _p.set(b.x, b.y + (log ? (b.alive ? 6.5 : -2) : h / 2), b.z); _s.set(b.len - (log ? 1 : 2), log ? 17 : h, log ? 17 : b.alive ? 11 : 9);   // un bloc arraché laisse son socle
   blockMesh.setMatrixAt(i, _m.compose(_p, _q, _s));
 }
 /* Arrache les blocs autour d'un point : ils deviennent des débris. Retourne le nombre de blocs arrachés. */
@@ -417,7 +417,7 @@ function knockBlocks(tr, x, z, rad, nx, nz, spd, y) {
   for (let i = 0; i < tr.blocks.length; i++) {
     const b = tr.blocks[i]; if (!b.alive || b.fixed || (tr.relief && Math.abs(b.y - (y || 0)) > 50)) continue; const dx = b.x - x, dz = b.z - z; if (dx * dx + dz * dz > rad * rad) continue;
     b.alive = false; setBlockMatrix(tr, i); n++;
-    let m; if (tr.def.deco === 'park') { m = new THREE.Mesh(logGeo(), logMat()); m.scale.set(b.len - 2, 17, 17); } else { m = new THREE.Mesh(barGeo(), barMat(barKind(tr), tr.arena ? b.col : 0)); m.scale.set(b.len - 2, 17, 11); } m.rotation.y = -b.a; m.castShadow = true;
+    let m; if (tr.def.deco === 'park') { m = new THREE.Mesh(logGeo(), logMat()); m.scale.set(b.len - 2, 17, 17); } else { m = new THREE.Mesh(barGeo(), barMat(barKind(tr), tr.arena ? b.col : 0)); m.scale.set(b.len - 2, tr.arena ? 30 : 17, 11); } m.rotation.y = -b.a; m.castShadow = true;
     addDebris(m, b.x, b.y + 9, b.z, nx * spd * (.4 + Math.random() * .5) + (Math.random() - .5) * 120, 160 + Math.random() * 260, nz * spd * (.4 + Math.random() * .5) + (Math.random() - .5) * 120, 6);
   }
   if (n) blockMesh.instanceMatrix.needsUpdate = true;
@@ -486,6 +486,7 @@ const SWAY = { palmier: 1, pommier: .8, hortensia: 1.2, tournesol: 1.6, arbre: .
 /* Trop près de la rue pour planter un décor large de w ? */
 function nearStreet(tr, x, w, z) { const S = tr.street; return !!S && x > S.x0 - 30 - w * .5 && x < S.x1 + 30 + w * .5 && !(z > (S.end || 1e9) + 60 + w * .5); }
 function buildSprites(tr) {
+  if (tr.arena) { spriteMesh = silMesh = null; return; }      // l'arène a son public (arenes.js)
   const art = ART[tr.index].sprites, R = seeded(991 + tr.index * 131), bag = [], pos = [], cor = [], uv = [], idx = [], spots = [], blobs = new THREE.Group(), sil = [];
   art.forEach((s, k) => { for (let i = 0; i < s.n; i++) bag.push(k); });
   const put = (x, z, k, sc) => {
@@ -494,7 +495,7 @@ function buildSprites(tr) {
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3); spots.push([x, z, w]);
     const m = new THREE.Mesh(flatCircle(), lam(0)); m.scale.set(w * .42, 1, w * .2); m.position.set(x, 1.2, z); blobs.add(m);
   };
-  if (tr.def.deco === 'park') parkSpots(tr, R, put, art); else if (tr.arena) arenaSpots(tr, R, put, art); else {
+  if (tr.def.deco === 'park') parkSpots(tr, R, put, art); else {
   const few = {}, sea = z => tr.tide && z > tr.tide.high - 60;
   // à l'intérieur du terrain, à l'écart de la piste
   for (let k = 0; k < 6000 && spots.length < 170; k++) {
@@ -582,6 +583,7 @@ function refreshTextures(tr) {
   if (TEX.sky[i]) { skyMesh.material.uniforms.map.value = TEX.sky[i]; scene.fog.color.copy(FOGC[i]); }
   else { scene.background.set(th.sky); scene.fog.color.set(th.sky); }
   if (IMG.props[i] && !TEX.props[i]) { const t = new THREE.Texture(IMG.props[i]); t.anisotropy = maxAniso; t.needsUpdate = true; TEX.props[i] = t; }
+  if (tr.arena) { AR.u.map.value = TEX.props[i] || null; if (AR.pub) AR.pub.visible = !!TEX.props[i]; }
   if (spriteMesh) { spriteMesh.visible = !!TEX.props[i]; spriteMesh.material.uniforms.map.value = silMesh.material.uniforms.map.value = TEX.props[i] || null; silMesh.visible = spriteMesh.visible; spriteMesh.material.uniforms.tint.value.set(th.spriteTint || 0xffffff); }
 }
 function flatMesh(tex, len, w, x, z, a, y) { const m = new THREE.Mesh(flatPlane(), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: .85, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.scale.set(len, 1, w); m.position.set(x, y, z); m.rotation.y = -a; return m; }
@@ -590,7 +592,7 @@ function loadTrackWorld(tr) {
   worldGroup = new THREE.Group(); scene.add(worldGroup);
   const th = tr.def.theme;
   // lumière du décor, accordée à son ciel
-  { const d = _c.set(th.dust), a = tr.def.style === 'asphalt' ? .3 : tr.arena ? .12 : .6; DUST.value.set(d.r * .62, d.g * .6, d.b * .58, a); } setSun(th, tr.index);
+  { const d = _c.set(th.dust), a = tr.def.style === 'asphalt' ? .3 : .6; DUST.value.set(d.r * .62, d.g * .6, d.b * .58, a); } setSun(th, tr.index);
   // route et raccourcis : des rubans posés sur le sol
   if (tr.def.deco === 'park') { roadMesh = null; buildPark(tr); } else if (tr.arena) roadMesh = buildArena(tr); else buildLand(tr);
   if (!tr.arena) buildEdges(tr); else runMesh = []; buildSurprises(tr);
@@ -614,7 +616,7 @@ function loadTrackWorld(tr) {
   worldGroup.add(blockMesh);
   for (const r of tr.ramps) worldGroup.add(makeWoodRamp(r));
   loopVis = []; for (const L of tr.loops) worldGroup.add(makeLoop(L), makeLoopLane(L));
-  bumperVis = tr.bumpers.map(b => { const v = makeBumper(b); worldGroup.add(v.g); return v; });
+  bumperVis = tr.bumpers.map(b => { const v = b.statue ? makeStatue(b) : tr.arena ? makeColumn(b) : makeBumper(b); worldGroup.add(v.g); return v; });
   buildStreet(tr); buildSprites(tr); buildNature(tr); buildFall(tr); buildFolk(tr); refreshTextures(tr);
   resetTrackWorld(tr);
 }
@@ -669,10 +671,10 @@ function updateWorldFx(dt, time, tr) {
     }
   }
   for (let k = flashes.length - 1; k >= 0; k--) { const f = flashes[k]; f.t += dt; const u = f.t / f.dur; if (u >= 1) { dynGroup.remove(f.m); f.m.material.dispose(); flashes.splice(k, 1); continue; } f.m.scale.setScalar(f.r * (.25 + .75 * Math.sqrt(u))); f.m.material.opacity = .9 * (1 - u); }
-  tr.bumpers.forEach((b, i) => { if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - dt * 4); const v = bumperVis[i]; if (!v) return; v.ring.scale.setScalar(1 + b.pulse * .35); v.cap.material.emissive.setScalar(b.pulse * .9); });
+  tr.bumpers.forEach((b, i) => { if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - dt * 4); const v = bumperVis[i]; if (!v) return; v.ring.scale.setScalar((v.big || 1) * (1 + b.pulse * .35)); v.cap.material.emissive.setScalar(b.pulse * .9); });
   if (RUT.dirty && (RUT.t -= dt) <= 0) { RUT.t = .17; RUT.dirty = false; RUT.tex.needsUpdate = true; }
   WIND.value = time % 900; 
-  syncPark(tr, dt); syncSurprises(tr, dt); syncCoins(time);
+  syncPark(tr, dt); syncSurprises(tr, dt); syncArena(tr, dt); syncCoins(time);
 }
 
 /* ---------- caméras : une par joueur ----------

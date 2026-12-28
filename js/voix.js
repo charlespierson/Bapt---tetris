@@ -57,12 +57,12 @@ function voxFrame(dt) {
   if (VOX.an) { VOX.an.getFloatTimeDomainData(VOX.buf); let s = 0; for (const v of VOX.buf) s += v * v; if (Math.sqrt(s / VOX.buf.length) > .018) VOX.hold = .45; else VOX.hold -= dt; const t = VOX.hold > 0 ? 1 : 0; if (t !== VOX.talk) { VOX.talk = t; NET.sendT = Math.min(NET.sendT, .02); } }
   if (NET.host && VOX.live && NET.tx) { const P = NET.tx.pcs(); let gone = false; for (const [id, L] of VOX.links) if (P.get(id) !== L.pc) { VOX.links.delete(id); gone = true; } if (gone) voxRoute(); for (const [id, pc] of P) if (!VOX.links.has(id) && pc.signalingState === 'stable') voxOffer(id, pc); }
   else if (!NET.host && VOX.mic && !VOX.links.size && (VOX.askT -= dt) <= 0) { VOX.askT = 2; NET.tx.tell({ y: 'vx' }, NET.hostId); }
-  let him = false; for (let k = 0; k < 4; k++) if (k !== NET.seat && talkOf(k) === 2) him = true; const want = him && soundOn ? .4 : 1; if (Math.abs(VOX.duck - want) > .01) duckGame(VOX.duck += (want - VOX.duck) * Math.min(1, dt * (him ? 12 : 3)));      // le jeu baisse d'un ton quand quelqu'un parle
+  let him = false; for (let k = 0; k < 8; k++) if (k !== NET.seat && talkOf(k) === 2) him = true; const want = him && soundOn ? .4 : 1; if (Math.abs(VOX.duck - want) > .01) duckGame(VOX.duck += (want - VOX.duck) * Math.min(1, dt * (him ? 12 : 3)));      // le jeu baisse d'un ton quand quelqu'un parle
   voxPaint(dt);
 }
 /* Le bouton micro, et le nom de ceux qui parlent, en haut de l'écran et dans le salon. Le salon n'est pas réécrit : un bouton ne change pas sous le doigt. */
 function voxPaint(dt) {
   const b = $('mic'), st = VOX.busy ? 'wait' : VOX.mic ? VOX.talk ? 'talk' : 'on' : ''; if (b.hidden !== !NET.on) { b.hidden = !NET.on; topbar.classList.toggle('net', NET.on); } if (b.dataset.st !== st) { b.dataset.st = st; b.setAttribute('aria-pressed', !!VOX.mic); b.setAttribute('aria-label', T(VOX.mic ? 'micOn' : 'micOff')); }
-  const el = $('talkers'); if (VOX.uiT > 0) { VOX.uiT -= dt || 0; if (VOX.uiT > 0) return; } const L = []; for (let k = 0; k < 4; k++) if (NET.on && k !== NET.seat && talkOf(k) === 2) L.push(seatName(k)); const txt = L.join(', '); if (el.textContent !== txt) el.textContent = txt; el.hidden = !txt;
+  const el = $('talkers'); if (VOX.uiT > 0) { VOX.uiT -= dt || 0; if (VOX.uiT > 0) return; } const L = []; for (let k = 0; k < 8; k++) if (NET.on && k !== NET.seat && talkOf(k) === 2) L.push(seatName(k)); const txt = L.join(', '); if (el.textContent !== txt) el.textContent = txt; el.hidden = !txt;
   if (cardKind === 'lobby') document.querySelectorAll('#card0 [data-vo]').forEach(i => { const v = String(talkOf(+i.dataset.vo)); if (i.dataset.v !== v) i.dataset.v = v; });
 }

@@ -5,7 +5,7 @@
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
   off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0, link: true, back: 0, openAt: 0, badV: false, cards: new Map(), cr: 1 };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 10;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 11;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 
@@ -84,7 +84,9 @@ function txOpen(code, asHost, h) {
 
 /* ---------- créer, rejoindre, quitter ---------- */
 function netNewCode() { let s = ''; for (let i = 0; i < 5; i++) s += NET_ALPHA[Math.floor(Math.random() * NET_ALPHA.length)]; return s; }
-function netShuffle() { return [0, 1, 2, 3].sort(() => Math.random() - .5); }
+/* Places de la partie : quatre sur un circuit, jusqu'à huit dans l'arène (réglage np de l'hôte). */
+const netCap = hs => hs && hs.m === 'arena' ? hs.np : 4, netSeats = hs => Array.from({ length: netCap(hs || NET.hs) }, (_, k) => k);
+function netShuffle(hs) { return netSeats(hs).sort(() => Math.random() - .5); }
 function netStop() { NET.cards.clear(); if (NET.tx) NET.tx.close(); NET.tx = null; NET.on = false; NET.phase = 'off'; NET.peers.clear(); NET.hs = null; NET.seat = -1; NET.ready = 0; NET.raceN = -1; NET.scene = ''; NET.roster = ''; NET.off = 0; NET.rtt = -1; NET.samples = []; NET.lastEcho = -1; NET.ev = []; voxStop(); }
 function netLeave() { netStop(); NET.code = ''; }
 function netAbort(why) { netLeave(); onlineClosed(why); }
@@ -97,7 +99,7 @@ function netStart(code, asHost) {
   const tx = NET.tx = txOpen(code, asHost, {
     open(id) {
       if (NET.tx !== tx) return; NET.me = id; NET.on = true; NET.dirty = true; NET.openAt = performance.now();
-      if (asHost) { NET.seat = 0; NET.hs = { v: NET_V, ph: 'lobby', n: 1, lv: 1, m: NET_MODES.includes(uiMode) ? uiMode : 'race', df: levelSet, lf: livesSet, tr: uiMode === 'arena' ? ARENA_I : trackPick, lp: lapsSet, sp: speedSet, seats: { [id]: 0 }, grid: netShuffle() }; netEnterLobby(); } else netWait();
+      if (asHost) { NET.seat = 0; NET.hs = { v: NET_V, ph: 'lobby', n: 1, lv: 1, m: NET_MODES.includes(uiMode) ? uiMode : 'race', df: levelSet, lf: livesSet, tr: uiMode === 'arena' ? ARENA_I : trackPick, lp: lapsSet, sp: speedSet, np: carsSet, seats: { [id]: 0 } }; NET.hs.grid = netShuffle(); netEnterLobby(); } else netWait();
     },
     peer(id, g) { if (NET.tx === tx) netRecv(id, g); },
     note(id, q) { if (NET.tx === tx && q && typeof q === 'object') netNote(id, q); },
@@ -121,8 +123,8 @@ function netIsReady(k) { const id = netSeatPeer(k), lv = NET.hs ? NET.hs.lv : -1
 function netToggleReady() { NET.ready = NET.hs && NET.ready !== NET.hs.lv ? NET.hs.lv : 0; NET.dirty = true; NET.sendT = 0; }
 /* Description de la course pour startRace : ma voiture, l'ordre sur la grille, qui est piloté par une personne, qui est simulé sur cet appareil. */
 function netScene() {
-  const hs = NET.hs, pl = [0, 1, 2, 3].map(k => hs.ph === 'lobby' ? netSeatTaken(k) : Array.isArray(hs.pl) && hs.pl.includes(k));
-  return { seat: NET.seat, order: hs.grid, pl, local: [0, 1, 2, 3].map(k => k === NET.seat || (NET.host && !netSeatTaken(k))) };
+  const hs = NET.hs, S = netSeats(), pl = S.map(k => hs.ph === 'lobby' ? netSeatTaken(k) : Array.isArray(hs.pl) && hs.pl.includes(k));
+  return { seat: NET.seat, order: hs.grid, pl, local: S.map(k => k === NET.seat || (NET.host && !netSeatTaken(k))) };
 }
 function netEnterLobby() { NET.phase = 'lobby'; NET.ready = 0; NET.dirty = true; NET.sendT = 0; onlineLobby(); }
 function netWait() { NET.phase = 'wait'; NET.dirty = true; onlineWait(); }
@@ -134,7 +136,7 @@ function netHostTick(now) {
   for (const id in seats) { if (id === NET.me) continue; const P = NET.peers.get(id); if (!P || now - P.at > 10000) netDrop(id); }   // joueur parti ou muet depuis 10 s
   if (hs.ph !== 'lobby') return;
   for (const P of NET.peers.values()) {
-    if (P.g && P.g.v !== NET_V) { if (!NET.badV) { NET.badV = true; NET.dirty = true; } continue; } if (P.id in seats) continue; const used = Object.values(seats), free = [0, 1, 2, 3].find(k => !used.includes(k)); if (free === undefined) break;
+    if (P.g && P.g.v !== NET_V) { if (!NET.badV) { NET.badV = true; NET.dirty = true; } continue; } if (P.id in seats) continue; const used = Object.values(seats), free = netSeats().find(k => !used.includes(k)); if (free === undefined) break;
     seats[P.id] = free; NET.dirty = true; NET.sendT = 0;
   }
   if (!document.hidden && NET.ready === hs.lv && Object.keys(seats).every(id => netIsReady(seats[id]))) {   // tout le monde est prêt : départ dans 3 secondes et demie
@@ -150,10 +152,12 @@ function netDrop(id) {
   c.spin = 0; c.tumble = 0; c.tumbleRate = 0; c.vy = 0; c.air = c.y > 1; c.spinOut = 0; c.stuckT = 0; c.offT = 0; c.aiPlan = -1;
 }
 /* Règles de la partie, choisies par l'hôte. m : mode, tr : décor, lp : tours, df : difficulté, lf : vies, sp : vitesse. */
-function netRules(hs) { return NET_MODES.includes(hs.m) && LV.includes(hs.df) && LIFE_CHOICES.includes(hs.lf) && LAP_CHOICES.includes(hs.lp) && SPEED_LIST.includes(hs.sp) && !!TRACKS[hs.tr] && (hs.tr === ARENA_I) === (hs.m === 'arena'); }
+function netRules(hs) { return NET_MODES.includes(hs.m) && LV.includes(hs.df) && LIFE_CHOICES.includes(hs.lf) && CAR_CHOICES.includes(hs.np) && LAP_CHOICES.includes(hs.lp) && SPEED_LIST.includes(hs.sp) && !!TRACKS[hs.tr] && (hs.tr === ARENA_I) === (hs.m === 'arena'); }
 function netHostSet(f, v) {
-  const hs = NET.hs; if (!NET.host || !hs || hs.ph !== 'lobby' || !['m', 'tr', 'lp', 'df', 'lf', 'sp'].includes(f) || hs[f] === v) return; const q = Object.assign({}, hs, { [f]: v }); if (f === 'm') q.tr = v === 'arena' ? ARENA_I : trackPick;
-  if (!netRules(q)) return; hs[f] = v; hs.tr = q.tr; hs.lv++; netEnterLobby();
+  const hs = NET.hs; if (!NET.host || !hs || hs.ph !== 'lobby' || !['m', 'tr', 'lp', 'df', 'lf', 'sp', 'np'].includes(f) || hs[f] === v) return; const q = Object.assign({}, hs, { [f]: v }); if (f === 'm') q.tr = v === 'arena' ? ARENA_I : trackPick;
+  if (!netRules(q)) return; const cap = netCap(q), S = hs.seats, ids = Object.keys(S); if (ids.length > cap) { NET.msg = Tn('onTooMany', { n: ids.length, c: cap }); NET.dirty = true; return; } NET.msg = '';
+  hs[f] = v; hs.tr = q.tr; for (const id of ids) if (S[id] >= cap) S[id] = netSeats().find(k => !Object.values(S).includes(k));      // moins de places : les derniers arrivés se décalent
+  if (hs.grid.length !== cap) hs.grid = netShuffle(); hs.lv++; netEnterLobby();
 }
 function netHostLobby() {                         // après une course : retour au salon pour tout le monde
   const hs = NET.hs; if (!NET.host) return; hs.ph = 'lobby'; hs.n++; hs.lv++; hs.grid = netShuffle(); delete hs.T0; delete hs.pl; delete hs.res; delete hs.out; netEnterLobby();
@@ -163,11 +167,11 @@ function netHostDone(sorted) { const hs = NET.hs; hs.ph = 'done'; hs.res = sorte
 /* ---------- un joueur : suit ce que l'hôte annonce ---------- */
 function netHostState(hs) {
   if (hs && typeof hs === 'object' && hs.v !== NET_V) { netAbort('version'); return; }
-  if (!hs || typeof hs !== 'object' || !hs.seats || typeof hs.seats !== 'object' || !Array.isArray(hs.grid) || hs.grid.slice().sort().join('') !== '0123' || !netRules(hs) || !fin(hs.n) || !fin(hs.lv)) return;
-  NET.hs = hs; const s = hs.seats[NET.me]; NET.seat = s === 0 || s === 1 || s === 2 || s === 3 ? s : -1;
+  if (!hs || typeof hs !== 'object' || !hs.seats || typeof hs.seats !== 'object' || !Array.isArray(hs.grid) || !netRules(hs) || hs.grid.slice().sort().join('') !== netSeats(hs).join('') || !fin(hs.n) || !fin(hs.lv)) return;
+  NET.hs = hs; const s = hs.seats[NET.me]; NET.seat = netSeats().includes(s) ? s : -1;
   const roster = JSON.stringify(hs.seats) + hs.ph; if (roster !== NET.roster) { NET.roster = roster; NET.dirty = true; }
   if (hs.ph === 'lobby') {
-    const scene = hs.n + '|' + hs.lv + '|' + [hs.tr, hs.lp, hs.m, hs.df, hs.lf, hs.sp].join() + '|' + hs.grid.join('') + '|' + NET.seat;
+    const scene = hs.n + '|' + hs.lv + '|' + [hs.tr, hs.lp, hs.m, hs.df, hs.lf, hs.sp, hs.np].join() + '|' + hs.grid.join('') + '|' + NET.seat;
     if (NET.seat < 0) { if (NET.phase !== 'wait') netWait(); } else if (NET.phase !== 'lobby' || NET.scene !== scene) { NET.scene = scene; netEnterLobby(); }
   } else if (hs.ph === 'go') {
     if (NET.raceN === hs.n && netLive() && NET.seat >= 0) { for (const c of cars) c.pl = Array.isArray(hs.pl) && hs.pl.includes(c.id); if (MODE === 'elim' && Array.isArray(hs.out)) for (const k of hs.out) if (cars[k] && !cars[k].out) eliminate(cars[k]); }   // un joueur parti en cours de route devient un ordinateur
@@ -258,7 +262,7 @@ function netEvent(e) {
 function netProps(pp) {
   for (let i = 0; i < props.length && i < pp.length; i++) {
     const p = props[i], q = pp[i]; if (!Array.isArray(q) || !p.alive) continue;
-    if (!q[2]) { p.alive = false; dynGroup.remove(p.vis); puff(p.x, p.y + 16, p.z, 0xc08a4c, 6, 140, 5, .4, 120, 500); continue; }
+    if (!q[2]) { breakCrate(p); continue; }
     if (!fin(q[0]) || !fin(q[1]) || p.y > p.g + 1 || Math.hypot(p.vx, p.vz) > 30 || Math.hypot(q[0] - p.x, q[1] - p.z) < 24) continue;
     p.x = q[0]; p.z = q[1]; p.vx = p.vz = 0; if (track.relief) { p.i = nearestOn(track, p.x, p.z, p.y).i; p.y = p.g = groundY(track, p.x, p.z, p.i); } p.vis.position.set(p.x, p.y + (p.kind === 'ball' ? p.r : 0), p.z);
   }
@@ -307,7 +311,7 @@ function netFrame(dt) {
   if (!NET.on) return; const now = performance.now();
   if (NET.host) netHostTick(now);
   else { const H = NET.peers.get(NET.hostId), at = H ? H.at : NET.openAt; if (now - at > 15000) { netRejoin(); return; } if (H && NET.hs && now - NET.openAt > 20000) NET.back = 0; }   // plus de nouvelles de l'hôte
-  voxFrame(dt); if ((NET.sendT -= dt) <= 0) { NET.sendT = netLive() ? .05 : .2; netSend(); }
+  voxFrame(dt); if ((NET.sendT -= dt) <= 0) { NET.sendT = netLive() ? (NET.peers.size > 3 ? .075 : .05) : .2; netSend(); }
 }
 /* Le jeu passe derrière une autre appli : au salon, on continue de donner signe de vie tant que le téléphone le permet. De retour, on se réinscrit aussitôt. */
 let hidAt = 0;

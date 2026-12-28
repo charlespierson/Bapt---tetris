@@ -1,7 +1,7 @@
 'use strict';
 /* Modes de jeu côté interface : choix du mode dans le menu, garage, résultats et gains, et ce que chaque mode ajoute à l'affichage en course. Chargé avant ui.js. */
 const TXT = {
-  fr: { mode: 'Mode', level: 'Adversaires', lv_easy: 'Faciles', lv_normal: 'Normaux', lv_hard: 'Coriaces', lives: 'Vies', speed: 'Vitesse', sp_slow: 'Lente', sp_normal: 'Normale', sp_fast: 'Rapide', sp_crazy: 'Déglingos', startCrazy: 'DÉGLINGOS !', garage: 'Garage', back: 'Retour', solo: 'Seul',
+  fr: { mode: 'Mode', level: 'Adversaires', lv_easy: 'Faciles', lv_normal: 'Normaux', lv_hard: 'Coriaces', lives: 'Vies', ncars: 'Voitures', speed: 'Vitesse', sp_slow: 'Lente', sp_normal: 'Normale', sp_fast: 'Rapide', sp_crazy: 'Déglingos', startCrazy: 'DÉGLINGOS !', garage: 'Garage', back: 'Retour', solo: 'Seul',
     md_race: 'Course', md_cup: 'Championnat', md_elim: 'Élimination', md_arena: 'Arène', md_time: 'Contre-la-montre', md_day: 'Défi du jour',
     d_race: 'Le premier à finir tous les tours gagne. Tous les coups sont permis.', d_cup: 'Cinq circuits à la suite. Chaque course rapporte 10, 7, 4 ou 2 points, et les adversaires sont un peu plus rapides à chaque manche.', d_elim: 'Trois tours. À chaque tour, la main géante emporte la dernière voiture. Il n\'en reste qu\'une à la fin.',
     d_arena: 'Pas de circuit : la dernière voiture qui roule gagne. Percute avec ton nez, c\'est l\'autre qui s\'abîme. Au bout d\'une minute et demie, les chocs font deux fois plus mal.', d_time: 'Tu es seul en piste contre le fantôme de ton meilleur tour.',
@@ -14,7 +14,7 @@ const TXT = {
     m_cart: 'Caddie !', m_rock: 'Rocher !', m_spray: 'Arrosé ! +8 %', m_tide: 'Marée haute !', m_sent: 'Farce envoyée !', m_noTarget: 'Personne à viser', m_p_jam: 'Commandes inversées !', m_p_battery: 'Pile vide !', m_p_hand: 'La main géante !', m_danger: 'Dernier : tu vas être éliminé !', m_elim: 'Éliminé !', m_ko: 'K.-O. !', m_life: 'Une vie en moins !', m_record: 'Nouveau record !', m_flop: 'Raté !',
     i_jam: 'Brouilleur', i_battery: 'Pile vide', i_hand: 'Main géante', f_jump: 'Saut', f_big: 'Grand saut', f_roll: 'Tonneau', f_flip: 'Salto', f_loop: 'Looping', f_near: 'Frôlement', f_pass: 'Dépassement serré', f_legs: 'Entre les jambes', f_drift1: 'Dérapage', f_drift2: 'Dérapage de fou',
     help2: 'En l\'air, tourne pour faire un tonneau, ou appuie sur R pour un salto : les figures rapportent des points et de l\'énergie. Le brouilleur, la pile vide et la main géante visent la voiture juste devant toi ; le bouclier en protège.' },
-  en: { mode: 'Mode', level: 'Opponents', lv_easy: 'Easy', lv_normal: 'Normal', lv_hard: 'Tough', lives: 'Lives', speed: 'Speed', sp_slow: 'Slow', sp_normal: 'Normal', sp_fast: 'Fast', sp_crazy: 'Bonkers', startCrazy: 'BONKERS!', garage: 'Garage', back: 'Back', solo: 'Solo',
+  en: { mode: 'Mode', level: 'Opponents', lv_easy: 'Easy', lv_normal: 'Normal', lv_hard: 'Tough', lives: 'Lives', ncars: 'Cars', speed: 'Speed', sp_slow: 'Slow', sp_normal: 'Normal', sp_fast: 'Fast', sp_crazy: 'Bonkers', startCrazy: 'BONKERS!', garage: 'Garage', back: 'Back', solo: 'Solo',
     md_race: 'Race', md_cup: 'Championship', md_elim: 'Knockout', md_arena: 'Arena', md_time: 'Time trial', md_day: 'Daily challenge',
     d_race: 'First to finish every lap wins. Anything goes.', d_cup: 'Five tracks in a row. Each race gives 10, 7, 4 or 2 points, and opponents get slightly faster every round.', d_elim: 'Three laps. On every lap, the giant hand takes away the last car. Only one remains.',
     d_arena: 'No track: the last car running wins. Ram with your nose and the other car takes the damage. After a minute and a half, hits hurt twice as much.', d_time: 'You are alone on the track against the ghost of your best lap.',
@@ -39,23 +39,23 @@ const MODE_SVG = {
   time: '<circle cx="12" cy="13.500" r="7.500"/><path d="M12 13.500V9M9.500 2.500h5M12 2.500V6M18 6.500l1.500 1.500"/>', day: '<path d="M4 5h16v16H4zM4 9.500h16M8 2.500V6M16 2.500V6"/><path d="m12 11.500 1.100 2.200 2.400.3-1.700 1.700.4 2.400-2.200-1.100-2.200 1.100.4-2.400-1.700-1.700 2.400-.3z"/>' };
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const COIN = '<span class="coin" aria-hidden="true"></span>';
-let uiMode = store('mode'), levelSet = store('level'), livesSet = store('lives'), speedSet = store('speed'), trackPick = TRACK_ORDER.includes(trackIdx) ? trackIdx : TRACK_ORDER[0], DAY = null, RES = null, garageOpen = false;
-if (!UMODES.includes(uiMode)) uiMode = 'race'; if (!LV.includes(levelSet)) levelSet = 'normal'; if (!LIFE_CHOICES.includes(livesSet)) livesSet = 3; if (!SPEED_LIST.includes(speedSet)) speedSet = 'normal';
+let uiMode = store('mode'), levelSet = store('level'), livesSet = store('lives'), carsSet = store('cars'), speedSet = store('speed'), trackPick = TRACK_ORDER.includes(trackIdx) ? trackIdx : TRACK_ORDER[0], DAY = null, RES = null, garageOpen = false;
+if (!UMODES.includes(uiMode)) uiMode = 'race'; if (!LV.includes(levelSet)) levelSet = 'normal'; if (!LIFE_CHOICES.includes(livesSet)) livesSet = 3; if (!CAR_CHOICES.includes(carsSet)) carsSet = 8; if (!SPEED_LIST.includes(speedSet)) speedSet = 'normal';
 const cupLive = () => !!cup && cup.r < TRACK_ORDER.length;
 function modeOk(m) { return NET_MODES.includes(m) || (!online && humans !== 2); }
 function menuTrack() { return uiMode === 'arena' ? ARENA_I : uiMode === 'cup' ? TRACK_ORDER[cupLive() ? cup.r : 0] : uiMode === 'day' ? dailyOf(dayKey()).tr : trackPick; }
 /* Derrière le menu : le décor du mode choisi, avec quatre ordinateurs. */
-function menuScene() { const i = menuTrack(); setTrack(i); MODE = i === ARENA_I ? 'arena' : 'race'; setSpeed('normal'); farcesOnly = false; AIK = 1; LEVEL = 'normal'; LAPS = lapsSet; startRace(0, 'menu'); }
+function menuScene() { const i = menuTrack(); setTrack(i); MODE = i === ARENA_I ? 'arena' : 'race'; setSpeed('normal'); farcesOnly = false; AIK = 1; LEVEL = 'normal'; LAPS = lapsSet; ARN = carsSet; startRace(0, 'menu'); }
 /* Prépare le moteur pour la partie choisie dans le menu. */
 function prepare() {
-  if (!modeOk(uiMode)) uiMode = 'race'; farcesOnly = false; DAY = null; RES = null; MODE = 'race'; LEVEL = levelSet; LAPS = lapsSet; LIVES = livesSet; setSpeed(uiMode === 'day' ? 'normal' : speedSet); let extra = 0;
+  if (!modeOk(uiMode)) uiMode = 'race'; farcesOnly = false; DAY = null; RES = null; MODE = 'race'; LEVEL = levelSet; LAPS = lapsSet; LIVES = livesSet; ARN = carsSet; setSpeed(uiMode === 'day' ? 'normal' : speedSet); let extra = 0;
   if (uiMode === 'elim') { MODE = 'elim'; LAPS = 3; } else if (uiMode === 'arena') MODE = 'arena'; else if (uiMode === 'time') MODE = 'time';
   else if (uiMode === 'cup') { if (!cupLive()) cupStart(); LEVEL = cup.lv; LAPS = 3; extra = .015 * cup.r; }
-  else if (uiMode === 'day') { DAY = dailyOf(dayKey()); MODE = DAY.mode; LEVEL = DAY.level; LAPS = DAY.laps; LIVES = DAY.lives; farcesOnly = DAY.kind === 'pranks'; }
+  else if (uiMode === 'day') { DAY = dailyOf(dayKey()); MODE = DAY.mode; LEVEL = DAY.level; LAPS = DAY.laps; LIVES = DAY.lives; ARN = 8; farcesOnly = DAY.kind === 'pranks'; }
   AIK = humans === 1 && !online ? rivals(extra) : 1; setTrack(menuTrack());
 }
 /* Partie en ligne : tout vient de l'hôte. */
-function applyHost(hs) { farcesOnly = false; AIK = 1; DAY = null; RES = null; MODE = hs.m; LEVEL = hs.df; LIVES = hs.lf; setSpeed(hs.sp); LAPS = hs.m === 'elim' ? 3 : hs.lp; setTrack(hs.tr); }
+function applyHost(hs) { farcesOnly = false; AIK = 1; DAY = null; RES = null; MODE = hs.m; LEVEL = hs.df; LIVES = hs.lf; ARN = hs.np; setSpeed(hs.sp); LAPS = hs.m === 'elim' ? 3 : hs.lp; setTrack(hs.tr); }
 function setMode(m) { if (!UMODES.includes(m) || !modeOk(m)) return; uiMode = m; store('mode', m); menuScene(); refreshMenu(); }
 function dayText(D) { return Tn('g_' + D.kind, { n: secs(D.n || D.lives), l: T('level').toLowerCase() + ' ' + T('lv_' + D.level).toLowerCase() }) + (D.tr === ARENA_I ? '' : ' · ' + TRACKS[D.tr].def.name[lang]); }
 function modeInfo() {
@@ -68,14 +68,15 @@ function modeInfo() {
 function refreshMenu() {
   for (const m of UMODES) { const b = $('mode-' + m); b.setAttribute('aria-pressed', m === uiMode); b.disabled = !modeOk(m); b.innerHTML = svg(MODE_SVG[m]) + `<span>${T('md_' + m)}</span>`; }
   $('mode-info').innerHTML = modeInfo(); const r = $('cup-reset'); if (r) r.onclick = () => { cupQuit(); menuScene(); refreshMenu(); };
-  $('f-level').hidden = uiMode === 'time' || uiMode === 'day' || (uiMode === 'cup' && cupLive() && cup.r > 0); $('f-laps').hidden = !(uiMode === 'race' || uiMode === 'time'); $('f-lives').hidden = uiMode !== 'arena'; $('f-speed').hidden = uiMode === 'day'; $('tracks').hidden = !['race', 'elim', 'time'].includes(uiMode);
-  for (const l of LV) { const b = $('lv-' + l); b.textContent = T('lv_' + l); b.setAttribute('aria-pressed', l === levelSet); } for (const n of LIFE_CHOICES) $('lf-' + n).setAttribute('aria-pressed', n === livesSet);
+  $('f-level').hidden = uiMode === 'time' || uiMode === 'day' || (uiMode === 'cup' && cupLive() && cup.r > 0); $('f-laps').hidden = !(uiMode === 'race' || uiMode === 'time'); $('f-lives').hidden = $('f-cars').hidden = uiMode !== 'arena'; $('f-speed').hidden = uiMode === 'day'; $('tracks').hidden = !['race', 'elim', 'time'].includes(uiMode);
+  for (const l of LV) { const b = $('lv-' + l); b.textContent = T('lv_' + l); b.setAttribute('aria-pressed', l === levelSet); } for (const n of LIFE_CHOICES) $('lf-' + n).setAttribute('aria-pressed', n === livesSet); for (const n of CAR_CHOICES) $('cn-' + n).setAttribute('aria-pressed', n === carsSet);
   for (const k of SPEED_LIST) { const b = $('sp-' + k); b.textContent = T('sp_' + k); b.setAttribute('aria-pressed', k === speedSet); }
   $('garage-open').innerHTML = COIN + `<b>${wallet}</b><span>${T('garage')}</span>`; if (garageOpen) renderGarage(); $('profil-open').innerHTML = profBtn();
 }
 function setLevel(l) { if (!LV.includes(l)) return; levelSet = l; store('level', l); if (cup && !cup.r) { cup.lv = l; store('cup', cup); } refreshMenu(); }
 function pickSpeed(k) { if (!SPEED_LIST.includes(k)) return; speedSet = k; store('speed', k); refreshMenu(); }
 function setLives(n) { livesSet = n; store('lives', n); refreshMenu(); }
+function setCars(n) { carsSet = n; store('cars', n); menuScene(); refreshMenu(); }
 
 /* ---------- garage ---------- */
 const PART_SVG = { motor: '<path d="M7 8h7l3 3h3v7h-3l-2 2H8l-3-3H3v-5h2zM9 8V5M7 5h5M3 11v7"/>', tyres: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.500"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M18.400 5.600l-1.800 1.800M7.400 16.600l-1.800 1.800"/>', armor: '<path d="M12 3 4.500 6v5.500c0 4.500 3 7.800 7.500 9.500 4.500-1.700 7.500-5 7.500-9.500V6z"/><path d="M12 3v18"/>', turbo: '<path d="M13 2 5 13.500h6L10 22l9-12h-6.500z"/>' };
@@ -126,7 +127,7 @@ function drawLapChip(c, V, car, x, y, fs, ch) {
 }
 /* En haut à droite, à la place du classement : dans l'arène, les vies des autres ; en contre-la-montre, le chrono et l'écart avec le fantôme. */
 function drawArenaPanel(c, V, car, u) {
-  const O = cars.filter(o => o !== car).sort((a, b) => a.rank - b.rank), w = 104 * u, rh = 18 * u, top = 36 * u, h = top + 3 * rh + 6 * u, x = V.w - hudMargin(V, 1, h) - w, y = V.ins.t + 10; c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x, y, w, h, 12 * u); c.fill(); c.textBaseline = 'middle';
+  const O = cars.filter(o => o !== car).sort((a, b) => a.rank - b.rank), w = 104 * u, rh = (O.length > 3 ? 15 : 18) * u, top = 36 * u, h = top + O.length * rh + 6 * u, x = V.w - hudMargin(V, 1, h) - w, y = V.ins.t + 10; c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x, y, w, h, 12 * u); c.fill(); c.textBaseline = 'middle';
   const left = Math.max(0, SUDDEN - raceTime / SPD), t = sudden() ? '× 2' : Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'); c.font = `800 ${Math.round(23 * u)}px ${FONT}`; c.textAlign = 'center'; c.fillStyle = sudden() ? '#ff5b5b' : left < 15 ? '#ffd24a' : '#fff'; c.fillText(t, x + w / 2, y + top * .5 + 3 * u);
   O.forEach((o, i) => { const yy = y + top + rh * (i + .5); c.globalAlpha = o.out ? .4 : 1; c.fillStyle = o.color.css; c.beginPath(); c.arc(x + 17 * u, yy, 5 * u, 0, TAU); c.fill(); c.lineWidth = 1.4; c.strokeStyle = '#fff'; c.stroke(); if (o.out) { c.fillStyle = '#fff'; c.font = `800 ${Math.round(12 * u)}px ${FONT}`; c.textAlign = 'left'; c.fillText('K.-O.', x + 32 * u, yy + 1); } else for (let k = 0; k < LIVES; k++) heart(c, x + 38 * u + k * 15 * u, yy, 5.4 * u, k < o.lives); c.globalAlpha = 1; });
   V.top = y + h + (V.w > 560 ? 0 : 7 + w * WH / WW); return { x, y, w, h };

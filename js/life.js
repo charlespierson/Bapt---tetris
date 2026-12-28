@@ -151,8 +151,8 @@ function rampNear(tr, x, z) { return tr.ramps.some(r => { const dx = x - r.x, dz
 function respawnSpot(c, far) {
   const tr = track, N = tr.N; let j = c.prog, x = c.x, z = c.z, base = far || 0;
   if (tr.arena) {                                // dans l'arène : l'endroit le plus éloigné des autres
-    let best = -1; for (let k = 0; k < 14; k++) { const q = Math.floor(Math.random() * N), d = Math.min(...cars.map(o => o === c || o.dead > 0 && !o.carry ? 1e4 : Math.hypot((o.carry ? o.carry.p1.x : o.x) - tr.sx[q], (o.carry ? o.carry.p1.z : o.z) - tr.sz[q])), ...tr.bumpers.map(b => Math.hypot(b.x - tr.sx[q], b.z - tr.sz[q]) * 2), ...tr.ramps.map(b => Math.hypot(b.x - tr.sx[q], b.z - tr.sz[q]) * 1.6)); if (d > best) { best = d; j = q; } }
-    return { j, x: tr.sx[j], z: tr.sz[j], y: 0, a: Math.atan2(tr.LY.cz - tr.sz[j], tr.LY.cx - tr.sx[j]) };
+    const Y = tr.LY; let best = -1; for (let k = 0; k < 18; k++) { const t = Math.random() * TAU, f = .35 + Math.random() * .5, X = Y.cx + Math.cos(t) * Y.rx * f, Z = Y.cz + Math.sin(t) * Y.rz * f, d = Math.min(700, ...cars.map(o => o === c || o.dead > 0 && !o.carry ? 1e4 : Math.hypot((o.carry ? o.carry.p1.x : o.x) - X, (o.carry ? o.carry.p1.z : o.z) - Z)), ...tr.bumpers.map(b => (Math.hypot(b.x - X, b.z - Z) - b.r) * 3), ...tr.ramps.map(b => Math.hypot(b.x - X, b.z - Z) * 1.6)) + Math.random(); if (d > best) { best = d; x = X; z = Z; } }
+    j = nearestOn(tr, x, z).i; return { j, x, z, y: 0, a: Math.atan2(Y.cz - z, Y.cx - x) };
   } while (tr.noSpawn && tr.noSpawn[(c.prog - base + N) % N] && base < 400 + (far || 0)) base++;
   // la première place libre : au milieu, sur les côtés, sinon un peu plus en arrière
   search: for (let back = base; back < base + 60; back += 15) for (const w of spawnLats(tr, (c.prog - back + 2 * N) % N)) {

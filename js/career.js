@@ -90,9 +90,9 @@ function dayWon(D, me, pos) { return D.kind === 'time' ? me.laps.some(t => t <= 
 function dayReward() { const n = dayStreak() + 1; dayLog = { last: dayKey(), n }; store('day', dayLog); return 120 + 20 * Math.min(5, n - 1); }
 
 /* ---------- gains à la fin d'une course ---------- */
-const RANK_COINS = [40, 25, 15, 5];
+const RANK_COINS = [40, 25, 15, 5, 5, 5, 5, 5];
 function payout(me, pos, mode) {
-  const g = { rank: mode === 'cup' ? CUP_COINS[pos - 1] : mode === 'time' ? 0 : RANK_COINS[pos - 1], coins: me.coins * 2, figs: Math.round(me.score / 60), kos: MODE === 'arena' ? me.kos * 15 : 0, medal: 0 };
+  const g = { rank: mode === 'cup' ? CUP_COINS[pos - 1] : mode === 'time' ? 0 : RANK_COINS[pos - 1] + (MODE === 'arena' ? Math.max(0, cars.length - 4) * Math.max(0, 5 - pos) * 3 : 0), coins: me.coins * 2, figs: Math.round(me.score / 60), kos: MODE === 'arena' ? me.kos * 15 : 0, medal: 0 };
   if (mode === 'time' && me.laps.length) { const b = Math.min(...me.laps), was = medalOf(trackIdx, GHOST.first && GHOST.first.t), now = medalOf(trackIdx, b); g.medal = Math.max(0, now - was) * 40; g.now = now; }
   g.total = g.rank + g.coins + g.figs + g.kos + g.medal; return g;
 }
