@@ -201,25 +201,40 @@ function splitWing(g) {
 /* La peinture : les zones rouges de la texture prennent la couleur du joueur, en gardant leurs ombres et leurs reflets.
    0.62 est la luminosité habituelle de la peinture dans la texture : à cette valeur, on obtient exactement la couleur demandée. */
 const PAINT = [0xdb1a1d, 0x1c5fe6, 0xf7b400, 0x16a34f, 0xf26a08, 0x7430dc, 0xf552a4, 0x08b0ba];
-const PAINT_GLSL = `float film = 0.0, painted = 0.0;
+const PAINT_GLSL = `float film = 0.0, painted = 0.0, glazed = 0.0; vec3 pc = uPaint, pf = uFin;
 #ifdef USE_MAP
   vec4 texelColor = texture2D( map, vUv );
   vec3 tc = texelColor.rgb; float prel = (tc.r - max(tc.g, tc.b)) / max(tc.r, 0.001);
   float isPaint = smoothstep(0.45, 0.7, prel) * smoothstep(0.06, 0.16, tc.r);
-  texelColor.rgb = mix(tc, min(vec3(1.0), mix(vec3(tc.r), uPaint * (tc.r / 0.62), min(1.0, prel * 1.08))), isPaint);
+  #ifdef DUO
+  // chaque partie de la coque peut avoir sa couleur, coupée net comme avec du ruban de peintre
+  #ifndef COQUE
+  if (vLp.x > -30.5 || vLp.y < 35.5)
+  #endif
+  { float xs = vLp.x + (vLp.y - 20.0) * 0.45, xt = vLp.x - (vLp.y - 20.0) * 0.3;
+    if (uBz[3].a > 0.5 && xt < uBb.w) { pc = uBz[3].rgb; pf = uBf[3]; } if (uBz[0].a > 0.5 && xs > uBb.z) { pc = uBz[0].rgb; pf = uBf[0]; } if (uBz[2].a > 0.5 && vLp.y < uBb.y) { pc = uBz[2].rgb; pf = uBf[2]; } if (uBz[1].a > 0.5 && vLp.y > uBb.x) { pc = uBz[1].rgb; pf = uBf[1]; } }
+  #endif
+  texelColor.rgb = mix(tc, min(vec3(1.0), mix(vec3(tc.r), pc * (tc.r / 0.62), min(1.0, prel * 1.08))), isPaint);
   painted = isPaint;
-  // peinture changeante : la teinte glisse du violet au vert selon l'angle du regard
-  if (uFin.z > 0.0) { float nv = abs(dot(normalize(vNormal), normalize(vViewPosition))); vec3 flip = mix(vec3(0.05, 0.62, 0.55), mix(vec3(0.35, 0.12, 0.82), vec3(0.86, 0.16, 0.5), smoothstep(0.72, 1.0, nv)), smoothstep(0.35, 0.72, nv)); texelColor.rgb = mix(texelColor.rgb, flip * (tc.r / 0.62), isPaint); }
+  #ifdef DUO
+{ float lum = max(tc.r, max(tc.g, tc.b)), bare = 1.0 - isPaint, box = step(uBg.x, vLp.y) * step(uBg.y, vLp.x) * step(vLp.x, uBg.z), low = bare * step(vLp.y, uBb.y) * max(step(lum, 0.5), step(abs(vLp.x), 24.0));
+    if (uBz[2].a > 0.5) { texelColor.rgb = mix(texelColor.rgb, uBz[2].rgb * (0.75 + 0.5 * tc.g), low); painted = max(painted, low); }      // bas de caisse et bavettes, même en plastique
+    #ifndef COQUE
+    float tube = bare * box * smoothstep(0.09, 0.13, lum) * step(lum, 0.4); if (uBz[1].a > 0.5) { texelColor.rgb = mix(texelColor.rgb, uBz[1].rgb * (0.55 + 1.6 * tc.g), tube); painted = max(painted, tube); if (tube > 0.5) { pc = uBz[1].rgb; pf = uBf[1]; } }      // l'arceau du buggy
+    #endif
+    if (uBz[4].a > 0.5) { glazed = bare * box * (1.0 - smoothstep(uBg.w - 0.03, uBg.w + 0.02, lum)); texelColor.rgb = mix(texelColor.rgb, paintFx(uBf[4].z, uBz[4].rgb, vLp, 0.5) * (0.5 + 0.5 * tc.g), glazed); } }
+  #endif
+  if (pf.z > 0.5) texelColor.rgb = mix(texelColor.rgb, paintFx(pf.z, pc, vLp, abs(dot(normalize(vNormal), normalize(vViewPosition)))) * (tc.r / 0.62), isPaint);      // peintures à effet : voir paintFx
   #ifdef DECO
   // autocollant : projeté de dessus sur le capot et le toit, de côté sur les flancs
-  { vec4 dk = abs(vLn.y) > 0.55 ? texture2D(tDeco, vec2(vLp.x / 104.0 + 0.5, 0.75 + vLp.z / 144.0)) : abs(vLn.z) > 0.35 ? texture2D(tDeco, vec2(vLp.x / 104.0 + 0.5, clamp((vLp.y - 6.0) / 92.0, 0.0, 0.498))) : vec4(0.0); dk.rgb /= max(dk.a, 0.02); dk.a *= isPaint; texelColor.rgb = mix(texelColor.rgb, dk.rgb * (0.35 + 0.65 * tc.r / 0.62), dk.a); painted *= 1.0 - dk.a; }
+  { vec4 dk = abs(vLn.y) > 0.55 ? texture2D(tDeco, vec2(vLp.x / 104.0 + 0.5, 0.75 + vLp.z / 144.0)) : abs(vLn.z) > 0.35 ? texture2D(tDeco, vec2(vLp.x / 104.0 + 0.5, clamp((vLp.y - 6.0) / 92.0, 0.0, 0.498))) : vec4(0.0); dk.rgb /= max(dk.a, 0.02); dk.rgb = uInk[0] * dk.r + uInk[1] * dk.g + uInk[2] * dk.b; dk.a *= isPaint; texelColor.rgb = mix(texelColor.rgb, dk.rgb * (0.35 + 0.65 * tc.r / 0.62), dk.a); painted *= 1.0 - dk.a; }
   #endif
   #ifndef COQUE
   // ressorts jaunes d'origine : repeints à la couleur des amortisseurs montés
   if (uSpringK > 0.5) { float yel = (min(tc.r, tc.g) - tc.b) / max(tc.r, 0.001); texelColor.rgb = mix(texelColor.rgb, uSpring * (0.35 + 0.8 * tc.g), smoothstep(0.35, 0.6, yel) * step(tc.r * 0.55, tc.g) * smoothstep(0.1, 0.2, tc.r)); }
   #endif
   // chocs : autour de chaque bosse la peinture est arrachée ; usure : des rayures un peu partout ; boue : elle monte depuis le bas
-  float streak = fract(sin(dot(floor(vLp * vec3(0.42, 1.9, 1.9)), vec3(12.99, 78.23, 37.72))) * 43758.55), hurt = 0.0;
+  float streak = min(0.999, max(0.0, (grain3(vLp * vec3(0.17, 2.9, 2.9) + 7.3) * 0.62 + grain3(vLp * vec3(0.55, 1.25, 1.25) + 31.7) * 0.38 - 0.5) * 2.2 + 0.5)), hurt = 0.0;
   #ifndef NODENT
   for (int i = 0; i < 7; i++) { if (i >= uN) break; if (uD[i].w > 0.0) hurt = max(hurt, smoothstep(DENT_R * 1.05, DENT_R * 0.2, distance(vLp, uD[i].xyz) + (streak - 0.5) * 9.0) * min(1.0, 0.35 + uD[i].w / 7.0)); }
 #endif
@@ -244,7 +259,8 @@ const DUST = { value: new THREE.Vector4(.42, .34, .25, .42) };      // couleur e
 /* skin : la matière d'une carrosserie dont il faut reprendre la photo et la brillance (débris). */
 function paintMat(ci, from, wheel, skin) {
   const m = CARART.mat.clone(), V = (n, k) => Array.from({ length: DENTS }, (_, i) => from ? from[k].value[i].clone() : n === 4 ? new THREE.Vector4(0, 0, 0, 0) : new THREE.Vector3(0, 0, 0));
-  const u = m.userData.u = { uSolid: { value: 1 }, uPaint: { value: new THREE.Color(PAINT[ci]) }, uN: { value: from ? from.uN.value : 0 }, uD: { value: V(4, 'uD') }, uDn: { value: V(3, 'uDn') }, uWear: { value: from ? from.uWear.value.clone() : new THREE.Vector2(0, 0) }, uMud: { value: from ? from.uMud.value.clone() : new THREE.Color(0x6b4a2c) }, uDust: from ? from.uDust : DUST, uFin: { value: from ? from.uFin.value.clone() : new THREE.Vector3(-1, 0, 0) }, tDeco: { value: from ? from.tDeco.value : null }, uSpring: { value: from ? from.uSpring.value.clone() : new THREE.Color(0) }, uSpringK: { value: from ? from.uSpringK.value : 0 } };
+  const u = m.userData.u = { uSolid: { value: 1 }, uPaint: { value: new THREE.Color(PAINT[ci]) }, uN: { value: from ? from.uN.value : 0 }, uD: { value: V(4, 'uD') }, uDn: { value: V(3, 'uDn') }, uWear: { value: from ? from.uWear.value.clone() : new THREE.Vector2(0, 0) }, uMud: { value: from ? from.uMud.value.clone() : new THREE.Color(0x6b4a2c) }, uDust: from ? from.uDust : DUST, uFin: { value: from ? from.uFin.value.clone() : new THREE.Vector3(-1, 0, 0) }, tDeco: { value: from ? from.tDeco.value : null }, uSpring: { value: from ? from.uSpring.value.clone() : new THREE.Color(0) }, uSpringK: { value: from ? from.uSpringK.value : 0 },
+    uBz: from ? from.uBz : { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uBf: from ? from.uBf : { value: Array.from({ length: 5 }, () => new THREE.Vector3()) }, uBb: from ? from.uBb : { value: new THREE.Vector4() }, uBg: from ? from.uBg : { value: new THREE.Vector4() }, uInk: from ? from.uInk : { value: [0, 1, 2].map(() => new THREE.Color(0)) } };
   if (from) u.uPaint.value.copy(from.uPaint.value); if (skin) { m.map = skin.map; m.normalMap = skin.normalMap; m.roughnessMap = skin.roughnessMap; m.roughness = skin.roughness; m.side = skin.side; m.envMapIntensity = skin.envMapIntensity; m.color.copy(skin.color); m.defines = Object.assign({}, skin.defines); }
   if (wheel) { m.defines = Object.assign({}, m.defines, { NODENT: 1 }); m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); sh.vertexShader = 'varying vec3 vLp, vLn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLp = position; vLn = normal;'); paintFs(sh); }; return m; }      // les roues se salissent mais ne se bossellent pas
   m.onBeforeCompile = sh => {
@@ -253,8 +269,13 @@ function paintMat(ci, from, wheel, skin) {
   };
   return m;
 }
-const GRAIN_GLSL = `float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\nfloat grain3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(1.0, 0.0); return mix(mix(mix(h13(i), h13(i + e.xyy), f.x), mix(h13(i + e.yxy), h13(i + e.xxy), f.x), f.y), mix(mix(h13(i + e.yyx), h13(i + e.xyx), f.x), mix(h13(i + e.yxx), h13(i + e.xxx), f.x), f.y), f.z); }\n`;
-function paintFs(sh) { sh.fragmentShader = `#define DENT_R ${DENT_R.toFixed(1)}\nuniform vec3 uPaint, uMud, uFin, uSpring; uniform sampler2D tDeco; uniform vec4 uDust; uniform float uSolid, uSpringK; uniform int uN; uniform vec2 uWear; uniform vec4 uD[${DENTS}]; varying vec3 vLp, vLn;\n` + GRAIN_GLSL + sh.fragmentShader.replace('#include <map_fragment>', PAINT_GLSL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (uFin.x >= 0.0) roughnessFactor = mix(roughnessFactor, uFin.x, painted); roughnessFactor = mix(roughnessFactor, 0.96, min(1.0, film * 1.25));').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, uFin.y, painted * (1.0 - film));').replace('gl_FragColor.rgb = mbView(gl_FragColor.rgb);', 'gl_FragColor = vec4(mbView(gl_FragColor.rgb), uSolid > 0.5 ? 0.0 : gl_FragColor.a);'); }      // transparence nulle : l'appareil photo sait que c'est une voiture et la garde nette
+const GRAIN_GLSL = `float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\nfloat grain3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(1.0, 0.0); return mix(mix(mix(h13(i), h13(i + e.xyy), f.x), mix(h13(i + e.yxy), h13(i + e.xxy), f.x), f.y), mix(mix(h13(i + e.yyx), h13(i + e.xyx), f.x), mix(h13(i + e.yxx), h13(i + e.xxx), f.x), f.y), f.z); }
+// peintures à effet (z) : 1 violet et vert, 2 braise, 3 lagon, selon l'angle du regard ; 4 paillettes ; 5 galaxie ; 6 fluo (éclairé à part)
+vec3 paintFx(float z, vec3 c, vec3 p, float nv) { if (z < 0.5 || z > 5.5) return c; float a = smoothstep(0.35, 0.72, nv), b = smoothstep(0.72, 1.0, nv);
+  if (z < 1.5) return mix(vec3(0.05, 0.62, 0.55), mix(vec3(0.35, 0.12, 0.82), vec3(0.86, 0.16, 0.5), b), a); if (z < 2.5) return mix(vec3(0.95, 0.72, 0.12), mix(vec3(0.95, 0.3, 0.04), vec3(0.72, 0.03, 0.12), b), a); if (z < 3.5) return mix(vec3(0.42, 0.9, 0.3), mix(vec3(0.0, 0.68, 0.72), vec3(0.04, 0.2, 0.75), b), a);
+  if (z < 4.5) { vec3 q = p * 2.1, e = floor(q); float h = h13(e), g = h13(e + 7.0), d = 1.0 - smoothstep(0.18, 0.42, length(fract(q) - 0.5 - 0.4 * (vec3(g, h13(e + 3.0), h13(e + 11.0)) - 0.5))); return c * (0.78 + 0.3 * h * d) + mix(vec3(1.0), c, 0.35) * d * step(0.45, h) * pow(abs(sin(g * 40.0 + nv * 14.0)), 14.0) * 1.1; }
+  float n = grain3(p * 0.085) * 0.65 + grain3(p * 0.21) * 0.35, m = grain3(p * 0.12 + 9.0), s = step(0.955, h13(floor(p * 0.9))) * (1.0 - smoothstep(0.08, 0.34, length(fract(p * 0.9) - 0.5))) + step(0.985, h13(floor(p * 0.42) + 3.0)) * (1.0 - smoothstep(0.05, 0.3, length(fract(p * 0.42) - 0.5))); vec3 g = mix(vec3(0.03, 0.03, 0.12), mix(vec3(0.42, 0.08, 0.62), vec3(0.06, 0.34, 0.8), smoothstep(0.35, 0.65, m)), smoothstep(0.42, 0.7, n)); return g + vec3(1.0, 0.5, 0.75) * smoothstep(0.66, 0.85, n) * 0.6 + vec3(1.0, 0.97, 0.92) * s; }\n`;
+function paintFs(sh) { sh.fragmentShader = `#define DENT_R ${DENT_R.toFixed(1)}\nuniform vec3 uPaint, uMud, uFin, uSpring, uBf[5], uInk[3]; uniform vec4 uBz[5], uBb, uBg; uniform sampler2D tDeco; uniform vec4 uDust; uniform float uSolid, uSpringK; uniform int uN; uniform vec2 uWear; uniform vec4 uD[${DENTS}]; varying vec3 vLp, vLn;\n` + GRAIN_GLSL + sh.fragmentShader.replace('#include <map_fragment>', PAINT_GLSL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (pf.x >= 0.0) roughnessFactor = mix(roughnessFactor, pf.x, painted); roughnessFactor = mix(roughnessFactor, 0.12, glazed); roughnessFactor = mix(roughnessFactor, 0.96, min(1.0, film * 1.25));').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, pf.y, painted * (1.0 - film));\n #ifdef DUO\n metalnessFactor = mix(metalnessFactor, uBf[4].y, glazed);\n #endif\n').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.22 * step(5.5, pf.z) * painted * (1.0 - film);').replace('gl_FragColor.rgb = mbView(gl_FragColor.rgb);', 'gl_FragColor = vec4(mbView(gl_FragColor.rgb), uSolid > 0.5 ? 0.0 : gl_FragColor.a);'); }      // transparence nulle : l'appareil photo sait que c'est une voiture et la garde nette
 /* Un choc au point (px, pz) du sol : la tôle s'enfonce là, d'autant plus que le coup est fort. Un deuxième coup au même endroit creuse la même bosse. */
 function dentCar(c, px, pz, depth) {
   const v = c.vis; if (!v || !v.modelMat) return; const ca = Math.cos(c.a), sa = Math.sin(c.a), u = (px - c.x) * ca + (pz - c.z) * sa, w = (pz - c.z) * ca - (px - c.x) * sa, front = Math.abs(u) / CAR_HL > Math.abs(w) / CAR_HW;

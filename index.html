@@ -100,7 +100,12 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .g-note{grid-column:1/-1;color:var(--muted);font-size:13px;line-height:1.45;display:flex;flex-wrap:wrap;gap:4px 14px;padding:4px 2px} .g-note p{margin:0;flex:1 1 100%}
 #g-act{flex:none;display:flex;align-items:center;min-height:52px;padding:8px 18px max(10px,env(safe-area-inset-bottom,0px)) 18px;border-top:1px solid var(--line)} #g-act p{margin:0;font-size:16px} #g-act b{font-weight:600} .g-pr{display:inline-flex;align-items:center}
 #g-act .go{display:flex;align-items:center;justify-content:center;gap:16px}
-@media (orientation:portrait){ .split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,43fr) minmax(0,57fr)} .side{clip-path:polygon(0 20px,100% 0,100% 100%,0 100%);padding-top:16px} .cats{padding:10px 16px 8px} #g-items{padding:4px 14px 12px} #g-bars{padding:30px 16px 26px;gap:7px 14px} #g-act{padding-inline:16px} }
+@media (orientation:portrait){ .split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,43fr) minmax(0,57fr)} .side{clip-path:polygon(0 20px,100% 0,100% 100%,0 100%);padding-top:16px} .cats{padding:10px 16px 8px} .zones{padding:0 16px 8px} #g-items{padding:4px 14px 12px} #g-bars{padding:30px 16px 26px;gap:7px 14px} #g-act{padding-inline:16px} }
+/* couleurs, élément par élément */
+.zones{flex:none;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 18px 8px 34px} .zones::-webkit-scrollbar{display:none} .zones[hidden]{display:none}
+.zones button{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 13px;border:0;border-radius:20px;background:transparent;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--ink);font:600 15px var(--font);cursor:pointer} .zones button[aria-pressed="true"]{box-shadow:inset 0 0 0 3px var(--accent)}
+.zones i{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25),inset -3px -3px 5px rgba(0,0,0,.22),inset 3px 3px 5px rgba(255,255,255,.4)} .zones i.none{background:linear-gradient(135deg,transparent 45%,var(--muted) 45%,var(--muted) 55%,transparent 55%);box-shadow:inset 0 0 0 2px var(--muted)}
+#g-items.sw{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px} .sw .g-it{text-align:center;padding-bottom:7px} .sw .g-it canvas{aspect-ratio:1} .sw .g-it b{font-size:13px;padding:5px 5px 0} .sw .g-st{font-size:14px;padding:2px 4px 0}
 /* accueil : la voiture dans son décor, le logo et les plaques par-dessus */
 #menu{position:fixed;inset:0} #home{position:absolute;inset:0;pointer-events:none;box-sizing:border-box;padding:max(14px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(14px,env(safe-area-inset-bottom,0px)) max(26px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:clamp(6px,2vh,14px)} #home>*{pointer-events:auto}
 #logo{margin:0;line-height:0;align-self:flex-start;pointer-events:none!important} #logo svg{height:clamp(84px,30vh,190px);width:auto;max-width:86vw;filter:drop-shadow(0 5px 7px rgba(0,0,0,.35));overflow:visible}
@@ -259,7 +264,7 @@ ol.rank .face{margin:-3px 0}
 
 <div id="garage" class="split" hidden>
   <div id="g-view" class="view"><div class="g-top"><button type="button" class="tag" id="g-back"></button><span class="tag" id="g-purse"></span></div><div id="g-bars"></div></div>
-  <div id="g-side" class="side"><div id="g-cats" class="cats" role="tablist"></div><div id="g-items"></div><div id="g-act" aria-live="polite"></div></div>
+  <div id="g-side" class="side"><div id="g-cats" class="cats" role="tablist"></div><div id="g-zones" class="zones"></div><div id="g-items"></div><div id="g-act" aria-live="polite"></div></div>
 </div>
 <div class="overlay" id="profil" hidden><div class="panel"></div></div>
 <div id="toast" role="status"></div>
@@ -289,6 +294,7 @@ ol.rank .face{margin:-3px 0}
 <script src="js/foule.js"></script>
 <script src="js/career.js"></script>
 <script src="js/pieces.js"></script>
+<script src="js/formes.js"></script>
 <script src="js/garage.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="js/game.js"></script>

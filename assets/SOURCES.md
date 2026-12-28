@@ -33,5 +33,5 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 - Coques des voitures (`js/gens/coque_*.js`) : modèles 3D imaginaires générés par IA pour ce jeu (Higgsfield), puis allégés et repeints par `scripts/buggy/`. Aucune marque ni modèle réel.
 - Atelier (`garage/atelier.jpg`) : image générée par IA pour ce jeu (Higgsfield), étiquettes effacées.
 - Cartes des circuits (`pistes/*.jpg`) : photos prises dans le jeu.
-- Pneus, jantes, ailerons, moteurs, batteries, amortisseurs et pare-chocs : dessinés par `js/pieces.js`.
+- Pneus, jantes, ailerons, moteurs, batteries, amortisseurs, protections, peintures et décos : dessinés par `js/pieces.js`, `js/formes.js` et `js/world.js`.
 - Police Kanit (`fonts/`, et les quatre lettres en relief de `js/ko.js`) : licence SIL Open Font License 1.1, texte dans `fonts/OFL.txt`.
