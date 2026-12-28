@@ -19,11 +19,11 @@ function saveProf(p) { store('prof' + p, PROF[p]); if (p === 0) { NET.cr++; NET.
 
 /* Le profil du joueur qui pilote la voiture k, sur cet appareil ou à distance. */
 function cardOf(k) { if (!NET.on) return k < humans ? PROF[k] : null; const id = netSeatPeer(k); return !id ? null : id === NET.me ? PROF[0] : NET.cards.get(id) || null; }
-function seatName(k) { const C = cardOf(k); return C && C.n ? C.n : T('player') + ' ' + (NET.on ? CAR_COLORS[k][lang] : k + 1); }
+function seatName(k) { const C = cardOf(k); return C && C.n ? C.n : T('player') + ' ' + (NET.on ? colOf(k)[lang] : k + 1); }
 function seatFace(k) { const C = cardOf(k); return C && C.on ? C.f : ''; }
 function carName(c) { return c.pl ? seatName(c.id) + (NET.on && c.human ? ' (' + T('you') + ')' : '') : T('cpu') + ' ' + c.color[lang]; }
 /* Petite pastille devant un nom : la photo du joueur, ou la couleur de sa voiture. */
-function faceChip(k, f) { const css = CAR_COLORS[k].css; return f ? `<img class="face" alt="" src="${f}" style="border-color:${css}">` : `<span class="chip" style="background:${css}"></span>`; }
+function faceChip(k, f) { const css = colOf(k).css; return f ? `<img class="face" alt="" src="${f}" style="border-color:${css}">` : `<span class="chip" style="background:${css}"></span>`; }
 function carChip(c) { return faceChip(c.id, c.pl ? seatFace(c.id) : ''); }
 
 /* ---------- la tête sur ressort, au-dessus de la voiture ---------- */
@@ -32,7 +32,7 @@ const FACES = [null, null, null, null], _fu = new THREE.Vector3(), _fc = new THR
 function syncFace(c, dt) {
   const C = c.pl && gstate !== 'menu' ? cardOf(c.id) : null, ok = !!(C && C.on && C.f && C.g); let F = FACES[c.id]; if (!F) { if (!ok) return; F = FACES[c.id] = { T: null, f: '', h: '', on: false, vis: false, top: new THREE.Vector3(), tx: 0, tz: 0, vx: 0, vz: 0, s: 0, vs: 0, a: 0, sp: 0, vy: 0, hit: 0, yo: 0, yv: 0, ow: 0, t: c.id * 2.1 }; }
   if (!ok) { F.on = false; return; }
-  if (F.f !== C.f || F.h !== C.h) { F.f = C.f; F.h = C.h; F.on = false; if (F.T) F.T.dispose(); F.T = makeHead(C.f, C.g, C.h, c.id, T => { T.ready = true; }); if (F.T) F.T.body.position.y = COIL; }
+  if (F.f !== C.f || F.h !== C.h || F.col !== SEATP[c.id]) { F.f = C.f; F.h = C.h; F.col = SEATP[c.id]; F.on = false; if (F.T) F.T.dispose(); F.T = makeHead(C.f, C.g, C.h, c.id, T => { T.ready = true; }); if (F.T) F.T.body.position.y = COIL; }
   const T = F.T; F.on = !!(T && T.ready); if (!F.on) return; if (T.root.parent !== dynGroup) dynGroup.add(T.root); if (!(dt > 0)) return;
   const sp = c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a), yaw = clamp(wrapPi(c.a - F.a) / dt, -6, 6), acc = clamp((sp - F.sp) / dt, -2500, 2500), dv = clamp(c.vy - F.vy, -900, 900); F.a = c.a; F.sp = sp; F.vy = c.vy; F.t += dt;
   const wx = clamp(-acc * .00022, -.4, .4), wz = clamp(-yaw * sp * .00032, -.5, .5); if (c.hitT > F.hit + .05) { F.vx += rnd(9); F.vz += rnd(9); F.vs -= 1.6; F.yv += (Math.random() < .5 ? -1 : 1) * (7 + Math.random() * 13); F.ow = .55; } F.hit = c.hitT; F.vs -= dv * .0045; F.ow -= dt;
@@ -56,7 +56,7 @@ function placeFaces(V) {
 
 /* ---------- la fenêtre du profil : nom, photo prise à la caméra ou image choisie, puis recadrage ---------- */
 let profOpen = false, profP = 0, SHOT = null, shotN = 0; const PFW = 264, PFH = 336;
-function profBtn() { const C = PROF[0], two = !online && humans === 2; return (!two && C.f && C.on ? `<img class="face" alt="" src="${C.f}" style="border-color:${CAR_COLORS[0].css}">` : svg(FACE_SVG)) + `<b>${two ? T('pfNames') : C.n ? esc(C.n) : T('profil')}</b>`; }
+function profBtn() { const C = PROF[0], two = !online && humans === 2; return (!two && C.f && C.on ? `<img class="face" alt="" src="${C.f}" style="border-color:${colOf(0).css}">` : svg(FACE_SVG)) + `<b>${two ? T('pfNames') : C.n ? esc(C.n) : T('profil')}</b>`; }
 const BACK_SVG = '<path d="M9 14.500 4 9.500l5-5"/><path d="M4 9.500h10.500a5.250 5.250 0 0 1 0 10.500H11"/>';
 const FACE_SVG = '<circle cx="12" cy="8.500" r="4.500"/><path d="M3.500 21c.8-4.500 4.200-6.500 8.500-6.500s7.700 2 8.500 6.500"/>';
 Object.assign(TXT.fr, { pfNames: 'Noms et photos' }); Object.assign(TXT.en, { pfNames: 'Names and photos' });
@@ -101,11 +101,11 @@ function drawPic() {
   else if (!S && C.f && C.g) return; else if (!S && C.f) { const im = new Image(); im.onload = () => { if (!SHOT && PROF[profP].f === im.src) { x.drawImage(im, 0, 0, PFW, PFH); veil(x); } }; im.src = C.f; return; }
   else {      // pas encore de photo : une silhouette casquée sur son ressort
     x.strokeStyle = '#8f9bc4'; x.lineWidth = 7; x.lineCap = 'round'; for (let i = 0; i < 4; i++) { const y = PFH * .86 + i * 13; x.beginPath(); x.moveTo(PFW * .4, y + 8); x.lineTo(PFW * .6, y); x.stroke(); }
-    x.fillStyle = '#6f7ca8'; ovalPath(x, PFW / 2, PFH * .79, PFW * .29, PFH * .065); x.fill(); x.fillStyle = CAR_COLORS[profP].css; ovalPath(x, PFW / 2, PFH * .43, PFW * .335, PFH * .29); x.fill(); x.fillStyle = '#e9ecf5'; ovalPath(x, PFW / 2, PFH * .5, PFW * .235, PFH * .235); x.fill(); x.fillStyle = '#6f7ca8'; x.font = `800 ${PFW * .34}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', PFW / 2, PFH * .52); return;
+    x.fillStyle = '#6f7ca8'; ovalPath(x, PFW / 2, PFH * .79, PFW * .29, PFH * .065); x.fill(); x.fillStyle = colOf(profP).css; ovalPath(x, PFW / 2, PFH * .43, PFW * .335, PFH * .29); x.fill(); x.fillStyle = '#e9ecf5'; ovalPath(x, PFW / 2, PFH * .5, PFW * .235, PFH * .235); x.fill(); x.fillStyle = '#6f7ca8'; x.font = `800 ${PFW * .34}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', PFW / 2, PFH * .52); return;
   }
   veil(x);
 }
-function veil(x) { x.fillStyle = 'rgba(15,18,30,.62)'; x.beginPath(); x.rect(0, 0, PFW, PFH); x.ellipse(PFW / 2, PFH / 2, PFW * .46, PFH * .46, 0, 0, TAU, true); x.fill('evenodd'); x.lineWidth = 7; x.strokeStyle = CAR_COLORS[profP].css; ovalPath(x, PFW / 2, PFH / 2, PFW * .46, PFH * .46); x.stroke(); x.lineWidth = 2.5; x.strokeStyle = '#fff'; x.stroke(); }
+function veil(x) { x.fillStyle = 'rgba(15,18,30,.62)'; x.beginPath(); x.rect(0, 0, PFW, PFH); x.ellipse(PFW / 2, PFH / 2, PFW * .46, PFH * .46, 0, 0, TAU, true); x.fill('evenodd'); x.lineWidth = 7; x.strokeStyle = colOf(profP).css; ovalPath(x, PFW / 2, PFH / 2, PFW * .46, PFH * .46); x.stroke(); x.lineWidth = 2.5; x.strokeStyle = '#fff'; x.stroke(); }
 /* Dessine l'image source (vidéo ou photo) dans un cadre w × h, avec le décalage et le zoom choisis. */
 function putPic(x, src, w, h, S) {
   const sw = src.videoWidth || src.width, sh = src.videoHeight || src.height; if (!sw || !sh) return; const k = Math.max(PFW / sw, PFH / sh) * S.z, mx = Math.max(0, (sw * k - PFW) / 2), my = Math.max(0, (sh * k - PFH) / 2); S.x = clamp(S.x, -mx, mx); S.y = clamp(S.y, -my, my);

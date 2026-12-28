@@ -85,7 +85,7 @@ function buildSand(tr) {
     { vec2 w = vUv * 620.0; vec3 far = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vUv * 0.31 + 0.17).rgb; float l = dot(far, vec3(0.3333)) / 0.535, big = vz(w * 0.0036) * 0.6 + vz(w * 0.0091 + 7.0) * 0.4;
       diffuseColor.rgb *= clamp(l, 0.6, 1.4) * (0.86 + 0.26 * big);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.80, 0.70, 0.60), smoothstep(0.52, 0.80, vz(w * 0.0052 + 31.0)) * 0.5);      // sable humide, plus roux
-      float ruts = vz(vec2(vE * 0.085, w.x * 0.0016 + w.y * 0.0016)) * smoothstep(120.0, 260.0, vE) * smoothstep(900.0, 420.0, vE); diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(0.55, 0.85, ruts);      // traces de roues qui suivent l'ovale
+      float ruts = vz(vec2(vE * 0.05, w.x * 0.0016 + w.y * 0.0016)) * smoothstep(120.0, 260.0, vE) * smoothstep(900.0, 420.0, vE); diffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.55, 0.85, ruts) * smoothstep(0.42, 0.66, vz(w * 0.0044 + 13.0));      // traces de roues qui suivent l'ovale
       float ln = smoothstep(7.5, 5.5, abs(vE - 214.0 + (vz(w * 0.02) - 0.5) * 5.0)) * smoothstep(0.18, 0.55, vz(w * 0.06) * 0.65 + vz(w * 0.21) * 0.45); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.90, 0.84), ln * 0.75);      // craie
       diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.84) * mix(0.62, 1.0, smoothstep(10.0, 120.0, vE)); }
     #endif`).replace('#include <normal_fragment_maps>', SOIL_N);

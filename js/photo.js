@@ -4,21 +4,21 @@
    PHOTO.q : 2 = tout, 1 = sans ombres de contact ni flou de profondeur, 0 = dessin direct à l'écran (téléphones qui peinent). */
 const PHOTO = { q: 2, rt: null, ao: null, half: null, blur: null, glow: null, glow2: null, W: 0, H: 0, M: null, cam: null, scene: null, quad: null, frame: 0, ok: true };
 const PH_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-/* Profondeur d'un point de l'image. Le sol immense n'écrit pas la sienne : elle se calcule avec le rayon du regard. uL = 1 / focales puis distances mini et maxi ; uV = part verticale des axes de la caméra et sa hauteur. */
+/* Profondeur d'un point de l'image. Le sol immense n'écrit pas la sienne : elle se calcule avec le rayon du regard. uL = 1 / focales puis distances mini et maxi ; uV = part verticale des axes de la caméra et sa hauteur ; uO = décentrement de l'objectif. */
 const PH_EYE = `
-uniform sampler2D tD; uniform vec4 uL, uV, uRect; varying vec2 vUv;
+uniform sampler2D tD; uniform vec4 uL, uV, uRect; uniform vec2 uO; varying vec2 vUv;
 vec2 inView(vec2 uv) { return clamp(uv, uRect.xy + uPx, uRect.xy + uRect.zw - uPx); }
 vec2 ndc(vec2 uv) { return (uv - uRect.xy) / uRect.zw * 2.0 - 1.0; }
 float eye(vec2 uv) {
   float z = texture2D(tD, uv).x; if (z < 0.999999) return uL.z * uL.w / (uL.w - z * (uL.w - uL.z));
-  float y = dot(vec3(ndc(uv) * uL.xy, -1.0), uV.xyz); return y < -0.0002 ? min(uV.w / -y, uL.w) : uL.w;
+  float y = dot(vec3((ndc(uv) + uO) * uL.xy, -1.0), uV.xyz); return y < -0.0002 ? min(uV.w / -y, uL.w) : uL.w;
 }
-vec3 spot(vec2 uv) { float d = eye(uv); return vec3(ndc(uv) * uL.xy * d, -d); }`;
+vec3 spot(vec2 uv) { float d = eye(uv); return vec3((ndc(uv) + uO) * uL.xy * d, -d); }`;
 function photoMat(uniforms, fs, o) { return new THREE.ShaderMaterial(Object.assign({ uniforms, vertexShader: PH_VS, fragmentShader: fs, depthTest: false, depthWrite: false, extensions: { derivatives: true } }, o)); }
 function photoInit() {
   const S = PHOTO, v4 = () => ({ value: new THREE.Vector4() }), v2 = () => ({ value: new THREE.Vector2() }), t = () => ({ value: null }), f = v => ({ value: v });
   S.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); S.scene = new THREE.Scene(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2)); S.quad = new THREE.Mesh(g); S.quad.frustumCulled = false; S.scene.add(S.quad);
-  const U = S.U = { tD: t(), uL: v4(), uV: v4(), uRect: v4() }, eye = () => ({ tD: U.tD, uL: U.uL, uV: U.uV, uRect: U.uRect });
+  const U = S.U = { tD: t(), uL: v4(), uV: v4(), uRect: v4(), uO: v2() }, eye = () => ({ tD: U.tD, uL: U.uL, uV: U.uV, uRect: U.uRect, uO: U.uO });
   S.M = {
     // ombres de contact (canal rouge) et netteté (canal vert : 0,5 = net, moins = trop près, plus = trop loin)
     ao: photoMat(Object.assign(eye(), { uPx: v2(), uF: v4(), uT: f(0) }), 'uniform vec2 uPx; uniform vec4 uF; uniform float uT;' + PH_EYE + `
@@ -81,16 +81,16 @@ function photoSize() {
   S.rt = new THREE.WebGLMultisampleRenderTarget(W, H, Object.assign({}, o, { depthBuffer: true })); S.rt.samples = 4; S.rt.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); S.rt.scissorTest = true;
   S.ao = mk(2); S.half = mk(2); S.blur = mk(2); S.glow = mk(8); S.glow2 = mk(8); S.U.tD.value = S.rt.depthTexture;
 }
-const _pv = new THREE.Matrix4();
+const _pv = new THREE.Matrix4(), worldScene = () => scene;
 function photoPass(mat, to) { PHOTO.quad.material = mat; renderer.setRenderTarget(to || null); renderer.render(PHOTO.scene, PHOTO.cam); }
 /* Dessine une vue. V : la vue ; R : son rectangle à l'écran (unités de l'interface, origine en bas). */
 function photoView(V, X, Y, W, H) {
-  const S = PHOTO, r = renderer.getPixelRatio(), cam = V.cam; if (!S.q || !S.ok || !renderer.capabilities.isWebGL2) { renderer.render(scene, cam); return; }
+  const S = PHOTO, r = renderer.getPixelRatio(), cam = V.cam, scene = V.scene || worldScene(); if (!S.q || !S.ok || !renderer.capabilities.isWebGL2) { renderer.render(scene, cam); return; }
   try { if (!S.M) photoInit(); photoSize(); } catch (e) { S.ok = false; renderer.setRenderTarget(null); renderer.render(scene, cam); return; }
-  const w = Math.round(W * r), h = Math.round(H * r), x = Math.round(X * r), y = Math.round(Y * r), M = S.M, U = S.U, th = track.def.theme.photo || {}, full = S.q > 1;
+  const w = Math.round(W * r), h = Math.round(H * r), x = Math.round(X * r), y = Math.round(Y * r), M = S.M, U = S.U, th = V.photo || track.def.theme.photo || {}, full = S.q > 1;
   S.rt.viewport.set(x, y, w, h); S.rt.scissor.set(x, y, w, h); renderer.setRenderTarget(S.rt); renderer.render(scene, cam); const e = cam.matrixWorld.elements, P = cam.projectionMatrix.elements;
   // les vues sont calculées sur toute l'image : chacune n'occupe que son rectangle
-  U.uRect.value.set(x / S.W, y / S.H, w / S.W, h / S.H); U.uL.value.set(1 / P[0], 1 / P[5], cam.near, cam.far); U.uV.value.set(e[1], e[5], e[9], Math.max(e[13], 1)); const rect = (t, d) => { t.viewport.set(x / d, y / d, w / d, h / d); t.scissor.set(x / d, y / d, w / d, h / d); t.scissorTest = true; };
+  U.uRect.value.set(x / S.W, y / S.H, w / S.W, h / S.H); U.uL.value.set(1 / P[0], 1 / P[5], cam.near, cam.far); U.uO.value.set(P[8], P[9]); U.uV.value.set(e[1], e[5], e[9], Math.max(e[13], 1)); const rect = (t, d) => { t.viewport.set(x / d, y / d, w / d, h / d); t.scissor.set(x / d, y / d, w / d, h / d); t.scissorTest = true; };
   // le triangle plein écran doit tomber sur ce rectangle de l'image de travail
   const uv = S.quad.geometry.attributes.uv, a = U.uRect.value; uv.setXY(0, a.x, a.y); uv.setXY(1, a.x + 2 * a.z, a.y); uv.setXY(2, a.x, a.y + 2 * a.w); uv.needsUpdate = true;
   if (full) { const f = V.focus || [150, 900, 1, 1]; rect(S.ao, 2); M.ao.uniforms.uPx.value.set(2 / S.W, 2 / S.H); M.ao.uniforms.uF.value.set(f[0], f[1], f[2], f[3]); photoPass(M.ao, S.ao); }

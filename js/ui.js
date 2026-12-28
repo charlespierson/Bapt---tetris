@@ -2,7 +2,7 @@
 /* Interface : écrans des joueurs (un seul, ou deux face à face), commandes, affichage, réglages par joueur, langue, boucle principale. */
 const glCanvas = document.getElementById('gl'), hud = document.getElementById('hud'), hctx = hud.getContext('2d');
 const $ = id => document.getElementById(id);
-const FONT = '"Outfit",system-ui,sans-serif';
+const FONT = '"Kanit",system-ui,sans-serif';
 const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const ITEM_COL = { recharge: '#12b5f5', missile: '#e5383b', oil: '#30323c', mine: '#565c6b', shield: '#1fb7b0', shock: '#a04be0', jam: '#7a3bdc', battery: '#c2452a', hand: '#d98a4a' };
 const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', birds: '#dfe9ff', gulls: '#dfe9ff', crows: '#dfe9ff', near: '#ffe08a', tow: '#9fe8ff', shower: '#9fe0ff', legs: '#7dffb0', ouch: '#ff8a5b', swing: '#ff8a5b', fall: '#ff8a5b', wing: '#ff8a5b', shell: '#ff8a5b', wheel: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff', cart: '#ff8a5b', rock: '#ff8a5b', spray: '#9fe0ff', tide: '#9fe0ff', sent: '#c79bff', p_jam: '#c79bff', p_battery: '#ff8a5b', p_hand: '#ffcf9a', danger: '#ff5b5b', elim: '#ff5b5b', ko: '#7dffb0', life: '#ff8a5b', record: '#ffd24a', flop: '#ff8a5b', gift: '#4be08a', giftShell: '#4be08a', giftNew: '#4be08a', giftGauge: '#4fd8ff' };
@@ -343,7 +343,7 @@ function settingsRows(p) {
 }
 function setupCard(p) {
   const small = humans === 2 && CH / 2 < 250;
-  return `<div class="card"><div class="chead"><span class="dot" style="background:${CAR_COLORS[p].css}"></span>${PROF[p].f && PROF[p].on ? faceChip(p, PROF[p].f) : ''}<b>${esc(seatName(p))}</b><button type="button" class="ghost mini" data-act="profil" data-p="${p}">${T('profil')}</button><button type="button" class="link" data-act="menu">‹ ${T('menu')}</button></div>
+  return `<div class="card"><div class="chead"><span class="dot" style="background:${colOf(p).css}"></span>${PROF[p].f && PROF[p].on ? faceChip(p, PROF[p].f) : ''}<b>${esc(seatName(p))}</b><button type="button" class="ghost mini" data-act="profil" data-p="${p}">${T('profil')}</button><button type="button" class="link" data-act="menu">‹ ${T('menu')}</button></div>
     <div class="fields">${settingsRows(p)}</div>
     <button type="button" class="go${READY[p] ? ' on' : ''}" data-p="${p}" data-act="ready">${READY[p] ? T('readyOk') : T('ready')}</button>
     ${READY[p] && humans === 2 && !READY[1 - p] ? `<div class="wait">${T('waiting')}</div>` : small ? `<div class="wait">${T('tall')}</div>` : ''}</div>`;
@@ -351,10 +351,10 @@ function setupCard(p) {
 /* Salon d'une partie en ligne : le code à donner, les quatre places, le décor (choisi par l'hôte), mes commandes, et le bouton Prêt. */
 function lobbyCard() {
   const me = NET.seat, rd = netIsReady(me);
-  const rows = netSeats().map(k => { const taken = netSeatTaken(k), col = CAR_COLORS[k]; return `<li${k === me ? ' class="me"' : ''}>${faceChip(k, taken ? seatFace(k) : '')}<span class="who">${taken ? esc(seatName(k)) + (k === me ? ' (' + T('you') + ')' : '') + (netSeatHost(k) ? ' · ' + T('hostTag') : '') : T('cpu') + ' ' + col[lang]}${taken ? `<i class="vo" data-vo="${k}">${svg(MIC_SVG)}</i>` : ''}</span>${k === me ? `<button type="button" class="ghost mini" data-act="profil" data-p="0">${T('edit')}</button>` : ''}<span class="time">${taken ? (netIsReady(k) ? T('readyOk') : '…') : ''}</span></li>`; }).join('');
+  const rows = netSeats().map(k => { const taken = netSeatTaken(k), col = colOf(k); return `<li${k === me ? ' class="me"' : ''}>${faceChip(k, taken ? seatFace(k) : '')}<span class="who">${taken ? esc(seatName(k)) + (k === me ? ' (' + T('you') + ')' : '') + (netSeatHost(k) ? ' · ' + T('hostTag') : '') : T('cpu') + ' ' + col[lang]}${taken ? `<i class="vo" data-vo="${k}">${svg(MIC_SVG)}</i>` : ''}</span>${k === me ? `<button type="button" class="ghost mini" data-act="profil" data-p="0">${T('edit')}</button>` : ''}<span class="time">${taken ? (netIsReady(k) ? T('readyOk') : '…') : ''}</span></li>`; }).join('');
   const hs = NET.hs, seg = (f, L, name) => NET.host ? `<div class="seg">${L.map(v => `<button type="button" data-act="on-set" data-f="${f}" data-v="${v}" aria-pressed="${v === hs[f]}">${name(v)}</button>`).join('')}</div>` : `<b>${name(hs[f])}</b>`, fld = (k, f, L, name) => `<div class="field${f === 'tr' || f === 'm' ? ' wide' : ''}"><div class="label">${T(k)}</div>${seg(f, L, name)}</div>`;
   const rules = fld('mode', 'm', NET_MODES, m => T('md_' + m)) + fld('speed', 'sp', SPEED_LIST, k => T('sp_' + k)) + (hs.m === 'arena' ? fld('ncars', 'np', CAR_CHOICES, n => n) + fld('lives', 'lf', LIFE_CHOICES, n => n) : fld('decor', 'tr', TRACK_ORDER, i => TRACKS[i].def.name[lang])) + (hs.m === 'race' ? fld('laps', 'lp', LAP_CHOICES, n => n) : '') + fld('level', 'df', LV, l => T('lv_' + l));
-  return `<div class="card lobbycard"><div class="chead"><span class="dot" style="background:${CAR_COLORS[me].css}"></span><b>${T('onTitle')}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div>
+  return `<div class="card lobbycard"><div class="chead"><span class="dot" style="background:${colOf(me).css}"></span><b>${T('onTitle')}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div>
     <div class="lobby"><div class="lcol">
       <div class="codebox"><span class="label">${T('onCode')}</span><b class="code">${NET.code}</b><button type="button" class="ghost mini" data-act="on-copy">${T('onCopy')}</button></div>
       <div class="wait left${NET.link && !NET.badV && !NET.msg ? '' : ' bad'}">${!NET.link ? T('onUnlink') : NET.msg ? NET.msg : NET.badV ? T('onBadV') : T('onShare') + (NET.host ? ' ' + T('onKeep') : '')}</div>
@@ -388,23 +388,20 @@ function applyLang() {
   $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); TRACKS.forEach(tr => { if (tr.label) tr.label.textContent = tr.def.name[lang]; }); refreshMenu();
 }
 function refreshPlayers() {
-  $('pl-1').setAttribute('aria-pressed', !online && humans === 1); $('pl-2').setAttribute('aria-pressed', !online && humans === 2); $('pl-on').setAttribute('aria-pressed', online);
   $('row-next').hidden = online; $('row-online').hidden = !online; $('on-hint').hidden = !online; if (!online) onMsg(''); if (!modeOk(uiMode)) setMode('race'); else refreshMenu();
 }
 function onMsg(txt) { const el = $('on-msg'); el.textContent = txt; el.hidden = !txt; }
 function setTrack(i) { if (trackIdx === i || !TRACKS[i]) return; trackIdx = i; track = TRACKS[i]; [...$('tracks').children].forEach(el => el.setAttribute('aria-pressed', el.id === 'track-' + i)); loadTheme(i); loadTrackWorld(track); }
-function paintThumb(tr) { if (!tr.thumb) return; const x = tr.thumb.getContext('2d'); x.setTransform(tr.thumb.width / WW, 0, 0, tr.thumb.height / WH, 0, 0); paintMini(x, tr, false); }
 function buildTrackButtons() {
   const box = $('tracks');
   TRACK_ORDER.forEach(i => {
     const tr = TRACKS[i], b = document.createElement('button'); b.type = 'button'; b.id = 'track-' + i; b.setAttribute('aria-pressed', i === trackIdx);
-    const cv = document.createElement('canvas'); cv.width = 324; cv.height = 180; tr.thumb = cv; paintThumb(tr);
-    const s = document.createElement('span'); s.textContent = tr.def.name[lang]; tr.label = s; b.append(cv, s);
+    const im = new Image(); im.alt = ''; im.decoding = 'async'; im.src = 'assets/pistes/' + tr.def.key + '.jpg'; const s = document.createElement('span'); s.textContent = tr.def.name[lang]; tr.label = s; b.append(im, s);
     b.onclick = () => { if (trackPick === i && trackIdx === i) return; trackPick = i; menuScene(); refreshMenu(); };
     box.appendChild(b);
   });
 }
-function toMenu() { if (NET.tx) netLeave(); clearTouches(); topbar.hidden = true; menu.hidden = false; menuScene(); refreshMenu(); renderCards(null); }
+function toMenu() { if (NET.tx) netLeave(); clearTouches(); topbar.hidden = true; menu.hidden = false; showPrep(false); menuScene(); refreshMenu(); renderCards(null); }
 function toSetup() {
   if (NET.tx) netLeave();
   clearTouches(); menu.hidden = true; topbar.hidden = true; READY[0] = READY[1] = false; setShadowSize(humans === 2 ? 1024 : 2048); prepare();
@@ -430,7 +427,7 @@ function onlineLobby() {                          // salon : les voitures sont s
 }
 function onlineGo() { closeProfil(); clearTouches(); applyHost(NET.hs); startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
 function onlineWait() { clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; if (gstate !== 'menu') menuScene(); renderCards('wait'); }
-function onlineClosed(why) { const code = NET.code; toMenu(); online = true; refreshPlayers(); onMsg(Tn('e_' + why, { c: code || lastCode })); if (code) lastCode = code; }
+function onlineClosed(why) { const code = NET.code; toMenu(); openPrep(1, true); onMsg(Tn('e_' + why, { c: code || lastCode })); if (code) lastCode = code; }
 function onlineStep(s) { lastCode = NET.code; onMsg(Tn('s_' + s, { c: NET.code })); }
 let lastCode = '';
 
@@ -446,13 +443,13 @@ for (const p of [0, 1]) $('card' + p).addEventListener('click', e => {
 });
 $('card0').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('more')) setOpen = e.target.open; }, true);
 for (const m of UMODES) $('mode-' + m).onclick = () => setMode(m);
-for (const l of LV) $('lv-' + l).onclick = () => setLevel(l); for (const n of LIFE_CHOICES) $('lf-' + n).onclick = () => setLives(n); for (const n of CAR_CHOICES) $('cn-' + n).onclick = () => setCars(n); for (const k of SPEED_LIST) $('sp-' + k).onclick = () => pickSpeed(k); $('garage-open').onclick = openGarage;
+for (const l of LV) $('lv-' + l).onclick = () => setLevel(l); for (const n of LIFE_CHOICES) $('lf-' + n).onclick = () => setLives(n); for (const n of CAR_CHOICES) $('cn-' + n).onclick = () => setCars(n); for (const k of SPEED_LIST) $('sp-' + k).onclick = () => pickSpeed(k); $('garage-open').onclick = () => { initAudio(); openGarage(); }; stageInput();
 for (const n of LAP_CHOICES) $('laps-' + n).onclick = () => setLaps(n);
 setLaps(lapsSet);
 $('profil-open').onclick = () => openProfil(0); $('mic').onclick = voxToggle; $('next').onclick = toSetup; $('quit').onclick = toMenu;
 $('snd').onclick = () => { setSound(!soundOn); $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); };
-$('pl-1').onclick = () => { if (NET.tx) { netLeave(); onMsg(''); } humans = 1; online = false; refreshPlayers(); }; $('pl-2').onclick = () => { if (NET.tx) { netLeave(); onMsg(''); } humans = 2; online = false; refreshPlayers(); };
-$('pl-on').onclick = () => { humans = 1; online = true; refreshPlayers(); };
+$('pl-1').onclick = () => openPrep(1, false); $('pl-2').onclick = () => openPrep(2, false); homeInput();
+$('pl-on').onclick = () => openPrep(1, true);
 $('on-create').onclick = () => { initAudio(); onMsg(T('onConnecting')); netCreate(); };
 /* Le code tapé ou collé, remis au propre ; le bouton « Rejoindre » apparaît au-dessus dès qu'il est complet. */
 function codeTyped() { return $('on-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[I1]/g, 'L').slice(0, 5); }
@@ -468,6 +465,7 @@ for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { l
 let lastTs = 0, simAcc = 0;
 function frame(ts) {
   const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; if (slowT > 0) slowT -= dt; simAcc += dt * (slowT > 0 ? .3 : 1) * SPD; const sdt = dt * SPD, most = Math.ceil(8 * SPD);
+  if (garageOpen && webglOk) { netFrame(dt); hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH); engineSound([], false); stageFrame(dt); simAcc = 0; requestAnimationFrame(frame); return; }
   netFrame(dt); if (NET.dirty) { NET.dirty = false; if (cardKind === 'lobby' || cardKind === 'wait') renderCards(cardKind); }
   let n = 0; while (simAcc >= STEP && n < most) { update(STEP); simAcc -= STEP; n++; } if (n === most) simAcc = 0;
   for (const c of cars) { syncCar(c, sdt, simTime); syncFace(c, dt); }
@@ -476,7 +474,7 @@ function frame(ts) {
   pvFrame(dt);
   for (const V of views) {
     const car = V.p >= 0 ? viewCar(V) : null; if (car !== V.seen) { V.seen = car; V.snap = true; }
-    if (car) { input[V.p].assist = PSET[V.p].assist !== 'off'; placeCamera(V, car, PSET[V.p].cam, sdt, V.snap); V.snap = false; if (shake > 0) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else overviewCamera(V, simTime);
+    if (car) { input[V.p].assist = PSET[V.p].assist !== 'off'; placeCamera(V, car, PSET[V.p].cam, sdt, V.snap); V.snap = false; if (shake > 0) { V.cam.position.x += rnd(9); V.cam.position.y += rnd(6); V.cam.position.z += rnd(9); } } else heroCamera(V, dt);
     renderView(V, CH, !!car && car.gauge >= .995);
     if (car) drawViewHud(V);
   }
@@ -507,7 +505,7 @@ function loadTheme(i) {
   for (const [kind, file] of [['road', 'road.jpg'], ['sky', 'sky.jpg'], ['env', 'env.jpg'], ['props', 'props.webp']].concat((tr.def.extra || []).map(k => [k, k + '.jpg']))) loadImg(kind, i, file, apply);
 }
 function loadImages() {
-  TRACKS.forEach((tr, i) => loadImg('ground', i, 'ground.jpg', () => { paintThumb(tr); if (tr === track) refreshTextures(tr); }));
+  TRACKS.forEach((tr, i) => loadImg('ground', i, 'ground.jpg', () => { if (tr === track) refreshTextures(tr); }));
   loadTheme(trackIdx); loadImg('wood', 4, 'wood.jpg', () => refreshTextures(track)); loadImg('road', 3, 'road.jpg', () => refreshTextures(track));
   loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); });
 }
@@ -516,7 +514,7 @@ try { initWorld(glCanvas); } catch (e) { webglOk = false; }
 if (webglOk) {
   buildTrackButtons(); loadTrackWorld(track); menuScene(); refreshPlayers(); applyLang(); setGfx(gfx, true); loadImages();
   addEventListener('resize', resize); requestAnimationFrame(frame);
-} else { applyLang(); $('next').disabled = true; document.querySelector('#menu .help').textContent = T('nogl'); }
+} else { applyLang(); $('next').disabled = true; $('nogl').textContent = T('nogl'); $('nogl').hidden = false; }
 
 /* ---------- appli installable : copie locale du jeu, bouton d'installation (Android), indication pour iPhone ---------- */
 let isTop = false, installEvt = null; try { isTop = window.top === window.self; } catch (e) {}

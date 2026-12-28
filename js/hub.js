@@ -8,7 +8,7 @@ const TXT = {
     cupNext: 'Course {a} sur {b} : {t}', cupPts: '{p} points, {r}', cupNew: 'Première course : {t}', cupReset: 'Recommencer', record: 'Record', noRecord: 'Pas encore de record ici.', medals: 'or {a}, argent {b}, bronze {c}',
     dayGoal: 'Objectif', dayPrize: 'À gagner : {n} pièces', dayDone: 'Réussi aujourd\'hui ✓ Tu peux y rejouer pour le plaisir.', dayStreak: '{n} jours de suite', dayOk: 'Défi réussi !', dayKo: 'Défi manqué',
     g_win: 'gagne la course ({l})', g_elim: 'sois la dernière voiture en piste en Élimination', g_arena: 'gagne dans l\'arène (vies au départ : {n})', g_time: 'fais un tour en moins de {n} s', g_tricks: 'marque {n} points de figures en une course', g_pranks: 'gagne une course où les caisses ne donnent presque que des farces', g_coins: 'ramasse {n} pièces en une course', g_kos: 'mets {n} voitures K.-O. dans l\'arène',
-    p_motor: 'Moteur', p_tyres: 'Pneus', p_armor: 'Blindage', p_turbo: 'Turbo', e_motor: 'accélère plus fort', e_tyres: 'accrochent mieux', e_armor: 'encaisse les chocs', e_turbo: 'recharge plus vite', max: 'Au maximum', garageHint: 'Tu gagnes des pièces avec ta place, les pièces d\'or ramassées sur la piste, les figures et les K.-O. Les améliorations comptent quand tu joues seul. À deux et en ligne, toutes les voitures sont égales.', trophies: 'Trophées',
+    garageHint: 'Tu gagnes des pièces d\'or avec ta place, celles ramassées sur la piste, les figures et les K.-O. Les effets comptent quand tu joues seul. À deux et en ligne, tout le monde voit ta voiture, mais toutes roulent pareil.', g_stock: 'De série', g_style: 'Pour le style', g_p: 'Puissance', g_h: 'Route', g_l: 'Terre', g_grip: 'Adhérence', g_a: 'Dégâts', g_b: 'Boost', g_w: 'Appui', g_s: 'Confort', g_on: 'Montée', g_mine: 'À toi', g_buy: 'Acheter', g_short: 'Il te manque {n} pièces d\'or', g_done: 'C\'est monté !', trophies: 'Trophées',
     gains: 'Gains', gn_rank: 'place', gn_coins: 'ramassées', gn_figs: 'figures', gn_kos: 'K.-O.', gn_medal: 'médaille', gn_day: 'défi', nextRace: 'Course suivante', newCup: 'Nouveau championnat', cupEnd: 'Classement final', champion: 'Champion !', bestLap: 'Meilleur tour', newRecord: 'Nouveau record !', lapN: 'Tour {n}', outLap: 'éliminé au tour {n}', winner: 'vainqueur', lastOne: 'Dernier en piste !', medal1: 'Médaille de bronze', medal2: 'Médaille d\'argent', medal3: 'Médaille d\'or', pts: 'pts', points: 'points',
     n_outElim: '{c} : éliminé !', n_outArena: '{c} : hors combat !', n_sudden: 'Mort subite : chocs doublés !', outMe: 'Éliminé. Tu regardes : {c}', gapGhost: 'Écart', now: 'Tour',
     m_cart: 'Caddie !', m_rock: 'Rocher !', m_spray: 'Arrosé ! +8 %', m_tide: 'Marée haute !', m_sent: 'Farce envoyée !', m_noTarget: 'Personne à viser', m_p_jam: 'Commandes inversées !', m_p_battery: 'Pile vide !', m_p_hand: 'La main géante !', m_danger: 'Dernier : tu vas être éliminé !', m_elim: 'Éliminé !', m_ko: 'K.-O. !', m_life: 'Une vie en moins !', m_record: 'Nouveau record !', m_flop: 'Raté !',
@@ -21,7 +21,7 @@ const TXT = {
     cupNext: 'Race {a} of {b}: {t}', cupPts: '{p} points, {r}', cupNew: 'First race: {t}', cupReset: 'Start over', record: 'Record', noRecord: 'No record here yet.', medals: 'gold {a}, silver {b}, bronze {c}',
     dayGoal: 'Goal', dayPrize: 'Prize: {n} coins', dayDone: 'Done today ✓ You can replay it for fun.', dayStreak: '{n} days in a row', dayOk: 'Challenge complete!', dayKo: 'Challenge failed',
     g_win: 'win the race ({l})', g_elim: 'be the last car on track in Knockout', g_arena: 'win in the arena (starting lives: {n})', g_time: 'do a lap in under {n} s', g_tricks: 'score {n} trick points in one race', g_pranks: 'win a race where crates give almost nothing but pranks', g_coins: 'pick up {n} coins in one race', g_kos: 'wreck {n} cars in the arena',
-    p_motor: 'Engine', p_tyres: 'Tyres', p_armor: 'Armour', p_turbo: 'Turbo', e_motor: 'stronger acceleration', e_tyres: 'better grip', e_armor: 'absorbs hits', e_turbo: 'recharges faster', max: 'Maxed out', garageHint: 'You earn coins from your finishing place, gold coins on the track, tricks and knockouts. Upgrades count when you play solo. With two players and online, all cars are equal.', trophies: 'Trophies',
+    garageHint: 'You earn gold coins from your finishing place, coins picked up on the track, tricks and knockouts. Effects count when you play solo. With two players and online, everyone sees your car but all cars drive the same.', g_stock: 'Stock', g_style: 'Just for looks', g_p: 'Power', g_h: 'Tarmac', g_l: 'Dirt', g_grip: 'Grip', g_a: 'Damage', g_b: 'Boost', g_w: 'Downforce', g_s: 'Comfort', g_on: 'Fitted', g_mine: 'Yours', g_buy: 'Buy', g_short: 'You need {n} more coins', g_done: 'Fitted!', trophies: 'Trophies',
     gains: 'Earnings', gn_rank: 'place', gn_coins: 'picked up', gn_figs: 'tricks', gn_kos: 'KOs', gn_medal: 'medal', gn_day: 'challenge', nextRace: 'Next race', newCup: 'New championship', cupEnd: 'Final standings', champion: 'Champion!', bestLap: 'Best lap', newRecord: 'New record!', lapN: 'Lap {n}', outLap: 'out on lap {n}', winner: 'winner', lastOne: 'Last one standing!', medal1: 'Bronze medal', medal2: 'Silver medal', medal3: 'Gold medal', pts: 'pts', points: 'points',
     n_outElim: '{c} is out!', n_outArena: '{c} is wrecked for good!', n_sudden: 'Sudden death: double damage!', outMe: 'Out. Watching: {c}', gapGhost: 'Gap', now: 'Lap',
     m_cart: 'Trolley!', m_rock: 'Boulder!', m_spray: 'Soaked! +8%', m_tide: 'High tide!', m_sent: 'Prank sent!', m_noTarget: 'Nobody to target', m_p_jam: 'Controls reversed!', m_p_battery: 'Battery dead!', m_p_hand: 'The giant hand!', m_danger: 'Last place: about to be knocked out!', m_elim: 'Knocked out!', m_ko: 'K.O.!', m_life: 'One life down!', m_record: 'New record!', m_flop: 'Missed it!',
@@ -45,7 +45,7 @@ const cupLive = () => !!cup && cup.r < TRACK_ORDER.length;
 function modeOk(m) { return NET_MODES.includes(m) || (!online && humans !== 2); }
 function menuTrack() { return uiMode === 'arena' ? ARENA_I : uiMode === 'cup' ? TRACK_ORDER[cupLive() ? cup.r : 0] : uiMode === 'day' ? dailyOf(dayKey()).tr : trackPick; }
 /* Derrière le menu : le décor du mode choisi, avec quatre ordinateurs. */
-function menuScene() { const i = menuTrack(); setTrack(i); MODE = i === ARENA_I ? 'arena' : 'race'; setSpeed('normal'); farcesOnly = false; AIK = 1; LEVEL = 'normal'; LAPS = lapsSet; ARN = carsSet; startRace(0, 'menu'); }
+function menuScene() { const i = menuTrack(); setTrack(i); MODE = i === ARENA_I ? 'arena' : 'race'; setSpeed('normal'); farcesOnly = false; AIK = 1; LEVEL = 'normal'; LAPS = lapsSet; ARN = carsSet; startRace(0, 'menu'); parkHero(); }
 /* Prépare le moteur pour la partie choisie dans le menu. */
 function prepare() {
   if (!modeOk(uiMode)) uiMode = 'race'; farcesOnly = false; DAY = null; RES = null; MODE = 'race'; LEVEL = levelSet; LAPS = lapsSet; LIVES = livesSet; ARN = carsSet; setSpeed(uiMode === 'day' ? 'normal' : speedSet); let extra = 0;
@@ -56,7 +56,7 @@ function prepare() {
 }
 /* Partie en ligne : tout vient de l'hôte. */
 function applyHost(hs) { farcesOnly = false; AIK = 1; DAY = null; RES = null; MODE = hs.m; LEVEL = hs.df; LIVES = hs.lf; ARN = hs.np; setSpeed(hs.sp); LAPS = hs.m === 'elim' ? 3 : hs.lp; setTrack(hs.tr); }
-function setMode(m) { if (!UMODES.includes(m) || !modeOk(m)) return; uiMode = m; store('mode', m); menuScene(); refreshMenu(); }
+function setMode(m) { if (!UMODES.includes(m) || !modeOk(m)) return; uiMode = m; store('mode', m); menuScene(); refreshMenu(); $('p-body').scrollTop = 0; $('mode-' + m).scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm() ? 'auto' : 'smooth' }); }
 function dayText(D) { return Tn('g_' + D.kind, { n: secs(D.n || D.lives), l: T('level').toLowerCase() + ' ' + T('lv_' + D.level).toLowerCase() }) + (D.tr === ARENA_I ? '' : ' · ' + TRACKS[D.tr].def.name[lang]); }
 function modeInfo() {
   let h = uiMode === 'day' ? '' : T('d_' + uiMode);
@@ -66,29 +66,17 @@ function modeInfo() {
   return h;
 }
 function refreshMenu() {
-  for (const m of UMODES) { const b = $('mode-' + m); b.setAttribute('aria-pressed', m === uiMode); b.disabled = !modeOk(m); b.innerHTML = svg(MODE_SVG[m]) + `<span>${T('md_' + m)}</span>`; }
+  for (const m of UMODES) { const b = $('mode-' + m); b.setAttribute('aria-pressed', m === uiMode); b.disabled = !modeOk(m); b.innerHTML = `<span>${T('md_' + m)}</span>`; }
   $('mode-info').innerHTML = modeInfo(); const r = $('cup-reset'); if (r) r.onclick = () => { cupQuit(); menuScene(); refreshMenu(); };
   $('f-level').hidden = uiMode === 'time' || uiMode === 'day' || (uiMode === 'cup' && cupLive() && cup.r > 0); $('f-laps').hidden = !(uiMode === 'race' || uiMode === 'time'); $('f-lives').hidden = $('f-cars').hidden = uiMode !== 'arena'; $('f-speed').hidden = uiMode === 'day'; $('tracks').hidden = !['race', 'elim', 'time'].includes(uiMode);
   for (const l of LV) { const b = $('lv-' + l); b.textContent = T('lv_' + l); b.setAttribute('aria-pressed', l === levelSet); } for (const n of LIFE_CHOICES) $('lf-' + n).setAttribute('aria-pressed', n === livesSet); for (const n of CAR_CHOICES) $('cn-' + n).setAttribute('aria-pressed', n === carsSet);
   for (const k of SPEED_LIST) { const b = $('sp-' + k); b.textContent = T('sp_' + k); b.setAttribute('aria-pressed', k === speedSet); }
-  $('garage-open').innerHTML = COIN + `<b>${wallet}</b><span>${T('garage')}</span>`; if (garageOpen) renderGarage(); $('profil-open').innerHTML = profBtn();
+  refreshHome(); if (garageOpen) renderGarage();
 }
 function setLevel(l) { if (!LV.includes(l)) return; levelSet = l; store('level', l); if (cup && !cup.r) { cup.lv = l; store('cup', cup); } refreshMenu(); }
 function pickSpeed(k) { if (!SPEED_LIST.includes(k)) return; speedSet = k; store('speed', k); refreshMenu(); }
 function setLives(n) { livesSet = n; store('lives', n); refreshMenu(); }
 function setCars(n) { carsSet = n; store('cars', n); menuScene(); refreshMenu(); }
-
-/* ---------- garage ---------- */
-const PART_SVG = { motor: '<path d="M7 8h7l3 3h3v7h-3l-2 2H8l-3-3H3v-5h2zM9 8V5M7 5h5M3 11v7"/>', tyres: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.500"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M18.400 5.600l-1.800 1.800M7.400 16.600l-1.800 1.800"/>', armor: '<path d="M12 3 4.500 6v5.500c0 4.500 3 7.800 7.500 9.500 4.500-1.700 7.500-5 7.500-9.500V6z"/><path d="M12 3v18"/>', turbo: '<path d="M13 2 5 13.500h6L10 22l9-12h-6.500z"/>' };
-function renderGarage() {
-  const cup3 = LV.filter(l => trophies[l]).map(l => `<span class="tro t${trophies[l]}">${svg(MODE_SVG.cup)}${T('lv_' + l)} · ${ord(trophies[l])}</span>`).join('');
-  $('garage').querySelector('.panel').innerHTML = `<div class="head"><h1>${T('garage')}</h1><span class="purse">${COIN}<b>${wallet}</b></span><button type="button" class="link" id="garage-close">‹ ${T('back')}</button></div>
-    <div class="parts">${PARTS.map(k => { const l = garage[k], cost = PART_COST[l]; return `<div class="part">${svg(PART_SVG[k])}<div class="pt"><b>${T('p_' + k)}</b><small>${T('e_' + k)}</small><div class="pips">${PART_COST.map((c, i) => `<i${i < l ? ' class="on"' : ''}></i>`).join('')}</div></div>${l >= PART_MAX ? `<span class="full">${T('max')}</span>` : `<button type="button" class="buy" data-part="${k}"${wallet < cost ? ' disabled' : ''}>${COIN}${cost}</button>`}</div>`; }).join('')}</div>
-    ${cup3 ? `<div class="row"><div class="label">${T('trophies')}</div>${cup3}</div>` : ''}<div class="help">${T('garageHint')}</div>`;
-  $('garage-close').onclick = () => { garageOpen = false; $('garage').hidden = true; menu.hidden = false; refreshMenu(); };
-  $('garage').querySelectorAll('.buy').forEach(b => b.onclick = () => { initAudio(); if (buyPart(b.dataset.part)) refreshMenu(); });
-}
-function openGarage() { garageOpen = true; renderGarage(); menu.hidden = true; $('garage').hidden = false; }
 
 /* ---------- résultats et gains : calculés une seule fois, à la fin de la course ---------- */
 function settle(sorted) {

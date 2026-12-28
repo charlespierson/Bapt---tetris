@@ -201,12 +201,23 @@ function splitWing(g) {
 /* La peinture : les zones rouges de la texture prennent la couleur du joueur, en gardant leurs ombres et leurs reflets.
    0.62 est la luminosité habituelle de la peinture dans la texture : à cette valeur, on obtient exactement la couleur demandée. */
 const PAINT = [0xdb1a1d, 0x1c5fe6, 0xf7b400, 0x16a34f, 0xf26a08, 0x7430dc, 0xf552a4, 0x08b0ba];
-const PAINT_GLSL = `float film = 0.0;
+const PAINT_GLSL = `float film = 0.0, painted = 0.0;
 #ifdef USE_MAP
   vec4 texelColor = texture2D( map, vUv );
   vec3 tc = texelColor.rgb; float prel = (tc.r - max(tc.g, tc.b)) / max(tc.r, 0.001);
   float isPaint = smoothstep(0.45, 0.7, prel) * smoothstep(0.06, 0.16, tc.r);
   texelColor.rgb = mix(tc, min(vec3(1.0), mix(vec3(tc.r), uPaint * (tc.r / 0.62), min(1.0, prel * 1.08))), isPaint);
+  painted = isPaint;
+  // peinture changeante : la teinte glisse du violet au vert selon l'angle du regard
+  if (uFin.z > 0.0) { float nv = abs(dot(normalize(vNormal), normalize(vViewPosition))); vec3 flip = mix(vec3(0.05, 0.62, 0.55), mix(vec3(0.35, 0.12, 0.82), vec3(0.86, 0.16, 0.5), smoothstep(0.72, 1.0, nv)), smoothstep(0.35, 0.72, nv)); texelColor.rgb = mix(texelColor.rgb, flip * (tc.r / 0.62), isPaint); }
+  #ifdef DECO
+  // autocollant : projeté de dessus sur le capot et le toit, de côté sur les flancs
+  { vec4 dk = abs(vLn.y) > 0.55 ? texture2D(tDeco, vec2(vLp.x / 104.0 + 0.5, 0.75 + vLp.z / 144.0)) : abs(vLn.z) > 0.35 ? texture2D(tDeco, vec2(vLp.x / 104.0 + 0.5, clamp((vLp.y - 6.0) / 92.0, 0.0, 0.498))) : vec4(0.0); dk.rgb /= max(dk.a, 0.02); dk.a *= isPaint; texelColor.rgb = mix(texelColor.rgb, dk.rgb * (0.35 + 0.65 * tc.r / 0.62), dk.a); painted *= 1.0 - dk.a; }
+  #endif
+  #ifndef COQUE
+  // ressorts jaunes d'origine : repeints à la couleur des amortisseurs montés
+  if (uSpringK > 0.5) { float yel = (min(tc.r, tc.g) - tc.b) / max(tc.r, 0.001); texelColor.rgb = mix(texelColor.rgb, uSpring * (0.35 + 0.8 * tc.g), smoothstep(0.35, 0.6, yel) * step(tc.r * 0.55, tc.g) * smoothstep(0.1, 0.2, tc.r)); }
+  #endif
   // chocs : autour de chaque bosse la peinture est arrachée ; usure : des rayures un peu partout ; boue : elle monte depuis le bas
   float streak = fract(sin(dot(floor(vLp * vec3(0.42, 1.9, 1.9)), vec3(12.99, 78.23, 37.72))) * 43758.55), hurt = 0.0;
   #ifndef NODENT
@@ -224,23 +235,26 @@ const PAINT_GLSL = `float film = 0.0;
 #endif`;
 /* Bosses : jusqu'à 7 par voiture, chacune à l'endroit du choc (repère de la voiture), avec sa profondeur (w) et sa direction. La tôle s'enfonce et se froisse autour. */
 const DENTS = 7, DENT_R = 21;
-const DENT_VS = `varying vec3 vLp; uniform int uN; uniform vec4 uD[${DENTS}]; uniform vec3 uDn[${DENTS}]; vec3 dentOff, dentNor;
+const DENT_VS = `varying vec3 vLp, vLn; uniform int uN; uniform vec4 uD[${DENTS}]; uniform vec3 uDn[${DENTS}]; vec3 dentOff, dentNor;
 void dents(vec3 p) { dentOff = vec3(0.0); dentNor = vec3(0.0);
   for (int i = 0; i < ${DENTS}; i++) { if (i >= uN) break; if (uD[i].w > 0.0) { float f = max(0.0, 1.0 - distance(p, uD[i].xyz) / ${DENT_R.toFixed(1)}); f = f * f * (3.0 - 2.0 * f); float a = p.x * 0.62 + p.y * 0.9 + float(i) * 2.1, b = p.z * 0.74 - p.y * 0.5 + float(i);
     dentOff += uDn[i] * uD[i].w * f * (0.8 + 0.5 * sin(a) * cos(b)); dentNor += vec3(cos(a), sin(b) * 0.8, cos(b - a)) * f * min(1.0, uD[i].w / 9.0) * 0.85; } } }
 `;
 const DUST = { value: new THREE.Vector4(.42, .34, .25, .42) };      // couleur et épaisseur de la poussière du décor, communes à toutes les voitures
-function paintMat(ci, from, wheel) {
+/* skin : la matière d'une carrosserie dont il faut reprendre la photo et la brillance (débris). */
+function paintMat(ci, from, wheel, skin) {
   const m = CARART.mat.clone(), V = (n, k) => Array.from({ length: DENTS }, (_, i) => from ? from[k].value[i].clone() : n === 4 ? new THREE.Vector4(0, 0, 0, 0) : new THREE.Vector3(0, 0, 0));
-  const u = m.userData.u = { uSolid: { value: 1 }, uPaint: { value: new THREE.Color(PAINT[ci]) }, uN: { value: from ? from.uN.value : 0 }, uD: { value: V(4, 'uD') }, uDn: { value: V(3, 'uDn') }, uWear: { value: from ? from.uWear.value.clone() : new THREE.Vector2(0, 0) }, uMud: { value: from ? from.uMud.value.clone() : new THREE.Color(0x6b4a2c) }, uDust: DUST };
-  if (wheel) { m.defines = Object.assign({}, m.defines, { NODENT: 1 }); m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); sh.vertexShader = 'varying vec3 vLp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLp = position;'); paintFs(sh); }; return m; }      // les roues se salissent mais ne se bossellent pas
+  const u = m.userData.u = { uSolid: { value: 1 }, uPaint: { value: new THREE.Color(PAINT[ci]) }, uN: { value: from ? from.uN.value : 0 }, uD: { value: V(4, 'uD') }, uDn: { value: V(3, 'uDn') }, uWear: { value: from ? from.uWear.value.clone() : new THREE.Vector2(0, 0) }, uMud: { value: from ? from.uMud.value.clone() : new THREE.Color(0x6b4a2c) }, uDust: from ? from.uDust : DUST, uFin: { value: from ? from.uFin.value.clone() : new THREE.Vector3(-1, 0, 0) }, tDeco: { value: from ? from.tDeco.value : null }, uSpring: { value: from ? from.uSpring.value.clone() : new THREE.Color(0) }, uSpringK: { value: from ? from.uSpringK.value : 0 } };
+  if (from) u.uPaint.value.copy(from.uPaint.value); if (skin) { m.map = skin.map; m.normalMap = skin.normalMap; m.roughnessMap = skin.roughnessMap; m.roughness = skin.roughness; m.side = skin.side; m.envMapIntensity = skin.envMapIntensity; m.color.copy(skin.color); m.defines = Object.assign({}, skin.defines); }
+  if (wheel) { m.defines = Object.assign({}, m.defines, { NODENT: 1 }); m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); sh.vertexShader = 'varying vec3 vLp, vLn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLp = position; vLn = normal;'); paintFs(sh); }; return m; }      // les roues se salissent mais ne se bossellent pas
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, u); sh.vertexShader = DENT_VS + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n dents(position); objectNormal = normalize(objectNormal + dentNor);').replace('#include <begin_vertex>', '#include <begin_vertex>\n vLp = position; transformed += dentOff;');
+    Object.assign(sh.uniforms, u); sh.vertexShader = DENT_VS + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vLn = objectNormal; dents(position); objectNormal = normalize(objectNormal + dentNor);').replace('#include <begin_vertex>', '#include <begin_vertex>\n vLp = position; transformed += dentOff;');
     paintFs(sh);
   };
   return m;
 }
-function paintFs(sh) { sh.fragmentShader = `#define DENT_R ${DENT_R.toFixed(1)}\nuniform vec3 uPaint, uMud; uniform vec4 uDust; uniform float uSolid; uniform int uN; uniform vec2 uWear; uniform vec4 uD[${DENTS}]; varying vec3 vLp;\nfloat h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\nfloat grain3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(1.0, 0.0); return mix(mix(mix(h13(i), h13(i + e.xyy), f.x), mix(h13(i + e.yxy), h13(i + e.xxy), f.x), f.y), mix(mix(h13(i + e.yyx), h13(i + e.xyx), f.x), mix(h13(i + e.yxx), h13(i + e.xxx), f.x), f.y), f.z); }\n` + sh.fragmentShader.replace('#include <map_fragment>', PAINT_GLSL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.96, min(1.0, film * 1.25));').replace('gl_FragColor.rgb = mbView(gl_FragColor.rgb);', 'gl_FragColor = vec4(mbView(gl_FragColor.rgb), uSolid > 0.5 ? 0.0 : gl_FragColor.a);'); }      // transparence nulle : l'appareil photo sait que c'est une voiture et la garde nette
+const GRAIN_GLSL = `float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\nfloat grain3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(1.0, 0.0); return mix(mix(mix(h13(i), h13(i + e.xyy), f.x), mix(h13(i + e.yxy), h13(i + e.xxy), f.x), f.y), mix(mix(h13(i + e.yyx), h13(i + e.xyx), f.x), mix(h13(i + e.yxx), h13(i + e.xxx), f.x), f.y), f.z); }\n`;
+function paintFs(sh) { sh.fragmentShader = `#define DENT_R ${DENT_R.toFixed(1)}\nuniform vec3 uPaint, uMud, uFin, uSpring; uniform sampler2D tDeco; uniform vec4 uDust; uniform float uSolid, uSpringK; uniform int uN; uniform vec2 uWear; uniform vec4 uD[${DENTS}]; varying vec3 vLp, vLn;\n` + GRAIN_GLSL + sh.fragmentShader.replace('#include <map_fragment>', PAINT_GLSL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (uFin.x >= 0.0) roughnessFactor = mix(roughnessFactor, uFin.x, painted); roughnessFactor = mix(roughnessFactor, 0.96, min(1.0, film * 1.25));').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, uFin.y, painted * (1.0 - film));').replace('gl_FragColor.rgb = mbView(gl_FragColor.rgb);', 'gl_FragColor = vec4(mbView(gl_FragColor.rgb), uSolid > 0.5 ? 0.0 : gl_FragColor.a);'); }      // transparence nulle : l'appareil photo sait que c'est une voiture et la garde nette
 /* Un choc au point (px, pz) du sol : la tôle s'enfonce là, d'autant plus que le coup est fort. Un deuxième coup au même endroit creuse la même bosse. */
 function dentCar(c, px, pz, depth) {
   const v = c.vis; if (!v || !v.modelMat) return; const ca = Math.cos(c.a), sa = Math.sin(c.a), u = (px - c.x) * ca + (pz - c.z) * sa, w = (pz - c.z) * ca - (px - c.x) * sa, front = Math.abs(u) / CAR_HL > Math.abs(w) / CAR_HW;
@@ -265,9 +279,10 @@ function attachCarModel(v) {
 }
 /* La carrosserie ou le châssis détaché, prêt à être lancé comme débris (le centre du débris est à mi-hauteur de la pièce). */
 function loosePart(v, shell) {
-  const g = shell ? CARART.shell : CARART.body, m = new THREE.Mesh(g, paintMat(v.ci, v.modelMat.userData.u)); if (carLite) m.material.normalMap = null; if (shell && v.mwing.visible) m.add(new THREE.Mesh(CARART.wing, m.material)); m.position.y = shell ? -27 : -15; const h = grp(m); h.userData.rest = shell ? 17 : 7; h.userData.rad = shell ? 30 : 26; h.userData.cost = g.index.count / 3; return h;
+  const g = shell ? v.mshell.geometry : CARART.body, m = new THREE.Mesh(g, paintMat(v.ci, v.modelMat.userData.u, false, shell ? v.skin : null)); if (carLite) m.material.normalMap = null; if (shell && v.mwing.visible && v.hasWing !== false) { const w = looseWingMesh(v, m.material); w.position.copy(v.mwing.position); m.add(w); } if (!shell && v.deck) m.add(new THREE.Mesh(v.deck.geometry, v.mechMat), ...(v.guard.visible ? [new THREE.Mesh(v.guard.geometry, v.mechMat)] : [])); m.position.y = shell ? -27 : -15; const h = grp(m); h.userData.rest = shell ? 17 : 7; h.userData.rad = shell ? 30 : 26; h.userData.cost = g.index.count / 3; return h;
 }
-function looseWing(v) { const m = new THREE.Mesh(CARART.wing, paintMat(v.ci, v.modelMat.userData.u)); if (carLite) m.material.normalMap = null; m.position.copy(WING_AT).negate(); m.castShadow = true; const h = grp(m); h.userData.rest = 6; h.userData.rad = 16; h.userData.cost = CARART.wing.index.count / 3; return h; }
+function looseWingMesh(v, mat) { const h = grp(); for (const o of v.mwing.children) { const m = new THREE.Mesh(o.geometry, o.material === v.modelMat ? mat || paintMat(v.ci, v.modelMat.userData.u) : o.material); if (carLite) m.material.normalMap = null; m.position.copy(o.position); m.castShadow = true; h.add(m); } return h; }
+function looseWing(v) { const h = looseWingMesh(v); h.userData.rest = 6; h.userData.rad = 16; h.userData.cost = v.mwing.children.reduce((s, o) => s + o.geometry.index.count / 3, 0); return h; }
 /* Une roue détachée (dégâts, épave), prête à être lancée comme débris. */
 function looseWheel(v, i) {
   const w = v.wheels[i], wm = new THREE.Mesh(w.tyre.geometry, w.tyre.material); wm.castShadow = true; wm.rotation.x = Math.PI / 2; const m = grp(wm); m.userData.rest = w.rad * .46; m.userData.cost = v.model ? w.tyre.geometry.index.count / 3 : 0; return m;
@@ -286,7 +301,7 @@ function setCarEnv(i) {
 }
 /* Rendu allégé pour les appareils qui peinent : sans relief fin des carrosseries ni du sol (formes, couleurs et reflets restent identiques). */
 function setCarDetail(lite) {
-  carLite = lite; for (const v of carVis) if (v && v.modelMat) for (const m of [v.modelMat, v.wheelMat]) { m.normalMap = lite ? null : CARART.mat.normalMap; m.needsUpdate = true; } setRelief(!lite); thinGrass();
+  carLite = lite; for (const v of carVis.concat(STAGE.v || [])) if (v && v.modelMat) for (const m of [v.modelMat, v.wheelMat]) { m.normalMap = lite ? null : CARART.mat.normalMap; m.needsUpdate = true; } setRelief(!lite); thinGrass();
 }
 function syncCar(c, dt, time) {
   const v = c.vis, dead = c.dead > 0 && !(c.carry && c.carry.wait <= 0) && !c.ghost;

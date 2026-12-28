@@ -3,15 +3,12 @@
 function store(k, v) { try { if (v === undefined) { const s = localStorage.getItem('mb-' + k); return s ? JSON.parse(s) : null; } localStorage.setItem('mb-' + k, JSON.stringify(v)); } catch (e) {} return null; }
 const okInt = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 
-/* ---------- pièces et garage ----------
-   Chaque amélioration a cinq crans. Elles servent quand on joue seul ; à deux et en ligne, tout le monde a la même voiture. */
-const PARTS = ['motor', 'tyres', 'armor', 'turbo'], PART_COST = [60, 120, 220, 360, 550], PART_MAX = PART_COST.length, KIT0 = { p: 1, g: 1, a: 1, b: 1 };
-let wallet = store('coins'), garage = store('garage'); if (!okInt(wallet, 0, 1e7)) wallet = 0; if (!garage || typeof garage !== 'object') garage = {}; for (const k of PARTS) if (!okInt(garage[k], 0, PART_MAX)) garage[k] = 0;
+/* ---------- pièces d'or ----------
+   Elles s'échangent au garage contre des pièces de voiture (voir pieces.js et garage.js). */
+let wallet = store('coins'); if (!okInt(wallet, 0, 1e7)) wallet = 0;
 function earn(n) { wallet = Math.max(0, wallet + Math.round(n)); store('coins', wallet); }
-function garageKit() { return { p: 1 + .022 * garage.motor, g: 1 + .035 * garage.tyres, a: 1 - .085 * garage.armor, b: 1 + .1 * garage.turbo }; }
-function buyPart(k) { const l = garage[k]; if (!PARTS.includes(k) || l >= PART_MAX || wallet < PART_COST[l]) return false; earn(-PART_COST[l]); garage[k] = l + 1; store('garage', garage); sfx.repair(); return true; }
 /* Les ordinateurs suivent en partie le moteur du joueur : une amélioration se sent, sans rendre la course gagnée d'avance. */
-function rivals(extra) { return (1 + .012 * garage.motor) * (1 + (extra || 0)); }
+function rivals(extra) { return (1 + .55 * (garageKit().p - 1)) * (1 + (extra || 0)); }
 
 /* Des pièces d'or posées sur la piste, par rangées de quatre. Elles reviennent au bout d'un moment. */
 let coinList = [], coinMesh = null;
@@ -44,7 +41,7 @@ const bestKey = (i, sp) => 'best' + i + (sp && sp !== 'normal' ? '-' + sp : '');
 function bestOf(i, sp) { const b = store(bestKey(i, sp)); return b && fin(b.t) && Array.isArray(b.g) && b.g.length % 6 === 0 && b.g.every(fin) && b.n === TRACKS[i].N ? b : null; }
 function ghostStart() { GHOST.rec = []; GHOST.t = 0; GHOST.isNew = false; GHOST.first = GHOST.best = bestOf(trackIdx, SPEED); ghostArm(); }
 function ghostArm() { const c = cars[1], b = GHOST.best; c.ghost = b ? b.g : null; c.vx = c.vz = 0; if (b) ghostLook(c.vis, true); }
-function ghostLook(v, on) { if (!v || !!v.ghosted === on || !v.modelMat) return; v.ghosted = on; for (const m of [v.modelMat, v.wheelMat]) { m.transparent = on; m.opacity = on ? .52 : 1; if (m.userData.u) m.userData.u.uSolid.value = on ? 0 : 1; m.needsUpdate = true; } v.root.traverse(o => { if (o.isMesh) { if (on) { o.userData.cs = o.castShadow; o.castShadow = false; } else if (o.userData.cs !== undefined) o.castShadow = o.userData.cs; } }); }
+function ghostLook(v, on) { if (!v || !!v.ghosted === on || !v.modelMat) return; v.ghosted = on; for (const m of [v.modelMat, v.wheelMat, v.coqMat, v.mechMat, v.kitMat]) { if (!m) continue; m.transparent = on; m.opacity = on ? .52 : 1; if (m.userData.u) m.userData.u.uSolid.value = on ? 0 : 1; m.needsUpdate = true; } v.root.traverse(o => { if (o.isMesh) { if (on) { o.userData.cs = o.castShadow; o.castShadow = false; } else if (o.userData.cs !== undefined) o.castShadow = o.userData.cs; } }); }
 function ghostTick(dt) {
   const c = cars.find(q => q.human); if (!c || c.finished) { cars[1].ghost = null; return; } const lt = raceTime - c.lapT0;
   if (lt >= GHOST.rec.length / 6 * GSTEP) GHOST.rec.push(Math.round(c.x), Math.round(c.z), Math.round(c.y), Math.round(c.a * 100) / 100, Math.round((c.loop ? c.loop.th : c.pitchV + c.flip) * 100) / 100, Math.round((c.rollV + c.tumble) * 100) / 100);
