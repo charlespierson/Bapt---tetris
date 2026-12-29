@@ -354,7 +354,7 @@ function lobbyCard() {
   const me = NET.seat, rd = netIsReady(me);
   const rows = netSeats().map(k => { const taken = netSeatTaken(k), col = colOf(k); return `<li${k === me ? ' class="me"' : ''}>${faceChip(k, taken ? seatFace(k) : '')}<span class="who">${taken ? esc(seatName(k)) + (k === me ? ' (' + T('you') + ')' : '') + (netSeatHost(k) ? ' · ' + T('hostTag') : '') : T('cpu') + ' ' + col[lang]}${taken ? `<i class="vo" data-vo="${k}">${svg(MIC_SVG)}</i>` : ''}</span>${k === me ? `<button type="button" class="ghost mini" data-act="profil" data-p="0">${T('edit')}</button>` : ''}<span class="time">${taken ? (netIsReady(k) ? T('readyOk') : '…') : ''}</span></li>`; }).join('');
   const hs = NET.hs, seg = (f, L, name) => NET.host ? `<div class="seg">${L.map(v => `<button type="button" data-act="on-set" data-f="${f}" data-v="${v}" aria-pressed="${v === hs[f]}">${name(v)}</button>`).join('')}</div>` : `<b>${name(hs[f])}</b>`, fld = (k, f, L, name) => `<div class="field${f === 'tr' || f === 'm' ? ' wide' : ''}"><div class="label">${T(k)}</div>${seg(f, L, name)}</div>`;
-  const rules = fld('mode', 'm', NET_MODES, m => T('md_' + m)) + fld('speed', 'sp', SPEED_LIST, k => T('sp_' + k)) + (hs.m === 'arena' ? fld('ncars', 'np', CAR_CHOICES, n => n) + fld('lives', 'lf', LIFE_CHOICES, n => n) : fld('decor', 'tr', TRACK_ORDER, i => TRACKS[i].def.name[lang])) + (hs.m === 'race' ? fld('laps', 'lp', LAP_CHOICES, n => n) : '') + fld('level', 'df', LV, l => T('lv_' + l));
+  const rules = fld('mode', 'm', NET_MODES, m => T('md_' + m)) + fld('speed', 'sp', SPEED_LIST, k => T('sp_' + k)) + (hs.m === 'arena' ? fld('ncars', 'np', CAR_CHOICES, n => n) + fld('lives', 'lf', LIFE_CHOICES, n => n) : fld('decor', 'tr', TRACK_ORDER, i => THEMES[i].name[lang])) + (hs.m === 'race' ? fld('laps', 'lp', LAP_CHOICES, n => n) : '') + fld('level', 'df', LV, l => T('lv_' + l));
   return `<div class="card lobbycard"><div class="chead"><span class="dot" style="background:${colOf(me).css}"></span><b>${T('onTitle')}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div>
     <div class="lobby"><div class="lcol">
       <div class="codebox"><span class="label">${T('onCode')}</span><b class="code">${NET.code}</b><button type="button" class="ghost mini" data-act="on-copy">${T('onCopy')}</button></div>
@@ -386,27 +386,28 @@ function fmt(t, sp) { t /= sp || SPD; const m = Math.floor(t / 60), s = t - m * 
 function applyLang() {
   document.documentElement.lang = lang; document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T(el.dataset.t); }); if (cardKind) renderCards(cardKind);
   $('lang-fr').setAttribute('aria-pressed', lang === 'fr'); $('lang-en').setAttribute('aria-pressed', lang === 'en');
-  $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); TRACKS.forEach(tr => { if (tr.label) tr.label.textContent = tr.def.name[lang]; }); refreshMenu();
+  $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); THEMES.forEach(q => { if (q.label) q.label.textContent = q.name[lang]; }); refreshMenu();
 }
 function refreshPlayers() {
   $('row-next').hidden = online; $('row-online').hidden = !online; $('on-hint').hidden = !online; if (!online) onMsg(''); if (!modeOk(uiMode)) setMode('race'); else refreshMenu();
 }
 function onMsg(txt) { const el = $('on-msg'); el.textContent = txt; el.hidden = !txt; }
-function setTrack(i) { if (trackIdx === i || !TRACKS[i]) return; trackIdx = i; track = TRACKS[i]; [...$('tracks').children].forEach(el => el.setAttribute('aria-pressed', el.id === 'track-' + i)); loadTheme(i); loadTrackWorld(track); }
+function setTrack(i) { if (trackIdx === i || !THEMES[i]) return; trackIdx = i; track = TRACKS[i]; [...$('tracks').children].forEach(el => el.setAttribute('aria-pressed', el.id === 'track-' + i)); loadTheme(i); loadTrackWorld(track); }
 function buildTrackButtons() {
   const box = $('tracks');
   TRACK_ORDER.forEach(i => {
-    const tr = TRACKS[i], b = document.createElement('button'); b.type = 'button'; b.id = 'track-' + i; b.setAttribute('aria-pressed', i === trackIdx);
-    const im = new Image(); im.alt = ''; im.decoding = 'async'; im.src = 'assets/pistes/' + tr.def.key + '.jpg'; const s = document.createElement('span'); s.textContent = tr.def.name[lang]; tr.label = s; b.append(im, s);
+    const q = THEMES[i], b = document.createElement('button'); b.type = 'button'; b.id = 'track-' + i; b.setAttribute('aria-pressed', i === trackIdx);
+    const im = new Image(); im.alt = ''; im.decoding = 'async'; im.src = 'assets/pistes/' + q.key + '.jpg'; const s = document.createElement('span'); s.textContent = q.name[lang]; q.label = s; b.append(im, s);
     b.onclick = () => { if (trackPick === i && trackIdx === i) return; trackPick = i; menuScene(); refreshMenu(); };
     box.appendChild(b);
   });
 }
 function toMenu() { if (NET.tx) netLeave(); clearTouches(); topbar.hidden = true; menu.hidden = false; showPrep(false); menuScene(); refreshMenu(); renderCards(null); }
-function toSetup() {
-  if (NET.tx) netLeave();
-  clearTouches(); menu.hidden = true; topbar.hidden = true; READY[0] = READY[1] = false; setShadowSize(humans === 2 ? 1024 : 2048); prepare();
-  startRace(humans, 'setup'); renderCards('setup'); for (const V of views) V.snap = true;
+/* Sur la grille : les voitures en place, les réglages des joueurs par-dessus. Un allègement lourd resté en attente (voir EASE) se fait ici, à l'abri derrière l'animation. */
+function toSetup() { if (NET.tx) netLeave(); clearTouches(); swapTrack(menuTrack(), toGrid, null, easeDue); }
+function toGrid() {
+  menu.hidden = true; topbar.hidden = true; READY[0] = READY[1] = false; easeNow(); setShadowSize(humans === 2 || eased > 2 ? 1024 : 2048); prepare();
+  startRace(humans, 'setup'); renderCards('setup'); for (const V of views) V.snap = true; loadFoule();
 }
 /* À faire sur un appui du joueur : débloquer le son, passer en plein écran, garder l'écran allumé. */
 function armDevice() {
@@ -416,14 +417,14 @@ function armDevice() {
 }
 function go() {
   closeProfil();                                  // tous les joueurs sont prêts : compte à rebours
-  armDevice(); topbar.hidden = false; perfT = perfN = 0; gstate = 'countdown'; countT = 3; renderCards(null);
+  armDevice(); topbar.hidden = false; perfT = perfN = 0; gstate = 'countdown'; countT = 3; WAIT.late = 0; renderCards(null);
 }
-function again() { clearTouches(); prepare(); startRace(humans, 'setup'); for (const V of views) V.snap = true; go(); }
+function again() { clearTouches(); armDevice(); swapTrack(menuTrack(), () => { easeNow(); prepare(); startRace(humans, 'setup'); for (const V of views) V.snap = true; go(); }, null, easeDue); }
 onRaceEnd = sorted => { lastSorted = sorted; slowT = 0; powClear(); crowdHit(3, WW / 2, WH / 2, 1); settle(sorted); topbar.hidden = true; clearTouches(); renderCards('results'); if (NET.on && NET.host) netHostDone(sorted); };
 
 /* ---------- partie en ligne : ce que le module réseau demande à l'interface ---------- */
 function onlineLobby() {                          // salon : les voitures sont sur la grille, chacun règle ses commandes
-  clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; onMsg(''); applyHost(NET.hs); setShadowSize(2048);
+  clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; onMsg(''); applyHost(NET.hs); setShadowSize(eased > 2 ? 1024 : 2048);
   startRace(1, 'setup', netScene()); renderCards('lobby'); for (const V of views) V.snap = true;
 }
 function onlineGo() { closeProfil(); clearTouches(); applyHost(NET.hs); startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
@@ -449,7 +450,8 @@ for (const n of LAP_CHOICES) $('laps-' + n).onclick = () => setLaps(n);
 setLaps(lapsSet);
 $('profil-open').onclick = () => openProfil(0); $('mic').onclick = voxToggle; $('next').onclick = toSetup; $('quit').onclick = toMenu;
 $('snd').onclick = () => { setSound(!soundOn); $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); };
-$('pl-1').onclick = () => openPrep(1, false); $('pl-2').onclick = () => openPrep(2, false); homeInput();
+$('pl-1').onclick = () => { initAudio(); openPrep(1, false); }; $('pl-2').onclick = () => { initAudio(); openPrep(2, false); };      // le son se prépare ici, pas au moment du départ
+ homeInput();
 $('pl-on').onclick = () => openPrep(1, true);
 $('on-create').onclick = () => { initAudio(); onMsg(T('onConnecting')); netCreate(); };
 /* Le code tapé ou collé, remis au propre ; le bouton « Rejoindre » apparaît au-dessus dès qu'il est complet. */
@@ -466,8 +468,10 @@ for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { l
 let lastTs = 0, simAcc = 0;
 function frame(ts) {
   const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; const slow = timeScale(dt); simAcc += dt * slow * SPD; const sdt = dt * SPD * slow, most = Math.ceil(8 * SPD);
+  if (WAIT.on && !waitFrame()) { netFrame(dt); simAcc = 0; requestAnimationFrame(frame); return; }
   if (garageOpen && webglOk) { netFrame(dt); hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH); engineSound([], false); stageFrame(dt); simAcc = 0; requestAnimationFrame(frame); return; }
   netFrame(dt); if (NET.dirty) { NET.dirty = false; if (cardKind === 'lobby' || cardKind === 'wait') renderCards(cardKind); }
+  if (gstate === 'countdown' && !NET.on && countT > 2.9 && !gridReady()) countT = 3; if (WARM.q.length && gstate !== 'race' && !WAIT.on) warmStep(5);
   let n = 0; while (simAcc >= STEP && n < most) { update(STEP); simAcc -= STEP; n++; } if (n === most) simAcc = 0;
   // au ralenti, la simulation avance par à-coups : on dessine chaque voiture là où elle est entre deux pas
   const ahead = slow < .9 && simAcc > 0 ? simAcc : 0; if (ahead) for (const c of cars) { c.sx0 = c.x; c.sy0 = c.y; c.sz0 = c.z; if (c.dead <= 0 && !c.loop) { c.x += c.vx * ahead; c.z += c.vz * ahead; if (c.air) c.y += c.vy * ahead; } }
@@ -492,33 +496,38 @@ function frame(ts) {
 
 /* Finesse de l'image. « Photo » : tout, puis allègement automatique cran par cran si l'appareil peine. « Rapide » : dessin direct, pour les téléphones modestes. */
 let gfx = store('gfx') === 'fast' ? 'fast' : 'photo', eased = 0;
-const EASE = [() => { if (dprCap > 1.5) { dprCap = 1.5; resize(); return dpr >= 1.5; } }, () => { PHOTO.q = Math.min(PHOTO.q, 1); return true; }, () => { if (liteCars) return false; liteCars = true; setCarDetail(true); return true; }, () => { lowShadow = true; setShadows(false); return true; }, () => { if (dprCap > 1.15) { dprCap = 1.15; resize(); } return true; }, () => { PHOTO.q = 0; return true; }];
-function lighten() { while (eased < EASE.length) if (EASE[eased++]()) return; }
-function setGfx(v, quiet) { gfx = v; const fast = v === 'fast'; eased = fast ? 3 : 0; PHOTO.q = fast ? 0 : 2; dprCap = fast ? 1.5 : 2; if (liteCars !== fast) { liteCars = fast; setCarDetail(fast); } if (lowShadow) { lowShadow = false; setShadows(true); } resize(); perfT = perfN = 0; for (const k of ['photo', 'fast']) $('gfx-' + k).setAttribute('aria-pressed', k === v); if (!quiet) store('gfx', v); }
+/* Les crans HEAVY obligent la carte graphique à refaire tous ses programmes (une vraie saccade) : ils attendent la prochaine grille de départ. */
+const EASE = [() => { if (dprCap > 1.5) { dprCap = 1.5; resize(); return dpr >= 1.5; } }, () => { PHOTO.q = Math.min(PHOTO.q, 1); return true; }, () => { setShadowSize(1024); return true; }, () => { if (dprCap > 1.15) { dprCap = 1.15; resize(); } return true; }, () => { if (liteCars) return false; liteCars = true; setCarDetail(true); return true; }, () => { if (lowShadow) return false; lowShadow = true; setShadows(false); return true; }, () => { PHOTO.q = 0; return true; }], HEAVY = [4, 5];
+let easeDue = false;
+function easeOne() { while (eased < EASE.length) if (EASE[eased++]()) break; if (gfx === 'photo') store('ease', [eased, Date.now()]); }
+function lighten() { if (gstate === 'race' && HEAVY.includes(eased)) easeDue = true; else easeOne(); }
+function easeNow() { if (easeDue) { easeDue = false; easeOne(); } }
+function setGfx(v, quiet) { gfx = v; const fast = v === 'fast'; eased = fast ? 2 : 0; easeDue = false; PHOTO.q = fast ? 0 : 2; dprCap = fast ? 1.5 : 2; if (liteCars !== fast) { liteCars = fast; setCarDetail(fast); } if (lowShadow) { lowShadow = false; setShadows(true); } resize(); perfT = perfN = 0; for (const k of ['photo', 'fast']) $('gfx-' + k).setAttribute('aria-pressed', k === v); if (!quiet) { store('gfx', v); store('ease', null); }
+  // au lancement, on repart directement au cran trouvé la dernière fois, pour ne pas revivre les mêmes saccades ; passé une semaine, on retente un cran plus beau
+  else if (!fast) { const e = store('ease'); if (Array.isArray(e) && e[0] > 0) { const n = Math.min(EASE.length, e[0] - (Date.now() - e[1] > 6048e5 ? 1 : 0)); while (eased < n) EASE[eased++](); } } }
 
 /* ---------- démarrage ---------- */
 const themeAsked = [];
-function loadImg(kind, i, file, then) { const im = new Image(), key = (i === 4 && kind !== 'ground' ? 'p' : '') + kind + i, done = () => { IMG[kind][i] = im; then(); }; im.onload = () => RELIEF.has(kind) ? loadRelief('assets/t' + i + '/' + kind + '_n.jpg', key, done) : done(); im.src = 'assets/t' + i + '/' + file; }
+function loadImg(kind, i, file, then) { const im = new Image(), free = hold(), key = (i === 4 && kind !== 'ground' ? 'p' : '') + kind + i, done = () => { free(); IMG[kind][i] = im; then(); }; im.onerror = free; im.onload = () => RELIEF.has(kind) ? loadRelief('assets/t' + i + '/' + kind + '_n.jpg', key, done) : done(); im.src = 'assets/t' + i + '/' + file; }
 /* Le relief photographié d'un sol (carte d'inclinaisons), chargé avec son image. S'il manque, il est déduit de la photo. */
 const RELIEF = new Set(['ground', 'road', 'sand', 'wood']);
 function loadRelief(url, key, then) { const im = new Image(); im.onload = () => { if (!NMAP[key]) { const t = NMAP[key] = new THREE.Texture(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; } then(); }; im.onerror = () => then(); im.src = url; }
-/* Charge les images d'un décor quand on en a besoin (le sol de tous les décors sert aussi aux vignettes du menu). */
+/* Charge les images d'un décor quand on en a besoin. */
 function loadTheme(i) {
   if (themeAsked[i]) return; themeAsked[i] = true; const tr = TRACKS[i], apply = () => { if (tr === track) refreshTextures(tr); };
-  const run = tr.def.deco === 'park' ? 'chips' : 'gravel'; if (!IMG.run[run]) { const im = new Image(); im.onload = () => loadRelief('assets/run/' + run + '_n.jpg', 'run' + run, () => { IMG.run[run] = im; if (track.def.deco === 'park' ? run === 'chips' : run === 'gravel') refreshTextures(track); }); im.src = 'assets/run/' + run + '.jpg'; }
-  for (const [kind, file] of [['road', 'road.jpg'], ['sky', 'sky.jpg'], ['env', 'env.jpg'], ['props', 'props.webp']].concat((tr.def.extra || []).map(k => [k, k + '.jpg']))) loadImg(kind, i, file, apply);
+  const run = tr.def.deco === 'park' ? 'chips' : 'gravel'; if (!IMG.run[run]) { const im = new Image(), free = im.onerror = hold(); im.onload = () => loadRelief('assets/run/' + run + '_n.jpg', 'run' + run, () => { free(); IMG.run[run] = im; if (track.def.deco === 'park' ? run === 'chips' : run === 'gravel') refreshTextures(track); }); im.src = 'assets/run/' + run + '.jpg'; }
+  for (const [kind, file] of [['ground', 'ground.jpg'], ['road', 'road.jpg'], ['sky', 'sky.jpg'], ['env', 'env.jpg'], ['props', 'props.webp']].concat((tr.def.extra || []).map(k => [k, k + '.jpg']))) loadImg(kind, i, file, apply);
 }
 function loadImages() {
-  TRACKS.forEach((tr, i) => loadImg('ground', i, 'ground.jpg', () => { if (tr === track) refreshTextures(tr); }));
   loadTheme(trackIdx); loadImg('wood', 4, 'wood.jpg', () => refreshTextures(track)); loadImg('road', 3, 'road.jpg', () => refreshTextures(track));
-  loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); });
+  loadHand(); loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); });
 }
 let webglOk = true;
 try { initWorld(glCanvas); } catch (e) { webglOk = false; }
 if (webglOk) {
-  buildTrackButtons(); loadTrackWorld(track); menuScene(); refreshPlayers(); applyLang(); setGfx(gfx, true); loadImages();
+  trackIdx = menuTrack(); track = TRACKS[trackIdx]; buildTrackButtons(); loadTrackWorld(track); menuScene(); refreshPlayers(); applyLang(); setGfx(gfx, true); loadImages();
   addEventListener('resize', resize); requestAnimationFrame(frame);
-} else { applyLang(); $('next').disabled = true; $('nogl').textContent = T('nogl'); $('nogl').hidden = false; }
+} else { waitEnd(); applyLang(); $('next').disabled = true; $('nogl').textContent = T('nogl'); $('nogl').hidden = false; }
 
 /* ---------- appli installable : copie locale du jeu, bouton d'installation (Android), indication pour iPhone ---------- */
 let isTop = false, installEvt = null; try { isTop = window.top === window.self; } catch (e) {}

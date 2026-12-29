@@ -1,9 +1,9 @@
 'use strict';
 /* L'atelier : toutes les pièces d'une voiture, leur prix, leur effet et leur forme en 3D. Une tenue (look) est la liste des dix numéros de pièces, dans l'ordre de LOOK_KEYS.
    Les effets ne comptent que quand on joue seul ; à deux et en ligne, on voit la tenue de chacun mais toutes les voitures roulent pareil.
-   Effets : p puissance · h adhérence sur sol dur · l adhérence sur terre, sable et gravier · a dégâts reçus (moins = mieux) · b recharge du boost · s suspension (0 à 1) · w appui de l'aileron à grande vitesse. */
+   Effets : p puissance · h adhérence sur sol dur · l adhérence sur terre, sable et gravier · a dégâts reçus (moins = mieux) · b recharge du boost · s suspension (0 à 1) · w appui de l'aileron à grande vitesse · full : toutes les jauges au maximum, quelles que soient les autres pièces. */
 const KIT = [
-  { k: 'body', n: ['Carrosserie', 'Body'], items: [['Buggy', 'Buggy', 0], ['Camion du désert', 'Desert truck', 300, { a: .84, l: 1.02 }], ['Rallye', 'Rally', 450, { h: 1.03, l: 1.05 }], ['Prototype', 'Prototype', 700, { p: 1.03, h: 1.04, a: 1.08 }], ['Requin', 'Shark', 1000, { b: 1.12, p: 1.01 }], ['Bolide à bulle', 'Bubble hot rod', 600, { p: 1.035 }], ['Blindé', 'Armoured', 850, { a: .74, p: .99 }], ['Formule', 'Formula', 1250, { h: 1.07, p: 1.02, a: 1.1 }], ['Fusée', 'Rocket', 1500, { b: 1.2 }], ['Dragon', 'Dragon', 2000, { b: 1.1, a: .92, l: 1.04 }]] },
+  { k: 'body', n: ['Carrosserie', 'Body'], items: [['Buggy', 'Buggy', 0], ['Camion du désert', 'Desert truck', 300, { a: .84, l: 1.02 }], ['Rallye', 'Rally', 450, { h: 1.03, l: 1.05 }], ['Prototype', 'Prototype', 700, { p: 1.03, h: 1.04, a: 1.08 }], ['Requin', 'Shark', 1000, { b: 1.12, p: 1.01 }], ['Bolide à bulle', 'Bubble hot rod', 600, { p: 1.035 }], ['Blindé', 'Armoured', 850, { a: .74, p: .99 }], ['Formule', 'Formula', 1250, { h: 1.07, p: 1.02, a: 1.1 }], ['Fusée', 'Rocket', 1500, { b: 1.2 }], ['Dragon', 'Dragon', 2000, { b: 1.1, a: .92, l: 1.04 }], ['La Parfaite', 'The Perfect One', 10000, { full: 1 }]] },
   { k: 'tyres', n: ['Pneus', 'Tyres'], items: [['Crampons d\'origine', 'Stock knobbies', 0], ['Mini-picots', 'Mini pins', 60, { h: 1.04, l: 1.04 }], ['Gros crampons', 'Big lugs', 140, { h: 1.03, l: 1.11 }], ['Slicks', 'Slicks', 220, { h: 1.16, l: .99 }], ['Pelles à sable', 'Sand paddles', 340, { h: 1, l: 1.18 }], ['Compétition', 'Competition', 650, { h: 1.17, l: 1.17 }], ['Pluie', 'Rain', 180, { h: 1.1, l: 1.07 }], ['Tracteur', 'Tractor', 260, { h: 1.01, l: 1.16 }], ['Semi-slicks', 'Semi-slicks', 380, { h: 1.15, l: 1.07 }], ['Clous', 'Studs', 460, { h: 1.1, l: 1.14 }], ['Ballons', 'Balloons', 300, { l: 1.13, s: .2 }], ['Néon', 'Neon', 900, { h: 1.18, l: 1.12 }]] },
   { k: 'rims', n: ['Jantes', 'Rims'], items: [['Cinq branches', 'Five spokes', 0], ['Blanches pleines', 'White dish', 40], ['Étoile noire', 'Black star', 80], ['Rayons dorés', 'Gold spokes', 140], ['Turbine chromée', 'Chrome turbine', 200], ['Couleur carrosserie', 'Body colour', 120], ['Trois lames', 'Three blades', 160], ['Nid d\'abeille', 'Honeycomb', 220], ['Anneau vissé', 'Bolted ring', 260], ['Marguerite', 'Daisy', 180], ['Lame de scie', 'Saw blade', 300], ['Disque carbone', 'Carbon disc', 360], ['Néon', 'Neon', 600]] },
   { k: 'wing', n: ['Aileron', 'Wing'], items: [['D\'origine', 'Stock', 0], ['Haut', 'High', 90, { w: .05 }], ['Double', 'Biplane', 190, { w: .085 }], ['Carbone géant', 'Giant carbon', 320, { w: .12 }], ['Sans aileron', 'No wing', 20], ['Bec de canard', 'Ducktail', 70, { w: .035 }], ['Triple', 'Triplane', 280, { w: .105 }], ['Col de cygne', 'Swan neck', 420, { w: .13 }], ['Chauve-souris', 'Bat wings', 500, { w: .07 }], ['Double dérive', 'Twin fins', 380, { w: .09 }], ['Turbine', 'Turbine', 900, { w: .145 }]] },
@@ -40,12 +40,16 @@ function buyTint(z, c) { if (!ZONES[z] || !okInt(c, 1, KITS.paint.items.length) 
 function wearPart(k, i) { if (!KITS[k] || !owns(k, i)) return false; atelier.on[k] = i; store('atelier', atelier); lookChanged(); return true; }
 function buyPart(k, i) { const it = KITS[k] && KITS[k].items[i]; if (!it || owns(k, i) || wallet < it[2]) return false; earn(-it[2]); atelier.own[k].push(i); atelier.on[k] = i; store('atelier', atelier); lookChanged(); return true; }
 function lookChanged() { NET.cr++; NET.sendT = 0; }
-/* Les effets réunis d'une tenue. */
-function kitOf(L) { const r = { p: 1, h: 1, l: 1, a: 1, b: 1, s: 0, w: 0 }; L.slice(0, LK).forEach((i, q) => { const f = KIT[q].items[i][3]; if (f) for (const k in f) if (k === 's' || k === 'w') r[k] += f[k]; else r[k] *= f[k]; }); return r; }
+/* Les effets réunis d'une tenue. KMAX : ce que vaut une jauge pleine. */
+const KMAX = { p: 1.165, h: 1.34, l: 1.32, a: .4, b: 1.96, s: 1 };
+function kitOf(L) { const r = { p: 1, h: 1, l: 1, a: 1, b: 1, s: 0, w: 0 }; let full = false; L.slice(0, LK).forEach((i, q) => { const f = KIT[q].items[i][3]; if (f) for (const k in f) if (k === 'full') full = true; else if (k === 's' || k === 'w') r[k] += f[k]; else r[k] *= f[k]; }); if (full) for (const k in KMAX) r[k] = k === 'a' ? Math.min(r.a, KMAX.a) : Math.max(r[k], KMAX[k]); return r; }
 function garageKit() { return kitOf(myLook()); }
 /* Les mêmes, en barres de 0 à 1 pour le garage. */
 const KIT_BARS = [['p', ['Puissance', 'Power']], ['h', ['Route', 'Tarmac']], ['l', ['Terre et sable', 'Dirt and sand']], ['a', ['Solidité', 'Toughness']], ['b', ['Boost', 'Boost']], ['s', ['Suspension', 'Suspension']]];
-function kitBars(L) { const q = kitOf(L), f = (v, a, b) => .16 + .84 * clamp((v - a) / (b - a), 0, 1); return { p: f(q.p, 1, 1.165), h: f(q.h + q.w * .5, .99, 1.34), l: f(q.l + q.w * .5, .99, 1.32), a: f(1 / q.a, 1 / 1.1, 2.5), b: f(q.b, 1, 1.96), s: f(q.s, 0, 1) }; }
+function kitBars(L) { const q = kitOf(L), f = (v, a, b) => .16 + .84 * clamp((v - a) / (b - a), 0, 1); return { p: f(q.p, 1, KMAX.p), h: f(q.h + q.w * .5, .99, KMAX.h), l: f(q.l + q.w * .5, .99, KMAX.l), a: f(1 / q.a, 1 / 1.1, 1 / KMAX.a), b: f(q.b, 1, KMAX.b), s: f(q.s, 0, KMAX.s) }; }
+/* Les codes secrets à taper en bas du garage : ce qu'ils offrent, montés tout de suite. Majuscules, accents et espaces ne comptent pas. Rend la pièce offerte, ou null. */
+const CODES = { BOLIDE100: ['body', 10] };
+function useCode(t) { const g = CODES[String(t).normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '')]; if (!g) return null; const [k, i] = g; if (!owns(k, i)) atelier.own[k].push(i); wearPart(k, i); return g; }
 
 /* ---------- couleurs ---------- */
 /* fin : [brillance (0 miroir, 1 mat), métal, effet], env : force des reflets. Les huit premières sont celles des adversaires. */
@@ -194,7 +198,7 @@ function deckGeo(mo, ba, sh) {
 }
 
 /* ---------- ailerons : accrochés au point WINGS de chaque coque ---------- */
-const COQUES = ['', 'camion', 'rallye', 'proto', 'requin', 'bulle', 'blinde', 'mono', 'fusee', 'dragon'], WINGS = [[-38, 37], [-41, 36], [-42, 36], [-42, 34], [-43, 33], [-42, 33], [-42, 36], [-42, 34], [-40, 36], [-42, 33]], WGCACHE = {}, FINNED = [4, 5, 6, 8, 9];      // coques livrées sans aileron : elles ont leurs propres ailerons moulés, ou n'en veulent pas
+const COQUES = ['', 'camion', 'rallye', 'proto', 'requin', 'bulle', 'blinde', 'mono', 'fusee', 'dragon', 'parfaite'], WINGS = [[-38, 37], [-41, 36], [-42, 36], [-42, 34], [-43, 33], [-42, 33], [-42, 36], [-42, 34], [-40, 36], [-42, 33], [-43, 34]], WGCACHE = {}, FINNED = [4, 5, 6, 8, 9, 10];      // coques livrées sans aileron : elles ont leurs propres ailerons moulés, ou n'en veulent pas
 
 const foil = (c, w) => cutout(s => { s.moveTo(c / 2, .5); s.quadraticCurveTo(c * .2, -1.7, -c / 2, 2.3); s.lineTo(-c / 2, 2.9); s.quadraticCurveTo(c * .1, .4, c / 2, 1.5); s.quadraticCurveTo(c / 2 + .6, 1, c / 2, .5); }, w, 0, 7).translate(0, 0, -w / 2);
 function wingGeo(b, w) {
@@ -207,7 +211,7 @@ function wingGeo(b, w) {
   return WGCACHE[k] = mechGeo(M);
 }
 /* ---------- protections ---------- */
-const GCACHE = {}, ROOFS = [49, 50, 47, 44, 50, 46, 48, 46, 59, 46];      // hauteur du toit de chaque coque
+const GCACHE = {}, ROOFS = [49, 50, 47, 44, 50, 46, 48, 46, 59, 46, 46];      // hauteur du toit de chaque coque
 function guardGeo(a, b) {
   const key = a + (a === 8 ? '_' + (b || 0) : ''); if (GCACHE[key]) return GCACHE[key]; const M = mech(); if (a > 5) { guardMore(M, a, ROOFS[b || 0]); return GCACHE[key] = mechGeo(M); }
   const ti = a === 5, hex = ti ? 0xc2ab84 : 0x1b1c1f, ro = ti ? .26 : .55, me = ti ? 1 : 0, bar = (p, r, n) => fit(zn(M, 'bar'), pipe(p, r, n || 22), hex, ro, me), pad = (w, h, d, x, y) => fit(zn(M, 'pad'), block(w, h, d, 2), ti ? 0x2a3f74 : 0x26272b, ti ? .3 : .8, ti ? .9 : 0, place(x, y, 0));
@@ -238,9 +242,9 @@ function decoTex(d) {
 const COQ = {};
 function loadCoque(n, then) {
   const q = COQ[n] || (COQ[n] = { ok: false, L: [] }); if (q.ok) return then(); q.L.push(then); if (q.L.length > 1) return;
-  const s = document.createElement('script'); s.onerror = () => { s.remove(); q.L = []; COQ[n] = null; }; s.src = 'js/gens/coque_' + n + '.js'; s.onload = () => {
+  const s = document.createElement('script'), free = hold(); s.onerror = () => { free(); s.remove(); q.L = []; COQ[n] = null; }; s.src = 'js/gens/coque_' + n + '.js'; s.onload = () => {
     s.remove(); const bin = atob(SCAN_GLB['coque_' + n]), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); delete SCAN_GLB['coque_' + n];
-    new THREE.GLTFLoader().parse(buf.buffer, '', g => { g.scene.traverse(o => { if (o.isMesh) q[o.name] = o; }); if (!q.shell || !q.shell.material.map) return; q.map = q.shell.material.map; q.map.encoding = THREE.LinearEncoding; q.map.anisotropy = maxAniso; q.map.needsUpdate = true; q.geo = q.shell.geometry; q.geo.computeBoundingSphere(); q.ok = true; for (const f of q.L.splice(0)) f(); }, () => {});
+    new THREE.GLTFLoader().parse(buf.buffer, '', g => { free(); g.scene.traverse(o => { if (o.isMesh) q[o.name] = o; }); if (!q.shell || !q.shell.material.map) return; q.map = q.shell.material.map; q.map.encoding = THREE.LinearEncoding; q.map.anisotropy = maxAniso; q.map.needsUpdate = true; q.geo = q.shell.geometry; q.geo.computeBoundingSphere(); q.ok = true; for (const f of q.L.splice(0)) f(); }, free);
   }; document.head.appendChild(s);
 }
 /* La silhouette qui projette l'ombre : la coque simplifiée, et quatre roues très simples. */
@@ -279,7 +283,7 @@ function setTints(u, L, B) {
   const D = DECO_INK[L[9]]; for (let i = 0; i < 3; i++) { const q = of(ZI.ink1 + i); u.uInk.value[i].set(q ? q.rgb : D[i] || 0); } u.uBb.value.fromArray(CUTS[B]); u.uBg.value.fromArray(GLASS[B]);
 }
 /* Où s'arrêtent les couleurs du toit, du bas, de l'avant et de l'arrière sur chaque coque ; et où sont ses vitres : au-dessus de y, entre x et x, plus sombres que la clarté donnée. */
-const CUTS = [[36, 20, 22, -26], [40, 21, 24, -24], [38, 21, 24, -26], [33, 18, 22, -24], [34, 20, 26, -26], [36, 18, 24, -24], [38, 20, 24, -24], [33, 16, 20, -22], [40, 18, 24, -24], [36, 18, 24, -26]], GLASS = [[25, -15, 26, .11], [24, -30, 40, .45], [24, -42, 40, .45], [22, -12, 26, 2], [24, -34, 34, .45], [27, -26, 15, 2], [32, -20, 22.5, .45], [26, 10.5, 24, 2], [26, -30, 30, 2], [34, 0, 20, 2]];
+const CUTS = [[36, 20, 22, -26], [40, 21, 24, -24], [38, 21, 24, -26], [33, 18, 22, -24], [34, 20, 26, -26], [36, 18, 24, -24], [38, 20, 24, -24], [33, 16, 20, -22], [40, 18, 24, -24], [36, 18, 24, -26], [39, 20, 24, -26]], GLASS = [[25, -15, 26, .11], [24, -30, 40, .45], [24, -42, 40, .45], [22, -12, 26, 2], [24, -34, 34, .45], [27, -26, 15, 2], [32, -20, 22.5, .45], [26, 10.5, 24, 2], [26, -30, 30, 2], [34, 0, 20, 2], [29, -40, 24, .45]];
 /* Les éléments à repeindre qui se voient vraiment sur la tenue L, dans le rayon k. */
 function tintsOf(k, L) {
   const on = new Set(), add = g => { for (const z of g.userData.z) on.add(z); }; if (k === 'paint') for (let i = 0; i < 5; i++) on.add(i); if (k === 'tyres' || k === 'rims') add(kitWheel(L[1], L[2], 1)); if (k === 'wing' && L[3] !== 4) add(wingGeo(1, L[3])); if (k === 'motor') add(partGeo('motor', L[4])); if (k === 'battery') add(partGeo('battery', L[5])); if (k === 'shocks') { on.add(ZI.coil); on.add(ZI.tube); } if (k === 'armor' && L[7]) add(guardGeo(L[7], L[0])); if (k === 'decor') DECO_INK[L[9]].forEach((_, i) => on.add(ZI.ink1 + i));
@@ -299,4 +303,5 @@ function dress(v, L, p) {
   v.deck.geometry = deckGeo(mo, ba, sh); v.guard.visible = ar > 0; if (ar) v.guard.geometry = guardGeo(ar, B); const [wx, wy] = WINGS[B], G = v.mwing; G.clear(); G.position.set(wx, wy, 0); v.hasWing = wi !== 4 && (wi > 0 || !FINNED.includes(B));
   if (!B && !wi && !tint('foil', 'plate', 'post')) { const w = new THREE.Mesh(CARART.wing, v.modelMat); w.position.copy(WING_AT).negate(); G.add(w); } else if (v.hasWing) G.add(new THREE.Mesh(wingGeo(B || 1, wi), v.mechMat));
   v.wheels.forEach((w, i) => { const kit = ty || ri || tint('rub', 'band', 'rim', 'lip', 'nut'); w.tyre.geometry = kit ? kitWheel(ty, ri, i % 2 ? 1 : -1) : CARART.wheels[i].geo; w.tyre.material = kit ? v.kitMat : v.wheelMat; });
+  if (!WAIT.on && !STAGE.open) warmAsk(v.root);
 }

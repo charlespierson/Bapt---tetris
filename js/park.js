@@ -246,10 +246,10 @@ function parkSpots(tr, R, put, art) {
 
 /* ---------- modèles (personnages, pigeons, seau, château, main) ---------- */
 function loadParkModels() {
-  if (PK.loading || typeof PARK_GLB === 'undefined' || !THREE.GLTFLoader) return; PK.loading = true; const M = {}, names = Object.keys(PARK_GLB); let left = names.length;
+  if (PK.loading || typeof PARK_GLB === 'undefined' || !THREE.GLTFLoader) return; PK.loading = true; const free = hold(), M = {}, names = Object.keys(PARK_GLB); let left = names.length;
   const parse = (n, ok) => { const bin = atob(PARK_GLB[n]), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); new THREE.GLTFLoader().parse(buf.buffer, '', ok, () => ok(null)); };
   PK.parse = parse;
-  const done = () => { if (--left) return; PK.models = M; if (!track.arena && worldGroup && PK.group) addModels(track); };
+  const done = () => { if (--left) return; free(); PK.models = M; if (!track.arena && worldGroup && PK.group) addModels(track); };
   for (const n of names) parse(n, g => {
     if (g) { let mesh = null; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isMesh) mesh = o; }); const t = mesh.material.map; t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.needsUpdate = true;
       const skin = !!mesh.isSkinnedMesh, mat = new THREE.MeshLambertMaterial({ map: t, skinning: skin, color: n === 'bucket' ? 0xb4b4b4 : 0xffffff, }); M[n] = { g, mesh, mat, geo: skin ? null : bakeGeo(mesh) }; }
@@ -269,9 +269,9 @@ function addModels(tr) {
 }
 /* Un passant : son fichier (js/gens/…) n'est lu que sur les circuits où il marche, puis gardé. */
 function loadFolk(who, ok) {
-  const A = PK.folk || (PK.folk = {}); if (A[who]) return A[who].g ? ok(A[who]) : A[who].wait.push(ok); if (!THREE.GLTFLoader) return; const R = A[who] = { wait: [ok] }, s = document.createElement('script'), fail = () => { delete A[who]; };
+  const A = PK.folk || (PK.folk = {}); if (A[who]) return A[who].g ? ok(A[who]) : A[who].wait.push(ok); if (!THREE.GLTFLoader) return; const R = A[who] = { wait: [ok] }, s = document.createElement('script'), free = hold(), fail = () => { free(); delete A[who]; };
   s.onload = () => { const bin = atob(FOLK_GLB[who]), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); delete FOLK_GLB[who]; s.remove();
-    new THREE.GLTFLoader().parse(buf.buffer, '', g => { let mesh = null; g.scene.traverse(o => { if (o.isMesh) mesh = o; }); const t = mesh.material.map; t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.needsUpdate = true;
+    new THREE.GLTFLoader().parse(buf.buffer, '', g => { free(); let mesh = null; g.scene.traverse(o => { if (o.isMesh) mesh = o; }); const t = mesh.material.map; t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.needsUpdate = true;
       R.mat = mesh.material = new THREE.MeshLambertMaterial({ map: t, skinning: true, side: THREE.DoubleSide }); mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false; g.scene.scale.setScalar(FOLK[who].k * 320);
       R.mx = new THREE.AnimationMixer(g.scene); R.act = ['walk', 'stand'].map(n => { const a = R.mx.clipAction(g.animations.find(q => q.name === n)); a.play(); return a; }); R.len = R.act[0].getClip().duration; R.g = g; for (const f of R.wait) f(R); R.wait = []; }, fail); };
   s.onerror = fail; s.src = 'js/gens/' + who + '.js'; document.head.appendChild(s);
@@ -342,11 +342,11 @@ function syncPark(tr, dt) {
 }
 /* ---------- la main géante ----------
    Elle descend ouverte, referme le pouce, l'index et le majeur sur les flancs de la voiture, la porte, puis rouvre les doigts et repart vers le ciel.
-   Son fichier (js/gens/main.js : modèle, os, poses « ouverte » et « prise ») est lu au début de la première course. */
+   Son fichier (js/gens/main.js : modèle, os, poses « ouverte » et « prise ») est lu au lancement du jeu. */
 function loadHand() {
-  if (PK.handL || !THREE.GLTFLoader || typeof FOLK_GLB === 'undefined') return; PK.handL = true; const s = document.createElement('script');
+  if (PK.handL || !THREE.GLTFLoader || typeof FOLK_GLB === 'undefined') return; PK.handL = true; const s = document.createElement('script'), free = s.onerror = hold();
   s.onload = () => { const bin = atob(FOLK_GLB.main), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); delete FOLK_GLB.main; s.remove();
-    new THREE.GLTFLoader().parse(buf.buffer, '', g => { const parts = []; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isSkinnedMesh) return; const t = o.material.map; t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.needsUpdate = true; renderer.initTexture(t); parts.push({ geo: o.geometry, mat: new THREE.MeshLambertMaterial({ map: t, color: 0xd2cdca, skinning: true, side: THREE.DoubleSide }), sk: o.skeleton }); }); PK.hand = parts; }, () => {}); };
+    new THREE.GLTFLoader().parse(buf.buffer, '', g => { free(); const parts = []; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isSkinnedMesh) return; const t = o.material.map; t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.needsUpdate = true; renderer.initTexture(t); parts.push({ geo: o.geometry, mat: new THREE.MeshLambertMaterial({ map: t, color: 0xd2cdca, skinning: true, side: THREE.DoubleSide }), sk: o.skeleton }); }); PK.hand = parts; }, free); };
   s.src = 'js/gens/main.js'; document.head.appendChild(s);
 }
 const HAND_Q = [new THREE.Quaternion(), new THREE.Quaternion()];

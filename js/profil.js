@@ -134,7 +134,7 @@ function handPic() { const S = SHOT; if (!S || S.mode !== 'crop') return; const 
 async function oldFaces() { for (const p of [0, 1]) { const C = PROF[p], f = C.f; if (!f || C.g) continue; try { const im = new Image(); im.src = f; await im.decode(); const cv = document.createElement('canvas'); cv.width = im.width * 2; cv.height = im.height * 2; const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, cv.width, cv.height); const r = await vHead(cv) || await vHead(cv, { x: im.width, y: im.height, w: im.width * 1.84, h: im.height * 1.84 }); if (r && PROF[p].f === f) { Object.assign(PROF[p], r); saveProf(p); } } catch (e) {} } }
 setTimeout(oldFaces, 2500);
 /* Petit mot de confirmation, en bas de l'écran. */
-let toastT = 0; function toast(txt) { const el = $('toast'); el.textContent = '✓ ' + txt; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2200); }
+let toastT = 0; function toast(txt, no) { const el = $('toast'); el.textContent = (no ? '✗ ' : '✓ ') + txt; el.classList.toggle('no', !!no); el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2200); }
 const pinch = new Map(); let pinch0 = 0, pinchZ = 1;
 function dragPic(e) {
   const S = SHOT; if (e.type === 'pointerup' || e.type === 'pointercancel') { pinch.delete(e.pointerId); pinch0 = 0; return; } if (!S || S.mode !== 'crop') return; e.preventDefault(); const cv = e.currentTarget, R = cv.getBoundingClientRect(), k = PFW / R.width, s = $('profil').classList.contains('flip') ? -1 : 1;

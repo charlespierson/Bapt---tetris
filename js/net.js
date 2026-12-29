@@ -152,7 +152,7 @@ function netDrop(id) {
   c.spin = 0; c.tumble = 0; c.tumbleRate = 0; c.vy = 0; c.air = c.y > 1; c.spinOut = 0; c.stuckT = 0; c.offT = 0; c.aiPlan = -1;
 }
 /* Règles de la partie, choisies par l'hôte. m : mode, tr : décor, lp : tours, df : difficulté, lf : vies, sp : vitesse. */
-function netRules(hs) { return NET_MODES.includes(hs.m) && LV.includes(hs.df) && LIFE_CHOICES.includes(hs.lf) && CAR_CHOICES.includes(hs.np) && LAP_CHOICES.includes(hs.lp) && SPEED_LIST.includes(hs.sp) && !!TRACKS[hs.tr] && (hs.tr === ARENA_I) === (hs.m === 'arena'); }
+function netRules(hs) { return NET_MODES.includes(hs.m) && LV.includes(hs.df) && LIFE_CHOICES.includes(hs.lf) && CAR_CHOICES.includes(hs.np) && LAP_CHOICES.includes(hs.lp) && SPEED_LIST.includes(hs.sp) && !!THEMES[hs.tr] && (hs.tr === ARENA_I) === (hs.m === 'arena'); }
 function netHostSet(f, v) {
   const hs = NET.hs; if (!NET.host || !hs || hs.ph !== 'lobby' || !['m', 'tr', 'lp', 'df', 'lf', 'sp', 'np'].includes(f) || hs[f] === v) return; const q = Object.assign({}, hs, { [f]: v }); if (f === 'm') q.tr = v === 'arena' ? ARENA_I : trackPick;
   if (!netRules(q)) return; const cap = netCap(q), S = hs.seats, ids = Object.keys(S); if (ids.length > cap) { NET.msg = Tn('onTooMany', { n: ids.length, c: cap }); NET.dirty = true; return; } NET.msg = '';

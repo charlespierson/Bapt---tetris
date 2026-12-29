@@ -240,7 +240,9 @@ const ARENA_I = 5, TRACK_ORDER = [4, 0, 1, 2, 3];              // ordre d'affich
 /* Le point du tracé le plus proche. Avec y, on tient compte de la hauteur : là où la piste passe au-dessus d'elle-même, on trouve le bon étage. NEAR.d est toujours la distance à plat. */
 function nearestOn(tr, x, z, y) {
   let b = 1e18, bi = 0; const sx = tr.sx, sz = tr.sz, sy = tr.sy, n = tr.N, tall = y !== undefined && tr.relief;
-  for (let i = 0; i < n; i++) { const dx = sx[i] - x, dz = sz[i] - z, dy = tall ? sy[i] - y : 0, d = dx * dx + dz * dz + dy * dy; if (d < b) { b = d; bi = i; } }
+  // d'un point au suivant, la distance à plat change au plus d'un pas : loin du but, on saute donc autant de points qu'il faudrait au moins pour faire mieux
+  const st = tr.L / n * 1.002; let bd = 1e9;
+  for (let i = 0; i < n; i++) { const dx = sx[i] - x, dz = sz[i] - z, dy = tall ? sy[i] - y : 0, f = dx * dx + dz * dz, d = f + dy * dy; if (d < b) { b = d; bi = i; bd = Math.sqrt(d); } else { const k = (Math.sqrt(f) - bd) / st - 1.01; if (k > 0) i += k | 0; } }
   NEAR.d = tall ? Math.hypot(sx[bi] - x, sz[bi] - z) : Math.sqrt(b); NEAR.i = bi; return NEAR;
 }
 /* Où est-on par rapport à la surface roulable (piste + raccourcis) ? m < 0 : dedans, à |m| du bord ; m > 0 : dehors.
@@ -335,11 +337,14 @@ function overhead(tr, x, z, y) {
   if (underArch(tr, x, z)) return true;
   if (!tr.relief) return false;
   if (tr.hoops.some(p => Math.abs(p.y - y) < 120 && Math.hypot(p.x - x, p.z - z) < p.w && Math.abs((x - p.x) * p.ca + (z - p.z) * p.sa) < HAND_R + 14)) return true;      // portique du pont suspendu
-  for (const cu of tr.cuts) if (cu.deck) for (let j = cu.j0; j <= cu.j1; j++) if (cu.sy[j] - y > 25 && Math.hypot(cu.sx[j] - x, cu.sz[j] - z) < cu.half + 14 + HAND_R) return true;      // planches d'un raccourci, tremplin d'où l'on saute du pont
+  for (const cu of tr.cuts) if (cu.deck) for (let j = cu.j0, R = cu.half + 14 + HAND_R; j <= cu.j1; j++) { const dx = cu.sx[j] - x, dz = cu.sz[j] - z, d = Math.sqrt(dx * dx + dz * dz); if (d >= R) j += (d - R) / 13 | 0; else if (cu.sy[j] - y > 25) return true; }      // planches d'un raccourci, tremplin d'où l'on saute du pont
   const i0 = nearestOn(tr, x, z, y).i, deck = i => tr.surf[i] === SURF.wood || tr.surf[i] === SURF.slide;
   if (deck(i0) && Math.abs(tr.sy[i0] - y) < 60 && NEAR.d > tr.half[i0] + 12 - HAND_R) return true;      // sur le bois : la main doit tenir entre les rambardes
-  for (let i = 0; i < tr.N; i++) {
-    if (!deck(i) || Math.abs((i - i0 + tr.N * 1.5) % tr.N - tr.N / 2) < 45) continue; const dx = tr.sx[i] - x, dz = tr.sz[i] - z, r = tr.half[i] + 12 + HAND_R; if (Math.abs(dx) > r || Math.abs(dz) > r) continue; if (tr.sy[i] - y > -75 && Math.hypot(dx, dz) < r) return true;      // un autre tablier, plus haut ou voisin
+  if (!tr.planks) { tr.planks = []; tr.wide = 0; for (let i = 0; i < tr.N; i++) if (deck(i)) { tr.planks.push(i); tr.wide = Math.max(tr.wide, tr.half[i]); } }
+  const far = tr.wide + 12 + HAND_R, st = tr.L / tr.N * 1.002; let from = 0;
+  for (const i of tr.planks) {
+    if (i < from) continue; const dx = tr.sx[i] - x, dz = tr.sz[i] - z, f = dx * dx + dz * dz; if (f > far * far) { from = i + ((Math.sqrt(f) - far) / st | 0); continue; }      // trop loin : les points suivants le sont aussi
+    if (Math.abs((i - i0 + tr.N * 1.5) % tr.N - tr.N / 2) < 45) continue; const r = tr.half[i] + 12 + HAND_R; if (Math.abs(dx) > r || Math.abs(dz) > r) continue; if (tr.sy[i] - y > -75 && Math.hypot(dx, dz) < r) return true;      // un autre tablier, plus haut ou voisin
   }
   for (const cu of tr.cuts) { const j = cu.gate, W2 = gateHalf(tr, cu), dx = x - cu.sx[j], dz = z - cu.sz[j], w = Math.max(-W2, Math.min(W2, -dx * cu.tz[j] + dz * cu.tx[j])); if (Math.hypot(dx + cu.tz[j] * w, dz - cu.tx[j] * w) < HAND_R + 12) return true; }
   const box = (cx, cz, hx, hz) => Math.abs(x - cx) < hx + HAND_R && Math.abs(z - cz) < hz + HAND_R, s = tr.swing;
@@ -366,12 +371,12 @@ function reliefOf(LY, P, cum, step, o) {
 /* Bande de dégagement : de chaque côté de la route (rd), du gravier jusqu'au mur (half). Elle rétrécit à l'intérieur des virages serrés
    et là où deux portions de piste se côtoient ; sur le bois et le toboggan, il n'y en a pas. */
 function runOff(tr, run) {
-  const { N, sx, sz, sy, tx, tz, rd, half, surf } = tr, R = new Float32Array(N), step = tr.L / N, min = (A, r) => { const B = A.slice(); for (let i = 0; i < N; i++) { let m = 1e9; for (let k = -r; k <= r; k++) m = Math.min(m, B[(i + k + N) % N]); A[i] = m; } };
+  const { N, sx, sz, sy, tx, tz, rd, half, surf } = tr, R = new Float32Array(N), step = tr.L / N, most = Math.max(...rd), min = (A, r) => { const B = A.slice(); for (let i = 0; i < N; i++) { let m = 1e9; for (let k = -r; k <= r; k++) m = Math.min(m, B[(i + k + N) % N]); A[i] = m; } };
   for (let i = 0; i < N; i++) {
     if (surf[i] === SURF.wood || surf[i] === SURF.slide) continue; const p = (i - 9 + N) % N, q = (i + 9) % N, turn = Math.abs(Math.atan2(tx[p] * tz[q] - tz[p] * tx[q], tx[p] * tx[q] + tz[p] * tz[q])); let r = run;
     if (turn > .01) r = Math.min(r, 18 * step / turn - rd[i] - 40); if (sy[i] > 40) r *= Math.max(0, 1 - (sy[i] - 40) / 60);      // sur un remblai, la route est nue
    
-    for (let j = 0; j < N; j += 3) { if (Math.abs((j - i + N * 1.5) % N - N / 2) < 80 || Math.abs(sy[j] - sy[i]) > 90) continue; const dx = sx[j] - sx[i], dz = sz[j] - sz[i], g = run * 2 + rd[i] + rd[j] + 60; if (Math.abs(dx) > g || Math.abs(dz) > g) continue; r = Math.min(r, (Math.hypot(dx, dz) - rd[i] - rd[j] - 60) / 2); }
+    const far = (run * 2 + rd[i] + most + 60) * 1.42; for (let j = 0; j < N; j += 3) { const dx = sx[j] - sx[i], dz = sz[j] - sz[i], f = dx * dx + dz * dz; if (f > far * far) { j += 3 * ((Math.sqrt(f) - far) / (step * 3.01) | 0); continue; } if (Math.abs((j - i + N * 1.5) % N - N / 2) < 80 || Math.abs(sy[j] - sy[i]) > 90) continue; const g = run * 2 + rd[i] + rd[j] + 60; if (Math.abs(dx) > g || Math.abs(dz) > g) continue; r = Math.min(r, (Math.hypot(dx, dz) - rd[i] - rd[j] - 60) / 2); }
     R[i] = Math.max(0, r);
   }
   min(R, 20); const S = R.slice(); for (let i = 0; i < N; i++) { let t = 0; for (let k = -18; k <= 18; k++) t += S[(i + k + N) % N]; half[i] = rd[i] + t / 37; }
@@ -488,4 +493,5 @@ function buildTrack(def, index) {
   for (const s of tr.solids) if (s.rail) { const n = Math.max(1, Math.round(2 * s.hl / 28)), l = 2 * s.hl / n; for (let k = 0; k < n; k++) { const d = -s.hl + (k + .5) * l; tr.blocks.push({ x: s.x + s.c * d, z: s.z + s.s * d, y: 0, p: 0, a: s.a, len: l, alive: true, fixed: true }); } }
   return tr;
 }
-const TRACKS = THEMES.map(buildTrack);
+/* Chaque circuit n'est calculé que la première fois qu'on en a besoin : les calculer tous au lancement prenait l'essentiel du chargement. Pour un nom ou un décor, THEMES suffit. */
+const TRACKS = []; THEMES.forEach((def, i) => { const set = q => Object.defineProperty(TRACKS, i, Object.assign({ enumerable: true, configurable: true }, q)); set({ get() { const value = buildTrack(def, i); set({ value, writable: true }); return value; } }); });

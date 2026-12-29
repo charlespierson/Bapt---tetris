@@ -24,9 +24,9 @@ const NMAP = {};
 function normalOf(key, im, n, force, wrap) {
   if (NMAP[key]) return NMAP[key]; const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); x.drawImage(im, 0, 0, n, n); const I = x.getImageData(0, 0, n, n), d = I.data, h = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) h[i] = (d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11) / 255; const q = n - 1;
-  for (let y = 0; y < n; y++) for (let k = 0; k < n; k++) {
-    const l = h[y * n + (k + q) % n], r = h[y * n + (k + 1) % n], u = h[(y + q) % n * n + k], b = h[(y + 1) % n * n + k], dx = (l - r) * force, dy = (b - u) * force, m = 127 / Math.hypot(dx, dy, 1), o = (y * n + k) * 4;
-    d[o] = 128 + dx * m; d[o + 1] = 128 + dy * m; d[o + 2] = 128 + m; d[o + 3] = 255;
+  for (let y = 0; y < n; y++) {
+    const R = y * n, U = (y ? y - 1 : q) * n, B = (y < q ? y + 1 : 0) * n;
+    for (let k = 0; k < n; k++) { const dx = (h[R + (k ? k - 1 : q)] - h[R + (k < q ? k + 1 : 0)]) * force, dy = (h[B + k] - h[U + k]) * force, m = 127 / Math.sqrt(dx * dx + dy * dy + 1), o = (R + k) * 4; d[o] = 128 + dx * m; d[o + 1] = 128 + dy * m; d[o + 2] = 128 + m; d[o + 3] = 255; }
   }
   x.putImageData(I, 0, 0); const t = NMAP[key] = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = wrap || THREE.RepeatWrapping; t.anisotropy = maxAniso; return t;
 }

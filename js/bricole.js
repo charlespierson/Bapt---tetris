@@ -203,8 +203,8 @@ function raceSign() {
 const PARKED = { M: {}, wait: [], on: false };
 function loadParked() {
   if (PARKED.on || typeof CAR_GLB === 'undefined' || !THREE.GLTFLoader) return; PARKED.on = true;
-  for (const n in CAR_GLB) { const bin = atob(CAR_GLB[n]), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-    new THREE.GLTFLoader().parse(buf.buffer, '', g => { let o = null; g.scene.updateMatrixWorld(true); g.scene.traverse(q => { if (q.isMesh) o = q; }); const geo = plainGeo(o), m = o.material; geo.scale(-870, 870, -870); geo.computeBoundingBox(); geo.translate(0, -geo.boundingBox.min.y, 0); for (const t of [m.map, m.normalMap, m.roughnessMap]) { t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.needsUpdate = true; } PARKED.M[n] = { geo, map: m.map, nor: m.normalMap, mr: m.roughnessMap }; for (const w of PARKED.wait.splice(0)) dressCar(...w); }, () => {}); }
+  for (const n in CAR_GLB) { const free = hold(), bin = atob(CAR_GLB[n]), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    new THREE.GLTFLoader().parse(buf.buffer, '', g => { free(); let o = null; g.scene.updateMatrixWorld(true); g.scene.traverse(q => { if (q.isMesh) o = q; }); const geo = plainGeo(o), m = o.material; geo.scale(-870, 870, -870); geo.computeBoundingBox(); geo.translate(0, -geo.boundingBox.min.y, 0); for (const t of [m.map, m.normalMap, m.roughnessMap]) { t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.needsUpdate = true; } PARKED.M[n] = { geo, map: m.map, nor: m.normalMap, mr: m.roughnessMap }; for (const w of PARKED.wait.splice(0)) dressCar(...w); }, free); }
 }
 /* Géométrie compressée remise en nombres ordinaires, avec ses propres normales (les arêtes restent nettes). */
 function plainGeo(mesh) {

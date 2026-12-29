@@ -7,7 +7,7 @@ const WIND = { value: 0 }, COOK = {}, MATIM = {};
    Une couleur unie en attendant le fichier ; then(image) sert à en tirer le relief. */
 function onMat(file, then) {
   const q = MATIM[file] || (MATIM[file] = { im: null, L: [] }); if (q.im) { then(q.im); return; } q.L.push(then); if (q.L.length > 1) return;
-  const im = new Image(); im.onload = () => { q.im = im; for (const f of q.L.splice(0)) f(im); }; im.src = 'assets/mat/' + file;
+  const im = new Image(), free = hold(); im.onload = () => { free(); q.im = im; for (const f of q.L.splice(0)) f(im); }; im.onerror = free; im.src = 'assets/mat/' + file;
 }
 function blankTex(css) { const t = canvasTex(4, 4, c => { c.fillStyle = css; c.fillRect(0, 0, 4, 4); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 function matTex(file, css) { const k = 'mt' + file; if (matCache[k]) return matCache[k]; const t = matCache[k] = blankTex(css); onMat(file, im => { t.image = im; t.needsUpdate = true; }); return t; }

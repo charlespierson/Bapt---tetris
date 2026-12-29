@@ -93,12 +93,19 @@ function layOn(o, tr, x, z, i) { if (tr.relief) o.quaternion.premultiply(slopeQu
 /* ---------- sillons ----------
    Une carte en relief de la piste, déroulée : en largeur l'écart au milieu, en longueur l'avancée. Chaque roue qui passe creuse un peu le sol et rejette la terre sur les côtés ;
    plus on repasse au même endroit, plus le sillon est profond. Le matériau de la route s'en sert pour assombrir le creux et éclairer ses bords comme un vrai relief. */
-const RUT = { W: 256, H: 2048, span: 560, h: null, px: null, tex: null, dirty: false, t: 0, off: true };
+const RUT = { W: 256, H: 2048, span: 560, h: null, px: null, tex: null, part: null, t: 0, turn: 0, odd: false, off: true };
 function rutInit() {
   if (RUT.tex) return; const n = RUT.W * RUT.H; RUT.h = new Float32Array(n); RUT.px = new Uint8Array(n).fill(128);
   const t = RUT.tex = new THREE.DataTexture(RUT.px, RUT.W, RUT.H, THREE.LuminanceFormat); t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = maxAniso; t.needsUpdate = true;
+  // la carte est découpée en seize tranches : seules celles où l'on vient de rouler repartent vers la carte graphique, une à la fois
+  const h = RUT.H / 16; RUT.part = Array.from({ length: 16 }, (_, k) => ({ dirty: false, at: new THREE.Vector2(0, k * h), tex: new THREE.DataTexture(RUT.px.subarray(k * h * RUT.W, (k + 1) * h * RUT.W), RUT.W, h, THREE.LuminanceFormat) }));
 }
-function rutReset() { rutInit(); RUT.h.fill(0); RUT.px.fill(128); RUT.tex.needsUpdate = true; RUT.dirty = false; }
+function rutSend(dt) {
+  if (!RUT.part || (RUT.t -= dt) > 0) return; const me = cars.find(c => c.human && c.dead <= 0), P = RUT.part, mine = me ? Math.floor(me.prog / track.N * 16) % 16 : 0; let k = -1; RUT.odd = !RUT.odd;
+  if (RUT.odd && P[mine].dirty) k = mine; else for (let i = 0; i < 16 && k < 0; i++) { const q = (RUT.turn + i) % 16; if (P[q].dirty) { k = q; RUT.turn = q + 1; } }      // la tranche où roule le joueur passe une fois sur deux
+  if (k < 0) return; RUT.t = .045; P[k].dirty = false; renderer.copyTextureToTexture(P[k].at, P[k].tex, RUT.tex);
+}
+function rutReset() { rutInit(); RUT.h.fill(0); RUT.px.fill(128); RUT.tex.needsUpdate = true; for (const p of RUT.part) p.dirty = false; }
 /* Position dans la carte d'un point du sol proche du point de piste i. Retourne false s'il est hors de la piste ou sur un sol dur. */
 const RP = { u: 0, v: 0, j: 0 };
 function rutPos(tr, x, z, i) {
@@ -110,13 +117,12 @@ function rutPos(tr, x, z, i) {
 function rutStamp(tr, x, z, i, dig, wide) {
   if (!RUT.h || !rutPos(tr, x, z, i)) return; const W = RUT.W, H = RUT.H, un = RUT.span / W, u = RP.u, v0 = Math.floor(RP.v), fv = RP.v - v0, R = Math.ceil(13 * wide / un), c = Math.round(u); dig *= .7 + .6 * Math.abs(Math.sin(RP.j * 12.9898) * 43758.5453 % 1);
   for (let r = 0; r < 2; r++) {
-    const row = ((v0 + r) % H + H) % H * W, a = dig * (r ? fv : 1 - fv); if (a < .001) continue;
+    const line = ((v0 + r) % H + H) % H, row = line * W, a = dig * (r ? fv : 1 - fv); if (a < .001) continue; RUT.part[line >> 7].dirty = true;
     for (let q = Math.max(1, c - R); q <= Math.min(W - 2, c + R); q++) {
       const d = Math.abs(q - u) * un / wide, f = d < 5.2 ? -1 : d < 7.6 ? -1 + (d - 5.2) / 2.4 * 1.5 : d < 13 ? .5 * (13 - d) / 5.4 : 0, o = row + q; let h = RUT.h[o];
       h += f < 0 ? f * a * (1 + h) : f * a * (.62 - h); RUT.h[o] = h; RUT.px[o] = 128 + h * 127;
     }
   }
-  RUT.dirty = true;
 }
 /* Profondeur du sillon sous un point : 0 = sol intact, 1 = très creusé. */
 function rutDepth(tr, x, z, i) { if (!RUT.h || !rutPos(tr, x, z, i)) return 0; const h = RUT.h[((Math.round(RP.v) % RUT.H) + RUT.H) % RUT.H * RUT.W + Math.max(0, Math.min(RUT.W - 1, Math.round(RP.u)))]; return h < 0 ? -h : 0; }
@@ -182,15 +188,15 @@ function makeCarVis(ci) {
    Le fichier est déjà aux mesures du jeu : avant vers +x, roues posées sur y = 0, chaque roue centrée sur son axe. */
 function loadCarModel(done) {
   if (!THREE.GLTFLoader || typeof BUGGY_GLB === 'undefined') return;
-  const bin = atob(BUGGY_GLB), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  const free = hold(), bin = atob(BUGGY_GLB), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   new THREE.GLTFLoader().parse(buf.buffer, '', g => {
-    const part = {}; g.scene.traverse(o => { if (o.isMesh) part[o.name] = o; });
+    free(); const part = {}; g.scene.traverse(o => { if (o.isMesh) part[o.name] = o; });
     const ws = [0, 1, 2, 3].map(i => part['wheel' + i]); if (!part.body || !part.shell || ws.some(w => !w) || !part.body.material.map) return;
     const m = part.body.material; for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t) { t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.needsUpdate = true; }
     m.metalnessMap = null; m.metalness = 0; m.envMapIntensity = .3;      // une peinture brillante, pas un miroir : les reflets du ciel restent discrets
     CARART.body = part.body.geometry; splitWing(part.shell.geometry); CARART.shadow = part.shadow ? part.shadow.geometry : null; CARART.mat = m; CARART.wheels = ws.map(w => ({ geo: w.geometry, pos: w.position.clone() }));
     ws[0].geometry.computeBoundingBox(); CARART.rad = ws[0].geometry.boundingBox.max.y; done();
-  }, () => {});
+  }, free);
 }
 /* L'aileron est séparé du reste de la coque : il peut pendre, puis s'arracher. Les deux morceaux partagent les mêmes sommets. */
 const WING_AT = new THREE.Vector3(-38, 37, 0);
@@ -413,7 +419,7 @@ function makeFxMesh(fs, blending, smoke) {
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = smoke ? 6 : 7; m.userData.fx = { pos, col, rot }; return m;
 }
 function puff(x, y, z, hex, n, spd, r, life, vy, grav, alpha) {
-  const glow = GLOW.has(hex);
+  const glow = GLOW.has(hex); if (gstate !== 'menu') n = Math.ceil(n * (inSight(x, z) ? 1 : .5) * (eased > 1 ? .62 : 1));      // moins de grains au loin, et partout quand le téléphone peine
   for (let k = 0; k < n; k++) {
     if (puffs.length >= MAXP) puffs.shift();
     const a = Math.random() * TAU, v = spd * (.3 + Math.random() * .7);
@@ -433,12 +439,14 @@ function addDebris(o, x, y, z, vx, vy, vz, rest) {
   if (debris.length > 90) dynGroup.remove(debris.shift().o);
   // les pièces détaillées (carrosseries, châssis, roues) coûtent cher à dessiner : au-delà d'un certain total, les plus anciennes disparaissent
   let tot = 0; for (const d of debris) tot += d.cost;
-  for (let i = 0; tot > DEBRIS_TRIS && i < debris.length - 1; i++) if (debris[i].cost) { tot -= debris[i].cost; dynGroup.remove(debris[i].o); debris.splice(i--, 1); }
+  const most = eased > 2 ? DEBRIS_TRIS * .55 : DEBRIS_TRIS; for (let i = 0; tot > most && i < debris.length - 1; i++) if (debris[i].cost) { tot -= debris[i].cost; dynGroup.remove(debris[i].o); debris.splice(i--, 1); }
 }
+/* Les anneaux d'explosion resservent : en refaire à chaque fois obligeait la carte graphique à refaire aussi leur programme, d'où un à-coup à chaque explosion. */
+const RINGS = [];
+function flashRing(hex) { const m = new THREE.Mesh(geoCache.fring || (geoCache.fring = new THREE.RingGeometry(.82, 1, 40)), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; return m; }
 function flash(x, y, z, r, hex, dur, ring) {
   if (!ring) { if (puffs.length >= MAXP) puffs.shift(); puffs.push({ x, y, z, vx: 0, vz: 0, vy: 0, g: 0, r, life: dur, max: dur, col: hex, rot: 0, spin: 0, kind: 2 }); return; }
-  const m = new THREE.Mesh(geoCache.fring || (geoCache.fring = new THREE.RingGeometry(.82, 1, 40)), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide }));
-  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); dynGroup.add(m); flashes.push({ m, t: 0, dur, r });
+  const m = RINGS.pop() || flashRing(hex); m.material.color.set(hex); m.material.opacity = .9; m.scale.setScalar(.01); m.position.set(x, y, z); dynGroup.add(m); flashes.push({ m, t: 0, dur, r });
 }
 
 /* ---------- barrières ---------- */
@@ -706,9 +714,9 @@ function updateWorldFx(dt, time, tr) {
       }
     }
   }
-  for (let k = flashes.length - 1; k >= 0; k--) { const f = flashes[k]; f.t += dt; const u = f.t / f.dur; if (u >= 1) { dynGroup.remove(f.m); f.m.material.dispose(); flashes.splice(k, 1); continue; } f.m.scale.setScalar(f.r * (.25 + .75 * Math.sqrt(u))); f.m.material.opacity = .9 * (1 - u); }
+  for (let k = flashes.length - 1; k >= 0; k--) { const f = flashes[k]; f.t += dt; const u = f.t / f.dur; if (u >= 1) { dynGroup.remove(f.m); RINGS.push(f.m); flashes.splice(k, 1); continue; } f.m.scale.setScalar(f.r * (.25 + .75 * Math.sqrt(u))); f.m.material.opacity = .9 * (1 - u); }
   tr.bumpers.forEach((b, i) => { if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - dt * 4); const v = bumperVis[i]; if (!v) return; v.ring.scale.setScalar((v.big || 1) * (1 + b.pulse * .35)); v.cap.material.emissive.setScalar(b.pulse * .9); });
-  if (RUT.dirty && (RUT.t -= dt) <= 0) { RUT.t = .17; RUT.dirty = false; RUT.tex.needsUpdate = true; }
+  rutSend(dt);
   WIND.value = time % 900; 
   syncPark(tr, dt); syncSurprises(tr, dt); syncArena(tr, dt); syncCoins(time);
 }

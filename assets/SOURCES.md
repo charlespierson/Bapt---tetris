@@ -34,4 +34,5 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 - Atelier (`garage/atelier.jpg`) : image générée par IA pour ce jeu (Higgsfield), étiquettes effacées.
 - Cartes des circuits (`pistes/*.jpg`) : photos prises dans le jeu.
 - Pneus, jantes, ailerons, moteurs, batteries, amortisseurs, protections, peintures et décos : dessinés par `js/pieces.js`, `js/formes.js` et `js/world.js`.
+- Écran d'attente (`attente/*.webp`) : voitures, roue et pigeon photographiés dans le jeu ; le fond et le chemin sont tirés des ciels et des sols cités plus haut, la haie est dessinée.
 - Police Kanit (`fonts/`, et les quatre lettres en relief de `js/ko.js`) : licence SIL Open Font License 1.1, texte dans `fonts/OFL.txt`.
