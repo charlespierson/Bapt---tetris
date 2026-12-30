@@ -1,33 +1,24 @@
 'use strict';
-/* L'écran d'attente : pendant que le jeu se prépare, une voiture file sur le chemin, saute par-dessus un pigeon… qui revient se venger.
-   Tout le dessin est dans la page (#wait, voir index.html) : des images légères déplacées par la carte graphique, qui continuent de bouger même quand le téléphone est occupé à lire les fichiers du jeu.
+/* L'écran d'attente : pendant que le jeu se prépare, une ombre danse la tektonik. Rien d'autre à l'écran, à part le fil de progression.
+   Tout le dessin est dans la page (#wait, voir index.html) : une image animée et des fondus de couleur joués par la carte graphique, qui continuent de bouger même quand le téléphone est occupé à lire les fichiers du jeu.
    Ce fichier est lu en premier. Il compte les fichiers en route (hold), prépare d'avance tout ce qui se dessinera en course (warm…), puis lève le rideau. */
 const WAIT = { on: true, n: 0, all: 0, step: 0, at: performance.now(), seen: 0, todo: null, least: 1300, cap: 25000, bar: 0, late: 0, maj: false, lang: 'fr', el: document.getElementById('wait') };
-const WAIT_TXT = {
-  fr: ['On gonfle les pneus', 'On négocie avec les pigeons', 'On cherche les piles de la télécommande', 'On recolle les ailerons', 'On ratisse le gravier', 'On remplit les flaques', 'On cache les raccourcis', 'On fait briller les carrosseries', 'On essuie le pare-brise', 'On compte les roues : une, deux, trois…'],
-  en: ['Pumping up the tyres', 'Negotiating with the pigeons', 'Looking for the remote\'s batteries', 'Gluing the wings back on', 'Raking the gravel', 'Filling the puddles', 'Hiding the shortcuts', 'Polishing the bodywork', 'Wiping the windscreen', 'Counting the wheels: one, two, three…'],
-};
 /* À appeler quand un fichier part en lecture ; la fonction rendue est à appeler quand il est prêt, ou s'il manque. */
 function hold() { WAIT.n++; WAIT.all++; let off = false; return () => { if (!off) { off = true; WAIT.n--; } }; }
-/* Une voiture au hasard, cinq phrases au hasard. */
-function waitDress() {
-  const e = WAIT.el; if (!e) return; let l = 'fr'; try { l = localStorage.getItem('mb-lang') || (/^fr/i.test(navigator.language || 'fr') ? 'fr' : 'en'); } catch (q) {} WAIT.lang = l in WAIT_TXT ? l : 'en';
-  const cars = ['buggy', 'dragon', 'requin', 'fusee'].filter(c => c !== WAIT.car), c = WAIT.car = cars[Math.floor(Math.random() * cars.length)], P = (WAIT_TXT[l] || WAIT_TXT.en).slice();
-  e.dataset.car = c; e.querySelector('.w-body img').src = 'assets/attente/' + c + '.webp'; for (const s of e.querySelectorAll('.w-say span')) s.textContent = P.splice(Math.floor(Math.random() * P.length), 1)[0];
-}
-/* Place l'animation dans le rectangle r, ou sur tout l'écran. */
-function waitPlace(r) { WAIT.el.style.cssText = r ? `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--e:${Math.min(r.width * .032, r.height * .039).toFixed(2)}px;--d:-1.3s` : '--d:-1.3s'; }
+{ let l = 'fr'; try { l = localStorage.getItem('mb-lang') || (/^fr/i.test(navigator.language || 'fr') ? 'fr' : 'en'); } catch (q) {} WAIT.lang = l === 'fr' ? l : 'en'; }
+/* Place la danse dans le rectangle r, ou sur tout l'écran. */
+function waitPlace(r) { WAIT.el.style.cssText = r ? `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--h:${Math.min(r.height * .8, r.width * 1.05).toFixed(1)}px` : ''; }
 addEventListener('resize', () => { const e = WAIT.el; if (e && !e.hidden && e.classList.contains('mini')) { const r = waitRoom(); if (r) waitPlace(r); } });
 /* Montre l'animation, le temps que tout soit prêt (cap millisecondes au plus). */
 function waitShow(r, cap) {
-  const e = WAIT.el, W = WAIT, was = W.on; W.on = true; W.step = 0; W.seen = 0; W.at = performance.now(); W.least = 900; W.all = W.n; W.bar = 0; W.cap = cap || 20000; if (!e) return; if (!was) { e.hidden = true; waitDress(); } clearTimeout(W.end); e.classList.remove('out');
+  const e = WAIT.el, W = WAIT, was = W.on; W.on = true; W.step = 0; W.seen = 0; W.at = performance.now(); W.least = 900; W.all = W.n; W.bar = 0; W.cap = cap || 20000; if (!e) return; if (!was) e.hidden = true; clearTimeout(W.end); e.classList.remove('out');
   e.classList.toggle('mini', !!r); if (r) menu.parentNode.insertBefore(e, menu);      // en petit : au-dessus du décor, sous le menu
   waitPlace(r); waitBar(0); void e.offsetWidth; e.hidden = false;
 }
 function waitBar(k, maj) { const W = WAIT; if (W.maj && !maj) return; W.bar = maj ? k : Math.max(W.bar, k); if (W.el) W.el.querySelector('.w-bar i').style.transform = `scaleX(${(.04 + .96 * W.bar).toFixed(3)})`; }
-/* Tout est prêt : la voiture démarre en trombe et le rideau se lève. */
-function waitEnd() { const W = WAIT, e = W.el; W.on = false; W.step = 0; W.todo = null; waitBar(1); if (!e) return; e.classList.add('out'); W.end = setTimeout(() => { e.hidden = true; }, 750); }
-/* Passe au circuit i, puis fait la suite. S'il faut le construire, l'animation s'affiche d'abord, dans le rectangle r ou sur tout l'écran.
+/* Tout est prêt : l'ombre saute et le rideau se lève. */
+function waitEnd() { const W = WAIT, e = W.el; W.on = false; W.step = 0; W.todo = null; waitBar(1); if (!e) return; e.classList.add('out'); W.end = setTimeout(() => { e.hidden = true; }, 520); }
+/* Passe au circuit i, puis fait la suite. S'il faut le construire, la danse s'affiche d'abord, dans le rectangle r ou sur tout l'écran.
    Si l'on quitte le menu alors qu'elle joue encore en petit, elle passe en grand le temps de finir. */
 function swapTrack(i, then, r, must) { const W = WAIT; W.todo = null; if (!webglOk || !W.el || (i === trackIdx && !must && (r || !W.on || !W.el.classList.contains('mini')))) { then(); return; } waitShow(r); W.todo = then; }
 /* À chaque image tant que l'attente dure. Rend vrai quand le décor peut être dessiné sous le rideau. */
@@ -74,5 +65,5 @@ function warmStep(ms) {
 function waitRoom() { if (menu.hidden || $('prep').hidden) return null; const s = $('p-side').getBoundingClientRect(); return CH > CW ? { left: 0, top: 0, width: CW, height: Math.min(CH, Math.round(s.top + 30)) } : { left: 0, top: 0, width: Math.min(CW, Math.round(s.left + 34)), height: CH }; }
 /* Au départ : le compte à rebours patiente (cinq secondes au plus) si une carrosserie est encore en route. */
 function gridReady() { const t = performance.now(); if (WAIT.n <= 0 && !WARM.q.length) return true; if (!WAIT.late) WAIT.late = t; return t - WAIT.late > 5000; }
-waitDress(); waitBar(.05);
+waitBar(.05);
 { const free = hold(), n = 44, tick = setInterval(() => { waitBar(.05 + .38 * Math.min(1, document.scripts.length / n)); if (!WAIT.on || document.readyState === 'complete') clearInterval(tick); }, 120), done = () => { if (document.fonts && document.fonts.ready) document.fonts.ready.then(free, free); else free(); }; if (document.readyState === 'complete') done(); else addEventListener('load', done); }

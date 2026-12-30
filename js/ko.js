@@ -15,7 +15,7 @@ function powShape(txt, C) { const q = txt.split(' '), s = new C(); s.moveTo(+q[0
 /* Trois épaisseurs par lettre, comme un autocollant : encre derrière, bord blanc, puis la lettre bombée, jaune en haut et rouge en bas. */
 function powInit() {
   if (POW.glyphs) return; POW.glyphs = {};
-  const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: .3, metalness: 0, envMapIntensity: .8 }, o));
+  const std = (o) => dryMat(new THREE.MeshStandardMaterial(Object.assign({ roughness: .3, metalness: 0, envMapIntensity: .8 }, o)));
   POW.mats = [std({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: .0, roughness: .22 }), std({ color: 0xfffdf6, emissive: 0xc8c2b4, emissiveIntensity: .62, roughness: .5 }), std({ color: 0x141726, roughness: .55 })];
   // la lettre brille un peu d'elle-même : elle reste lisible à l'ombre
   POW.mats[0].onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * 0.42;'); };

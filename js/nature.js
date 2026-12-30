@@ -29,7 +29,7 @@ function castSilhouettes(L) {
   const P = [], U = [], F = [], I = [], sl = Math.hypot(SUNX, SUNZ), dx = -SUNX / sl, dz = -SUNZ / sl;
   for (const [x, z, w, h, u0, v0, u1, v1] of L) { const b = P.length / 3, len = h * Math.min(1.5, sl / SUNY), r = w * .5; for (const [e, t] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(x - dz * e * r + dx * (len * t - 4), 1.7, z + dx * e * r + dz * (len * t - 4)); U.push(e < 0 ? u0 : u1, t ? v1 : v0); F.push(t); } I.push(b, b + 2, b + 1, b, b + 3, b + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aT', new THREE.Float32BufferAttribute(F, 1)); g.setIndex(I);
-  const m = new THREE.ShaderMaterial({ uniforms: { map: { value: null }, dark: { value: .58 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
+  const m = new THREE.ShaderMaterial({ uniforms: { map: { value: null }, dark: WX.uDark }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
     vertexShader: 'attribute float aT; varying vec2 vUv; varying float vT; varying float vD;\nvoid main() { vUv = uv; vT = aT; vec4 q = modelViewMatrix * vec4(position, 1.0); vD = length(q.xyz); gl_Position = projectionMatrix * q; }',
     fragmentShader: 'uniform sampler2D map; uniform float dark; varying vec2 vUv; varying float vT; varying float vD;\nvoid main() { float a = smoothstep(0.12, 0.8, texture2D(map, vUv, 1.4).a) * dark * (1.0 - 0.3 * vT) * (1.0 - smoothstep(2600.0, 4200.0, vD)); if (a < 0.01) discard; gl_FragColor = vec4(0.03, 0.04, 0.08, a); }' });
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.userData.own = true; o.renderOrder = 3; return o;
@@ -53,7 +53,7 @@ function tuftMat() {
   if (matCache.tuftM) return matCache.tuftM; const m = matCache.tuftM = new THREE.MeshLambertMaterial({ map: blankTex('rgba(0,0,0,0)'), alphaTest: .3, alphaToCoverage: true });
   m.onBeforeCompile = sh => { sh.uniforms.uWind = WIND; sh.vertexShader = 'uniform float uWind; attribute vec4 aCell; varying float vH;\n' + sh.vertexShader.replace('#include <uv_vertex>', 'vUv = aCell.xy + uv * aCell.zw; vH = uv.y;').replace('#include <begin_vertex>', `#include <begin_vertex>
     { vec3 o = instanceMatrix[3].xyz; float d = length((viewMatrix * vec4(o, 1.0)).xyz); transformed *= 1.0 - smoothstep(1500.0, 2300.0, d); float w = sin(uWind * 1.9 + o.x * 0.013 + o.z * 0.009) * 0.6 + sin(uWind * 3.7 + o.x * 0.05) * 0.25; transformed.x += uv.y * uv.y * w * 0.13; transformed.z += uv.y * uv.y * w * 0.08; }`);
-    sh.fragmentShader = 'varying float vH;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(0.62, 1.12, smoothstep(0.0, 0.7, vH)); diffuseColor.a = clamp((diffuseColor.a - 0.3) * 2.2 + 0.3, 0.0, 1.0);'); };
+    sh.fragmentShader = 'varying float vH;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n mbBare = 0.95 - 0.75 * vH * vH; diffuseColor.rgb *= mix(0.62, 1.12, smoothstep(0.0, 0.7, vH)); diffuseColor.a = clamp((diffuseColor.a - 0.3) * 2.2 + 0.3, 0.0, 1.0);'); };
   onMat('grass.webp', im => { const t = new THREE.Texture(im); t.anisotropy = maxAniso; t.needsUpdate = true; m.map = t; m.needsUpdate = true; }); return m;
 }
 let grassVis = null;
@@ -71,11 +71,15 @@ function buildGrass(tr) {
 /* ---------- petites choses au sol ----------
    Cases de l'image bits.webp : coquille, étoile de mer, turritelle, bois flotté, feuille de chêne, feuille d'érable, trèfle, pomme de pin, brindille, galet gris, cailloux rouges, branche d'épines, boulon, canette, (vide), papier. */
 const BITS = { beach: [[0, 24], [0, 20], [1, 34], [2, 24], [3, 84], [9, 22], [0, 16]], garden: [[4, 26], [6, 20], [9, 20], [4, 22], [8, 46], [5, 28]], canyon: [[10, 40], [8, 50], [11, 66], [9, 24], [12, 14], [10, 30]], parking: [[5, 28], [4, 24], [13, 30], [15, 34], [12, 13], [5, 24]], park: [[4, 28], [7, 28], [8, 48], [4, 24], [6, 20], [9, 22]] };
-function buildBits(tr) {
-  const key = grassKey(tr); if (!key) return; const L = BITS[key], n = 420, R = seeded(8300 + tr.index), g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cell = new Float32Array(n * 4);
+function buildBitsMat() {
   const mat = matCache.bitsM || (matCache.bitsM = (() => { const m = new THREE.MeshLambertMaterial({ map: blankTex('rgba(0,0,0,0)'), alphaTest: .35, alphaToCoverage: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }); m.onBeforeCompile = sh => { sh.vertexShader = 'attribute vec4 aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', 'vUv = aCell.xy + uv * aCell.zw; /* objets */'); }; return m; })());
   const sh = matCache.bitsS || (matCache.bitsS = new THREE.ShaderMaterial({ uniforms: { map: { value: mat.map } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: 'attribute vec4 aCell; varying vec2 vUv;\nvoid main() { vUv = aCell.xy + uv * aCell.zw; vec4 p = instanceMatrix * vec4(position, 1.0); p.xz += vec2(3.0, 2.6); p.y = 1.3; gl_Position = projectionMatrix * modelViewMatrix * p; }', fragmentShader: 'uniform sampler2D map; varying vec2 vUv;\nvoid main() { float a = texture2D(map, vUv, 1.0).a * 0.42; if (a < 0.02) discard; gl_FragColor = vec4(0.03, 0.03, 0.05, a); }' }));
   if (!mat.userData.asked) { mat.userData.asked = true; onMat('bits.webp', im => { const t = new THREE.Texture(im); t.anisotropy = maxAniso; t.needsUpdate = true; mat.map = sh.uniforms.map.value = t; mat.needsUpdate = true; }); }      // l'image peut déjà être là : les deux matières existent avant de la demander
+  return [mat, sh];
+}
+function buildBits(tr) {
+  const key = grassKey(tr); if (!key) return; const L = BITS[key], n = 420, R = seeded(8300 + tr.index), g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cell = new Float32Array(n * 4);
+  const [mat, sh] = buildBitsMat();
   const M = new THREE.InstancedMesh(g, mat, n), S = new THREE.InstancedMesh(g, sh, n); S.instanceMatrix = M.instanceMatrix; let k = 0;
   for (let t = 0; t < n * 12 && k < n; t++) {
     const i = Math.floor(R() * tr.N); if (tr.sy[i] > 1 || onStreet(tr, tr.sx[i], tr.sz[i])) continue; const s = R() < .5 ? -1 : 1, near = R() < .3, w = (near ? tr.rd[i] + 14 + R() * Math.max(0, tr.half[i] - tr.rd[i] - 22) : tr.half[i] + 16 + R() * R() * 190) * s, x = tr.sx[i] - tr.tz[i] * w, z = tr.sz[i] + tr.tx[i] * w, [c, sz] = L[Math.floor(R() * L.length)]; if (near ? c === 13 || c === 15 || c === 3 || c === 11 || c === 12 : !openGround(tr, x, z, 14)) continue; if (tr.tide && z > tr.tide.high - 100) continue;

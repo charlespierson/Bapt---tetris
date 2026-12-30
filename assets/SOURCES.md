@@ -11,10 +11,6 @@ Photos, relevés de surfaces et objets 3D de la bibliothèque Poly Haven (polyha
 
 Le décor de `js/arenes.js` est inspiré des arènes de Nîmes, sans en être la copie exacte. Images générées par IA pour ce jeu (Higgsfield) : spectateurs (`t5/props.webp` : 24 personnages fictifs, filmés dans des vidéos générées par IA, puis détourés et découpés image par image), porte (`mat/porte.jpg`) et bannière au crocodile et au palmier (`mat/banniere.jpg`). La statue (`js/gens/croco.js`) est un modèle 3D généré de la même façon, puis allégé.
 
-# Passants
-
-`js/gens/` et `js/foulees.js` : personnages fictifs. Images de départ puis modèles 3D générés par IA pour ce jeu (Higgsfield, Meshy), ensuite allégés, retouchés et animés par `scripts/park/passants.mjs`. Aucune personne réelle n'a servi de modèle.
-
 # Main géante
 `js/gens/main.js` : main fictive. Image de départ puis modèle 3D générés par IA pour ce jeu (Higgsfield, Meshy), ensuite allégé, muni d'os, posé sur la voiture et prolongé par sa manche avec `scripts/park/main.mjs`. Aucune personne réelle n'a servi de modèle.
 
@@ -26,6 +22,7 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 
 - `js/sons.js` : chocs, roulement, moteur, atterrissage et souffle du boost générés par IA pour ce jeu, puis découpés et raccordés.
 - `js/gens/public.js` : voix du public, explosion, souffle et voix du « POWWW » générés par IA pour ce jeu (Higgsfield), puis coupés, mixés et compressés. Aucune voix réelle n'a été imitée.
+- `js/gens/meteo.js` : pluie légère, pluie battante, tonnerre et gerbe d'eau générés par IA pour ce jeu (Higgsfield), puis coupés, mis en boucle et compressés.
 - Tout le reste (moteurs, signaux, effets) est calculé par `js/audio.js`.
 
 # Garage, accueil et police
@@ -34,6 +31,6 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 - Atelier (`garage/atelier.jpg`) : image générée par IA pour ce jeu (Higgsfield), étiquettes effacées.
 - Cartes des circuits (`pistes/*.jpg`) : photos prises dans le jeu.
 - Pneus, jantes, ailerons, moteurs, batteries, amortisseurs, protections, peintures et décos : dessinés par `js/pieces.js`, `js/formes.js` et `js/world.js`.
-- Fientes sur l'écran (`mat/crottes.webp`) : image générée par IA pour ce jeu (Higgsfield), puis détourée.
-- Écran d'attente (`attente/*.webp`) : voitures, roue et pigeon photographiés dans le jeu ; le fond et le chemin sont tirés des ciels et des sols cités plus haut, la haie est dessinée.
+- Écran d'attente (`attente/danse.webp`) : ombre d'un danseur fictif, tirée d'une vidéo générée par IA pour ce jeu (Higgsfield), détourée image par image et mise en boucle.
+- Ciel couvert (`meteo/ciel.webp`) : moitié haute du ciel « overcast_soil_puresky » de Poly Haven (polyhaven.com), licence CC0, réduite et compressée.
 - Police Kanit (`fonts/`, et les quatre lettres en relief de `js/ko.js`) : licence SIL Open Font License 1.1, texte dans `fonts/OFL.txt`.

@@ -120,8 +120,8 @@ function tapeEdge(p, sl, W) {
 function makeWoodRamp(r) {
   const R = seeded(Math.round(r.x + r.z)), B = newBuild(), sl = Math.atan2(r.h, r.len), L = Math.hypot(r.len, r.h), n = Math.max(4, Math.round(r.w / 34)), w = r.w / n, loc = (u, v) => [r.x + r.ca * u - r.sa * v, r.z + r.sa * u + r.ca * v];
   for (let k = 0; k < n; k++) { const v = (k + .5) * w - r.w / 2, l = L + 2 + R() * 9, u = Math.cos(sl) * l / 2 - 3, [x, z] = loc(u, v); B.wood.add(x, Math.tan(sl) * u - 2.6, z, l, 5, w - 2, r.a + (R() - .5) * .02, sl, 0, WOODS[Math.floor(R() * 5)], R()); }
-  for (const u of [r.len * .3, r.len * .86]) { const [x, z] = loc(u, 0); B.wood.add(x, u * r.h / r.len - 9, z, 12, 8, r.w - 8, r.a, 0, 0, 0xcaa680, R()); }      // traverses
-  for (const s of [-1, 0, 1]) { const T = r.len * .86 * r.h / r.len - 13, [x, z] = loc(r.len * .86, s * (r.w / 2 - 28)); if (T > 6) { const k = Math.max(1, Math.round(T / 14)), h = T / k; for (let q = 0; q < k; q++) B.brick.add(x, (q + .5) * h, z, 24, h - .6, 52, r.a + (R() - .5) * .12, 0, 0, BRICKS[Math.floor(R() * 4)], R()); } }
+  for (const u of r.len > 150 ? [r.len * .3, r.len * .58, r.len * .86] : [r.len * .3, r.len * .86]) { const [x, z] = loc(u, 0); B.wood.add(x, u * r.h / r.len - 9, z, 12, 8, r.w - 8, r.a, 0, 0, 0xcaa680, R()); }      // traverses
+  for (const e of r.len > 150 ? [.58, .86] : [.86]) for (const s of r.w > 200 ? [-1, -.34, .34, 1] : [-1, 0, 1]) { const T = r.len * e * r.h / r.len - 13, [x, z] = loc(r.len * e, s * (r.w / 2 - 28)); if (T > 6) { const k = Math.max(1, Math.round(T / 14)), h = T / k; for (let q = 0; q < k; q++) B.brick.add(x, (q + .5) * h, z, 24, h - .6, 52, r.a + (R() - .5) * .12, 0, 0, BRICKS[Math.floor(R() * 4)], R()); } }
   const g = finishBuild(B), cu = { sx: [], sy: [], sz: [], tx: [], tz: [] }, N = 6; for (let k = 0; k <= N; k++) { const u = r.len * (.1 + .78 * k / N), [x, z] = loc(u, 0); cu.sx.push(x); cu.sz.push(z); cu.sy.push(u * r.h / r.len); cu.tx.push(r.ca); cu.tz.push(r.sa); }
   g.add(deckDecal(cu, 0, N, Math.min(58, r.w * .3), brushMat('go'), .8)); const [x, z] = loc(r.len, 0); g.add(tapeEdge({ x, y: r.h, z, a: r.a, tx: r.ca, tz: r.sa }, sl, r.w / 2 - 3)); return g;
 }

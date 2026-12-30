@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const FONT = '"Kanit",system-ui,sans-serif';
 const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const ITEM_COL = { recharge: '#12b5f5', missile: '#e5383b', oil: '#30323c', mine: '#565c6b', shield: '#1fb7b0', shock: '#a04be0', jam: '#7a3bdc', battery: '#c2452a', hand: '#d98a4a' };
-const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', birds: '#dfe9ff', gulls: '#dfe9ff', crows: '#dfe9ff', near: '#ffe08a', tow: '#9fe8ff', shower: '#9fe0ff', legs: '#7dffb0', ouch: '#ff8a5b', swing: '#ff8a5b', fall: '#ff8a5b', wing: '#ff8a5b', shell: '#ff8a5b', wheel: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff', cart: '#ff8a5b', rock: '#ff8a5b', spray: '#9fe0ff', tide: '#9fe0ff', sent: '#c79bff', p_jam: '#c79bff', p_battery: '#ff8a5b', p_hand: '#ffcf9a', danger: '#ff5b5b', elim: '#ff5b5b', ko: '#7dffb0', life: '#ff8a5b', record: '#ffd24a', flop: '#ff8a5b', gift: '#4be08a', giftShell: '#4be08a', giftNew: '#4be08a', giftGauge: '#4fd8ff' };
+const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', near: '#ffe08a', tow: '#9fe8ff', shower: '#9fe0ff', soak: '#9fe0ff', fall: '#ff8a5b', wing: '#ff8a5b', shell: '#ff8a5b', wheel: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff', spray: '#9fe0ff', tide: '#9fe0ff', sent: '#c79bff', p_jam: '#c79bff', p_battery: '#ff8a5b', p_hand: '#ffcf9a', danger: '#ff5b5b', elim: '#ff5b5b', ko: '#7dffb0', life: '#ff8a5b', record: '#ffd24a', flop: '#ff8a5b', gift: '#4be08a', giftShell: '#4be08a', giftNew: '#4be08a', giftGauge: '#4fd8ff' };
 let CW = 1, CH = 1, dpr = 1, dprCap = 2, safe = { t: 0, r: 0, b: 0, l: 0 };
 let lang = 'fr', humans = 1, online = false, lowShadow = false, liteCars = false, perfT = 0, perfN = 0, lastSorted = null, cardKind = null, setOpen = false;
 const cardHtml = ['', ''];
@@ -19,11 +19,11 @@ function setLaps(n) { lapsSet = n; if (gstate === 'menu') LAPS = n; try { localS
 /* ---------- langue ---------- */
 const I18N = {
   fr: { sub: 'Buggies télécommandés : 4 voitures, tous les coups sont permis', laps: 'Tours', uturn: 'DEMI-TOUR !', sec: ',', players: 'Joueurs', p1: '1 joueur', p2: '2 face à face', decor: 'Décor', language: 'Langue', gfx: 'Image', gfxPhoto: 'Photo', gfxFast: 'Rapide', next: 'Continuer',
-    help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Tiens un virage serré : la voiture dérape et charge un turbo, qui part quand tu redresses. Un raccourci coûte 50 %, 75 % ou 100 % de la jauge : avec assez de jauge tu le traverses à fond, sinon tu y roules moins vite. En ligne droite, la voiture prend de l\'élan ; colle une autre voiture pour profiter de l\'aspiration. Dans le gravier, tu ralentis, mais tu ne tapes pas tout de suite le mur. Les caisses « ? » donnent un objet, les cadeaux verts réparent la voiture et lui rendent sa carrosserie. Fonce dans les pigeons pour gagner du boost, mais gare à leur vengeance : une flaque ou la cascade rince l\'écran.',
+    help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Tiens un virage serré : la voiture dérape et charge un turbo, qui part quand tu redresses. Un raccourci coûte 50 %, 75 % ou 100 % de la jauge : avec assez de jauge tu le traverses à fond, sinon tu y roules moins vite. En ligne droite, la voiture prend de l\'élan ; colle une autre voiture pour profiter de l\'aspiration. Dans le gravier, tu ralentis, mais tu ne tapes pas tout de suite le mur. Les caisses « ? » donnent un objet, les cadeaux verts réparent la voiture et lui rendent sa carrosserie. Suis une voiture dans une flaque et tu te fais arroser : l\'eau coule sur l\'écran.',
     keys: 'Clavier : J1 ← → tourner, ↑ boost, Espace objet, ↓ marche arrière · J2 A D, W, E, S (positions d\'un clavier QWERTY).',
     player: 'Joueur', cpu: 'Ordi', ctrl: 'Commandes', arrows: 'Flèches ◀ ▶', arrowsSub: 'débutant', stick: 'Volant', stickSub: 'expert', side: 'Boost', left: 'À droite', right: 'À gauche', assist: 'Aide', aOn: 'Oui', aOnSub: 'garde l\'axe', aOff: 'Non', size: 'Taille', cam: 'Caméra', near: 'Proche', far: 'Lointaine', top: 'Dessus',
     ready: 'Prêt', readyOk: 'Prêt ✓', waiting: 'En attente de l\'autre joueur…', tall: 'Astuce : à deux, tiens le téléphone à la verticale pour avoir plus de place.', menu: 'Menu', lap: 'Tour', finished: 'Arrivé', start: 'Partez !',
-    m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Jauge trop basse : moins vite', m_tow: 'Aspiration !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !', m_birds: 'Pigeons ! +20 %', m_gulls: 'Mouettes ! +20 %', m_crows: 'Corbeaux ! +20 %', m_near: 'Frôlé ! +12 %', m_shower: 'Douche ! +12 %', m_legs: 'Entre les jambes !', m_ouch: 'Aïe !', m_swing: 'Attention à la balançoire !', m_fall: 'Tombé du pont !', m_wing: 'Aileron arraché !', m_shell: 'Carrosserie arrachée !', m_gift: 'Réparée !', m_giftShell: 'Carrosserie réparée !', m_giftNew: 'Comme neuve !', m_giftGauge: 'Cadeau ! +25 %', m_wheel: 'Roue perdue !', m_drift1: 'Super dérapage !', m_drift2: 'Dérapage de fou !',
+    m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Jauge trop basse : moins vite', m_tow: 'Aspiration !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !', m_near: 'Frôlé ! +12 %', m_shower: 'Douche ! +12 %', m_fall: 'Tombé du pont !', m_wing: 'Aileron arraché !', m_shell: 'Carrosserie arrachée !', m_gift: 'Réparée !', m_giftShell: 'Carrosserie réparée !', m_giftNew: 'Comme neuve !', m_giftGauge: 'Cadeau ! +25 %', m_wheel: 'Roue perdue !', m_drift1: 'Super dérapage !', m_drift2: 'Dérapage de fou !',
     i_recharge: 'Recharge', i_missile: 'Missile', i_oil: 'Huile', i_mine: 'Mine', i_shield: 'Bouclier', i_shock: 'Onde de choc',
     pOn: 'En ligne', onCreate: 'Créer une partie', onJoin: 'Rejoindre', onType: 'Tape le code de la partie', onHint: 'Chacun joue sur son téléphone : un joueur crée la partie et donne son code aux autres.', onConnecting: 'Création de la partie…', onJoining: 'Connexion à la partie…',
     onTitle: 'Partie en ligne', onCode: 'Code', onShare: 'Donne ce code aux autres joueurs : dans leur menu, « En ligne », puis « Rejoindre ».', onCopy: 'Copier', onCopied: 'Copié ✓',
@@ -38,11 +38,11 @@ const I18N = {
     install: 'Installer l\'appli', iosHint: 'Pour installer le jeu sur iPhone ou iPad : dans Safari, touche le bouton Partager, puis « Sur l\'écran d\'accueil ».',
     win: 'Victoire !', again: 'Rejouer', settings: 'Réglages', racing: 'en course', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
   en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', uturn: 'U-TURN!', sec: '.', players: 'Players', p1: '1 player', p2: '2 face to face', decor: 'Scenery', language: 'Language', gfx: 'Picture', gfxPhoto: 'Photo', gfxFast: 'Fast', next: 'Continue',
-    help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. A shortcut costs 50%, 75% or 100% of the gauge: with enough gauge you fly through it, otherwise you go slower. On straights the car builds up speed; tuck in behind another car to use its slipstream. Gravel slows you down before you reach the wall. "?" crates give an item, green gifts repair the car and put its bodywork back. Charge the pigeons to gain boost, but beware of their revenge: a puddle or the waterfall rinses the screen.',
+    help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. A shortcut costs 50%, 75% or 100% of the gauge: with enough gauge you fly through it, otherwise you go slower. On straights the car builds up speed; tuck in behind another car to use its slipstream. Gravel slows you down before you reach the wall. "?" crates give an item, green gifts repair the car and put its bodywork back. Follow a car through a puddle and you get splashed: water runs down your screen.',
     keys: 'Keyboard: P1 ← → steer, ↑ boost, Space item, ↓ reverse · P2 A D, W, E, S.',
     player: 'Player', cpu: 'CPU', ctrl: 'Controls', arrows: 'Arrows ◀ ▶', arrowsSub: 'beginner', stick: 'Wheel', stickSub: 'expert', side: 'Boost', left: 'On the right', right: 'On the left', assist: 'Assist', aOn: 'On', aOnSub: 'keeps you on track', aOff: 'Off', size: 'Size', cam: 'Camera', near: 'Close', far: 'Far', top: 'Top',
     ready: 'Ready', readyOk: 'Ready ✓', waiting: 'Waiting for the other player…', tall: 'Tip: for two players, hold the phone upright to get more room.', menu: 'Menu', lap: 'Lap', finished: 'Finished', start: 'Go!',
-    m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Low gauge: slower', m_tow: 'Slipstream!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!', m_birds: 'Pigeons! +20%', m_gulls: 'Seagulls! +20%', m_crows: 'Crows! +20%', m_near: 'Close call! +12%', m_shower: 'Shower! +12%', m_legs: 'Between the legs!', m_ouch: 'Ouch!', m_swing: 'Watch the swing!', m_fall: 'Off the bridge!', m_wing: 'Wing torn off!', m_shell: 'Bodywork gone!', m_gift: 'Repaired!', m_giftShell: 'Bodywork repaired!', m_giftNew: 'Good as new!', m_giftGauge: 'Gift! +25%', m_wheel: 'Lost a wheel!', m_drift1: 'Super drift!', m_drift2: 'Crazy drift!',
+    m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Low gauge: slower', m_tow: 'Slipstream!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!', m_near: 'Close call! +12%', m_shower: 'Shower! +12%', m_fall: 'Off the bridge!', m_wing: 'Wing torn off!', m_shell: 'Bodywork gone!', m_gift: 'Repaired!', m_giftShell: 'Bodywork repaired!', m_giftNew: 'Good as new!', m_giftGauge: 'Gift! +25%', m_wheel: 'Lost a wheel!', m_drift1: 'Super drift!', m_drift2: 'Crazy drift!',
     i_recharge: 'Refill', i_missile: 'Missile', i_oil: 'Oil', i_mine: 'Mine', i_shield: 'Shield', i_shock: 'Shockwave',
     pOn: 'Online', onCreate: 'Create a game', onJoin: 'Join', onType: 'Type the game code', onHint: 'Everyone plays on their own phone: one player creates the game and gives the code to the others.', onConnecting: 'Creating the game…', onJoining: 'Joining the game…',
     onTitle: 'Online game', onCode: 'Code', onShare: 'Give this code to the other players: in their menu, "Online", then "Join".', onCopy: 'Copy', onCopied: 'Copied ✓',
@@ -210,16 +210,6 @@ function drawButtons(c, V) {
     c.restore();
   }
 }
-/* Crottes de pigeon : quatre photos de fientes sur une vitre, en partie transparentes (assets/mat/crottes.webp, 2 x 2 cases). */
-let poopArt = null;
-function loadPoops() { if (poopArt) return; poopArt = new Image(); poopArt.decoding = 'async'; poopArt.src = 'assets/mat/crottes.webp'; }
-function drawPoops(c, V, car) {
-  loadPoops(); if (!poopArt.complete || !poopArt.naturalWidth) return; const base = Math.min(V.w, V.h * 1.15) * .34, Q = poopArt.naturalWidth / 2;
-  for (const p of car.poops) {
-    if (p.wait > 0) continue; const t = p.t, left = p.end - t, pop = t < .14 ? .45 + .62 * Math.sin(t / .14 * 1.75) : 1 + .035 * Math.exp(-(t - .14) * 9), S = base * p.s * pop, run = Math.max(0, t - .35), slide = run ** 1.4 * .035 * V.h, tall = 1 + Math.min(.22, run * .13);      // elle s'écrase, puis glisse et s'étire en coulant
-    c.save(); c.globalAlpha = clamp(left / .6, 0, 1); c.translate(p.x * V.w, p.y * V.h + slide); c.scale(1, tall); c.rotate(p.rot); c.drawImage(poopArt, p.v % 2 * Q, (p.v >> 1) * Q, Q, Q, -S / 2, -S / 2, S, S); c.restore();
-  }
-}
 /* Flèche de demi-tour, du côté où il faut tourner. */
 function drawUturn(c, V, car) {
   const t = car.wrongT - .6; if (t <= 0 && car.wrongT < .6) return; const s = Math.min(V.w, V.h) * .17 * (1 + .07 * Math.sin(simTime * 9)), dir = car.wrongA >= 0 ? 1 : -1, y = V.h * .37;
@@ -295,7 +285,7 @@ function drawViewHud(V) {
   c.beginPath(); c.rect(0, 0, V.w, V.h); c.clip();
   if (V.pow && drawPow(c, V)) { c.restore(); return; }
   if (gstate === 'race' || gstate === 'done') { drawSpeed(c, V, car); drawTags(c, V, car); }
-  drawDrops(c, V, car); if (car.poops.length) drawPoops(c, V, car); drawJam(c, V, car); drawSlow(c, V);
+  drawDrops(c, V, car); drawJam(c, V, car); drawSlow(c, V);
   if (own && !car.out) drawButtons(c, V); else if (!own) { const s = clamp(V.w * .026, 12, 18), t = Tn('outMe', { c: carName(car) }); c.font = `800 ${Math.round(s)}px ${FONT}`; const w = c.measureText(t).width + s * 1.8; c.fillStyle = 'rgba(15,18,30,.8)'; rr(c, V.w / 2 - w / 2, V.h - V.ins.b - s * 5.2, w, s * 2.1, s); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, V.w / 2, V.h - V.ins.b - s * 4.1); }
   if (gstate !== 'setup') {
     const ins = V.ins, u = clamp(Math.min(V.w, V.h * 1.6) / 420, .8, 1.25), fs = Math.round(14 * u), ch = fs * 1.8; let y = ins.t + 10, x0 = hudMargin(V, -1, 74 * u);
@@ -311,7 +301,7 @@ function drawViewHud(V) {
     c.fillStyle = full ? '#7a4a00' : '#fff'; c.save(); c.translate(x0 + gh * .75, y + gh / 2); bolt(c, gh / 24); c.restore();
     if (car.cleanT > 5 && !full && car.boost <= 0) { c.font = `800 ${Math.round(12 * u)}px ${FONT}`; c.fillStyle = '#9fe8ff'; c.textAlign = 'left'; c.strokeStyle = 'rgba(15,18,30,.8)'; c.lineWidth = 3; c.strokeText('×2', x0 + bw + 9, y + gh / 2 + 1); c.fillText('×2', x0 + bw + 9, y + gh / 2 + 1); }
     if (own) drawFigs(c, V, car, u); drawMini(c, V, drawRank(c, V, car, u)); drawKmh(c, V, car, u); drawNews(c, V); drawLapTime(c, V, car);
-    if (gstate === 'countdown') outlined(c, String(Math.ceil(countT)), V.w / 2, V.h * .36, Math.min(V.h * .3, V.w * .22), '#fff');
+    if (gstate === 'countdown') outlined(c, String(Math.ceil(countT)), V.w / 2, V.h * .36, Math.min(V.h * .3, V.w * .22), '#fff'); if (gstate === 'countdown') drawMeteo(c, V);
     else if (goT > 0) outlined(c, T(SPEED === 'crazy' ? 'startCrazy' : 'start'), V.w / 2, V.h * .36, Math.min(V.h * .18, V.w * .12), SPEED === 'crazy' ? '#ffb04a' : '#fff');
     else if (!own) {} else if (car.wrongT > .6) drawUturn(c, V, car);
     else if (car.msg && !V.pow) { const ms = Math.min(V.h * .11, V.w * .08); c.globalAlpha = Math.min(1, car.msg.t * 3); outlined(c, T('m_' + car.msg.k), V.w / 2, Math.max(V.h * .3, V.w > 560 ? 0 : V.top + ms * .7 + (news ? 34 : 0)), ms, MSG_COL[car.msg.k] || '#fff'); c.globalAlpha = 1; }
@@ -341,7 +331,7 @@ function lobbyCard() {
   const me = NET.seat, rd = netIsReady(me);
   const rows = netSeats().map(k => { const taken = netSeatTaken(k), col = colOf(k); return `<li${k === me ? ' class="me"' : ''}>${faceChip(k, taken ? seatFace(k) : '')}<span class="who">${taken ? esc(seatName(k)) + (k === me ? ' (' + T('you') + ')' : '') + (netSeatHost(k) ? ' · ' + T('hostTag') : '') : T('cpu') + ' ' + col[lang]}${taken ? `<i class="vo" data-vo="${k}">${svg(MIC_SVG)}</i>` : ''}</span>${k === me ? `<button type="button" class="ghost mini" data-act="profil" data-p="0">${T('edit')}</button>` : ''}<span class="time">${taken ? (netIsReady(k) ? T('readyOk') : '…') : ''}</span></li>`; }).join('');
   const hs = NET.hs, seg = (f, L, name) => NET.host ? `<div class="seg">${L.map(v => `<button type="button" data-act="on-set" data-f="${f}" data-v="${v}" aria-pressed="${v === hs[f]}">${name(v)}</button>`).join('')}</div>` : `<b>${name(hs[f])}</b>`, fld = (k, f, L, name) => `<div class="field${f === 'tr' || f === 'm' ? ' wide' : ''}"><div class="label">${T(k)}</div>${seg(f, L, name)}</div>`;
-  const rules = fld('mode', 'm', NET_MODES, m => T('md_' + m)) + fld('speed', 'sp', SPEED_LIST, k => T('sp_' + k)) + (hs.m === 'arena' ? fld('ncars', 'np', CAR_CHOICES, n => n) + fld('lives', 'lf', LIFE_CHOICES, n => n) : fld('decor', 'tr', TRACK_ORDER, i => THEMES[i].name[lang])) + (hs.m === 'race' ? fld('laps', 'lp', LAP_CHOICES, n => n) : '') + fld('level', 'df', LV, l => T('lv_' + l));
+  const rules = fld('mode', 'm', NET_MODES, m => T('md_' + m)) + fld('speed', 'sp', SPEED_LIST, k => T('sp_' + k)) + fld('meteo', 'wx', ['auto', ...METEO_LIST], k => (k === 'auto' && !NET.host ? wxTag(hs.wk) : T('w_' + k))) + (hs.m === 'arena' ? fld('ncars', 'np', CAR_CHOICES, n => n) + fld('lives', 'lf', LIFE_CHOICES, n => n) : fld('decor', 'tr', TRACK_ORDER, i => THEMES[i].name[lang])) + (hs.m === 'race' ? fld('laps', 'lp', LAP_CHOICES, n => n) : '') + fld('level', 'df', LV, l => T('lv_' + l));
   return `<div class="card lobbycard"><div class="chead"><span class="dot" style="background:${colOf(me).css}"></span><b>${T('onTitle')}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div>
     <div class="lobby"><div class="lcol">
       <div class="codebox"><span class="label">${T('onCode')}</span><b class="code">${NET.code}</b><button type="button" class="ghost mini" data-act="on-copy">${T('onCopy')}</button></div>
@@ -391,7 +381,7 @@ function buildTrackButtons() {
 }
 function toMenu() { if (NET.tx) netLeave(); clearTouches(); topbar.hidden = true; menu.hidden = false; showPrep(false); menuScene(); refreshMenu(); renderCards(null); }
 /* Sur la grille : les voitures en place, les réglages des joueurs par-dessus. Un allègement lourd resté en attente (voir EASE) se fait ici, à l'abri derrière l'animation. */
-function toSetup() { if (NET.tx) netLeave(); clearTouches(); swapTrack(menuTrack(), toGrid, null, easeDue); }
+function toSetup() { if (NET.tx) netLeave(); clearTouches(); swapTrack(menuTrack(), toGrid, null, easeDue || wxDue()); }
 function toGrid() {
   menu.hidden = true; topbar.hidden = true; READY[0] = READY[1] = false; easeNow(); setShadowSize(humans === 2 || eased > 2 ? 1024 : 2048); prepare();
   startRace(humans, 'setup'); renderCards('setup'); for (const V of views) V.snap = true; loadFoule();
@@ -404,9 +394,9 @@ function armDevice() {
 }
 function go() {
   closeProfil();                                  // tous les joueurs sont prêts : compte à rebours
-  armDevice(); topbar.hidden = false; perfT = perfN = 0; gstate = 'countdown'; countT = 3; WAIT.late = 0; renderCards(null);
+  armDevice(); wxStart(); topbar.hidden = false; perfT = perfN = 0; gstate = 'countdown'; countT = 3; WAIT.late = 0; renderCards(null);
 }
-function again() { clearTouches(); armDevice(); swapTrack(menuTrack(), () => { easeNow(); prepare(); startRace(humans, 'setup'); for (const V of views) V.snap = true; go(); }, null, easeDue); }
+function again() { clearTouches(); armDevice(); swapTrack(menuTrack(), () => { easeNow(); prepare(); startRace(humans, 'setup'); for (const V of views) V.snap = true; go(); }, null, easeDue || wxDue()); }
 onRaceEnd = sorted => { lastSorted = sorted; slowT = 0; powClear(); crowdHit(3, WW / 2, WH / 2, 1); settle(sorted); topbar.hidden = true; clearTouches(); renderCards('results'); if (NET.on && NET.host) netHostDone(sorted); };
 
 /* ---------- partie en ligne : ce que le module réseau demande à l'interface ---------- */
@@ -414,7 +404,7 @@ function onlineLobby() {                          // salon : les voitures sont s
   clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; onMsg(''); applyHost(NET.hs); setShadowSize(eased > 2 ? 1024 : 2048);
   startRace(1, 'setup', netScene()); renderCards('lobby'); for (const V of views) V.snap = true;
 }
-function onlineGo() { closeProfil(); clearTouches(); applyHost(NET.hs); startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
+function onlineGo() { closeProfil(); clearTouches(); applyHost(NET.hs); wxStart(); startRace(1, 'countdown', netScene()); topbar.hidden = false; perfT = perfN = 0; renderCards(null); for (const V of views) V.snap = true; }
 function onlineWait() { clearTouches(); menu.hidden = true; topbar.hidden = true; humans = 1; if (gstate !== 'menu') menuScene(); renderCards('wait'); }
 function onlineClosed(why) { const code = NET.code; toMenu(); openPrep(1, true); onMsg(Tn('e_' + why, { c: code || lastCode })); if (code) lastCode = code; }
 function onlineStep(s) { lastCode = NET.code; onMsg(Tn('s_' + s, { c: NET.code })); }
@@ -425,14 +415,14 @@ for (const p of [0, 1]) $('card' + p).addEventListener('click', e => {
   if (d.k) { PSET[q][d.k] = d.v; saveSet(q); renderCards(cardKind); }
   else if (d.act === 'size-' || d.act === 'size+') { PSET[q].size = clamp(Math.round((PSET[q].size + (d.act === 'size+' ? .1 : -.1)) * 10) / 10, .7, 1.5); saveSet(q); renderCards(cardKind); }
   else if (d.act === 'ready') { if (NET.on) { armDevice(); netToggleReady(); renderCards('lobby'); } else { READY[q] = !READY[q]; if (READY.slice(0, humans).every(Boolean)) go(); else renderCards('setup'); } }
-  else if (d.act === 'on-set') { const v = d.f === 'm' || d.f === 'df' || d.f === 'sp' ? d.v : +d.v; if (d.f === 'sp') { speedSet = v; store('speed', v); } if (d.f === 'lp') setLaps(v); if (d.f === 'tr') trackPick = v; netHostSet(d.f, v); }
+  else if (d.act === 'on-set') { const v = d.f === 'm' || d.f === 'df' || d.f === 'sp' || d.f === 'wx' ? d.v : +d.v; if (d.f === 'wx') { wxSet = v; store('wx', v); } if (d.f === 'sp') { speedSet = v; store('speed', v); } if (d.f === 'lp') setLaps(v); if (d.f === 'tr') trackPick = v; netHostSet(d.f, v); }
   else if (d.act === 'profil') openProfil(q); else if (d.act === 'mic') voxToggle();
   else if (d.act === 'on-copy') { try { navigator.clipboard.writeText(NET.code).then(() => { b.textContent = T('onCopied'); }).catch(() => {}); } catch (er) {} }
   else if (d.act === 'menu') toMenu(); else if (d.act === 'setup') toSetup(); else if (d.act === 'again') { if (NET.on) netHostLobby(); else again(); }
 });
 $('card0').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('more')) setOpen = e.target.open; }, true);
 for (const m of UMODES) $('mode-' + m).onclick = () => setMode(m);
-for (const l of LV) $('lv-' + l).onclick = () => setLevel(l); for (const n of LIFE_CHOICES) $('lf-' + n).onclick = () => setLives(n); for (const n of CAR_CHOICES) $('cn-' + n).onclick = () => setCars(n); for (const k of SPEED_LIST) $('sp-' + k).onclick = () => pickSpeed(k); $('garage-open').onclick = () => { initAudio(); openGarage(); }; stageInput();
+for (const l of LV) $('lv-' + l).onclick = () => setLevel(l); for (const n of LIFE_CHOICES) $('lf-' + n).onclick = () => setLives(n); for (const n of CAR_CHOICES) $('cn-' + n).onclick = () => setCars(n); for (const k of SPEED_LIST) $('sp-' + k).onclick = () => pickSpeed(k); for (const k of ['auto', ...METEO_LIST]) $('wx-' + k).onclick = () => pickMeteo(k); $('garage-open').onclick = () => { initAudio(); openGarage(); }; stageInput();
 for (const n of LAP_CHOICES) $('laps-' + n).onclick = () => setLaps(n);
 setLaps(lapsSet);
 $('profil-open').onclick = () => openProfil(0); $('mic').onclick = voxToggle; $('next').onclick = toSetup; $('quit').onclick = toMenu;
@@ -475,7 +465,7 @@ function frame(ts) {
   if (ahead) for (const c of cars) { c.x = c.sx0; c.y = c.sy0; c.z = c.sz0; }
   if (views.length === 2) { hctx.fillStyle = '#0d1020'; hctx.fillRect(0, views[0].y - 2, CW, 4); }
   engineSound(cars, gstate === 'race' || gstate === 'countdown'); crowdLoop();
-  { let lv = 0, kd = 'dirt'; if (gstate === 'race') for (const c of cars) if (c.human && !c.air && c.dead <= 0 && !c.loop) { const s = soilOf(c), q = clamp((c.slip - 60) / 200, 0, 1); if (q > lv) { lv = q; kd = s.hard ? 'hard' : s === SOIL.sand ? 'sand' : 'dirt'; } } slideSound(lv, kd); let wv = 0; if (gstate === 'race') for (const c of cars) if (c.human && c.dead <= 0) { wv = Math.max(wv, clamp((Math.hypot(c.vx, c.vz) * SPD - 300) / 600, 0, 1)); if (c.off > .5) wv = Math.max(wv, .4); } windSound(wv); }
+  { let lv = 0, kd = 'dirt'; if (gstate === 'race') for (const c of cars) if (c.human && !c.air && c.dead <= 0 && !c.loop) { const s = soilOf(c), q = clamp((c.slip - 60) / 200, 0, 1); if (q > lv) { lv = q; kd = s.hard ? 'hard' : s === SOIL.sand ? 'sand' : 'dirt'; } } slideSound(lv, kd); let wv = 0; if (gstate === 'race') for (const c of cars) if (c.human && c.dead <= 0) { wv = Math.max(wv, clamp((Math.hypot(c.vx, c.vz) * SPD - 300) / 600, 0, 1)); if (c.off > .5) wv = Math.max(wv, .4); } windSound(wv); wxBed(gstate === 'race' || gstate === 'countdown'); }
   // si l'appareil peine, on allège petit à petit (deux crans d'un coup s'il est vraiment à la traîne)
   if (gstate === 'race' && raw < .5 && !window.__noAdapt) { perfT += raw; perfN++; if (perfT > 3) { const m = perfT / perfN; if (m > .027) lighten(); if (m > .045) lighten(); perfT = perfN = 0; } }
   requestAnimationFrame(frame);
@@ -507,7 +497,7 @@ function loadTheme(i) {
 }
 function loadImages() {
   loadTheme(trackIdx); loadImg('wood', 4, 'wood.jpg', () => refreshTextures(track)); loadImg('road', 3, 'road.jpg', () => refreshTextures(track));
-  loadHand(); loadPoops(); loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); dressAll(); });      // la voiture du joueur est déjà sur l'accueil : elle prend sa tenue dès que son modèle est lu
+  loadHand(); loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); dressAll(); });      // la voiture du joueur est déjà sur l'accueil : elle prend sa tenue dès que son modèle est lu
 }
 let webglOk = true;
 try { initWorld(glCanvas); } catch (e) { webglOk = false; }

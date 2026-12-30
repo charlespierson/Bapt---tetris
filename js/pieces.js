@@ -269,7 +269,7 @@ function coqueShadow(n) {
 }
 /* Matière des petites pièces : couleur, brillance et métal viennent des sommets ; poussière et boue comme sur le reste de la voiture. */
 function mechMat(U, wheel) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: .55 }), u = m.userData.u = U; m.defines = Object.assign({}, m.defines, wheel ? { WHEEL: 1 } : { DECK: 1 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: .55 }), u = m.userData.u = U; m.defines = Object.assign({}, m.defines, wheel ? { WHEEL: 1, MB_DRY: 1 } : { DECK: 1, MB_DRY: 1 });
   m.onBeforeCompile = sh => {
     // couleur choisie pour l'élément : elle remplace celle du sommet ; vRM.z : 0 couleur propre, 1 peinture de la voiture, 2 et plus effet de la couleur choisie
     Object.assign(sh.uniforms, u); sh.vertexShader = `attribute vec3 aRM; uniform vec4 uZc[${MECHN}]; uniform vec3 uZf[${MECHN}]; varying vec3 vRM, vLp; varying float vGl;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>

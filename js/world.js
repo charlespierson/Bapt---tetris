@@ -110,7 +110,7 @@ function rutReset() { rutInit(); RUT.h.fill(0); RUT.px.fill(128); RUT.tex.needsU
 const RP = { u: 0, v: 0, j: 0 };
 function rutPos(tr, x, z, i) {
   const N = tr.N, step = tr.L / N, k = Math.round(((x - tr.sx[i]) * tr.tx[i] + (z - tr.sz[i]) * tr.tz[i]) / step), j = ((i + k) % N + N) % N, dx = x - tr.sx[j], dz = z - tr.sz[j], lat = -dx * tr.tz[j] + dz * tr.tx[j];
-  if (Math.abs(lat) > tr.half[j] - 5 || (tr.relief && tr.surf[j] !== SURF.dirt && tr.surf[j] !== SURF.sand)) return false;
+  if (Math.abs(lat) > tr.half[j] - 5 || tr.pipe[j] > 0 || (tr.relief && tr.surf[j] !== SURF.dirt && tr.surf[j] !== SURF.sand)) return false;
   RP.u = (lat / RUT.span + .5) * RUT.W - .5; RP.v = (j * step + dx * tr.tx[j] + dz * tr.tz[j]) / tr.L * RUT.H - .5; RP.j = j; return true;
 }
 /* Une roue passe : dig = force (part du creux restant), wide = largeur (1 = roue droite, plus en travers). */
@@ -134,7 +134,7 @@ const RUT_FS = `#include <map_fragment>
   float far = 1.0 - smoothstep(1100.0, 2200.0, vRutD);
   if (far > 0.0) { vec2 rc = vec2(vRut.x / ${RUT.span.toFixed(1)} + 0.5, vRut.y); float r0 = texture2D(rutMap, rc).r, h = (r0 - 0.502) * 2.0 * far;
     float gl = (texture2D(rutMap, rc + vec2(${(1.5 / RUT.W).toFixed(7)}, 0.0)).r - r0) * far * 1.35, ga = (texture2D(rutMap, rc + vec2(0.0, ${(1.5 / RUT.H).toFixed(7)})).r - r0) * far * 0.4;
-    float dug = clamp(-h, 0.0, 1.0), heap = clamp(h * 1.6, 0.0, 1.0), near = 1.0 - smoothstep(500.0, 1000.0, vRutD);
+    float dug = clamp(-h, 0.0, 1.0), heap = clamp(h * 1.6, 0.0, 1.0); mbBare = dug; float near = 1.0 - smoothstep(500.0, 1000.0, vRutD);
     float bar = smoothstep(0.32, 0.5, abs(fract(vRut.y * rutP.w) - 0.5) * 2.0) * smoothstep(0.04, 0.2, dug) * (1.0 - smoothstep(0.55, 0.95, dug)) * near;
     diffuseColor.rgb *= mix(vec3(1.0), rutTint, min(1.0, dug * rutP.x)) * (1.0 + heap * rutP.y) * (1.0 - bar * 0.16);
     diffuseColor.rgb *= clamp(1.0 - rutP.z * (gl * vRut.z + ga * vRut.w), 0.42, 1.6);
@@ -272,10 +272,10 @@ const DUST = { value: new THREE.Vector4(.42, .34, .25, .42) };      // couleur e
 /* skin : la matière d'une carrosserie dont il faut reprendre la photo et la brillance (débris). */
 function paintMat(ci, from, wheel, skin) {
   const m = CARART.mat.clone(), V = (n, k) => Array.from({ length: DENTS }, (_, i) => from ? from[k].value[i].clone() : n === 4 ? new THREE.Vector4(0, 0, 0, 0) : new THREE.Vector3(0, 0, 0));
-  const u = m.userData.u = { uSolid: { value: 1 }, uPaint: { value: new THREE.Color(PAINT[ci]) }, uN: { value: from ? from.uN.value : 0 }, uD: { value: V(4, 'uD') }, uDn: { value: V(3, 'uDn') }, uWear: { value: from ? from.uWear.value.clone() : new THREE.Vector2(0, 0) }, uMud: { value: from ? from.uMud.value.clone() : new THREE.Color(0x6b4a2c) }, uDust: from ? from.uDust : DUST, uFin: { value: from ? from.uFin.value.clone() : new THREE.Vector3(-1, 0, 0) }, tDeco: { value: from ? from.tDeco.value : null }, uSpring: { value: from ? from.uSpring.value.clone() : new THREE.Color(0) }, uSpringK: { value: from ? from.uSpringK.value : 0 }, uGlow: from ? from.uGlow : { value: 1 },
+  const u = m.userData.u = { uSolid: { value: 1 }, uShade: from ? from.uShade : { value: 1 }, uPaint: { value: new THREE.Color(PAINT[ci]) }, uN: { value: from ? from.uN.value : 0 }, uD: { value: V(4, 'uD') }, uDn: { value: V(3, 'uDn') }, uWear: { value: from ? from.uWear.value.clone() : new THREE.Vector2(0, 0) }, uMud: { value: from ? from.uMud.value.clone() : new THREE.Color(0x6b4a2c) }, uDust: from ? from.uDust : DUST, uFin: { value: from ? from.uFin.value.clone() : new THREE.Vector3(-1, 0, 0) }, tDeco: { value: from ? from.tDeco.value : null }, uSpring: { value: from ? from.uSpring.value.clone() : new THREE.Color(0) }, uSpringK: { value: from ? from.uSpringK.value : 0 }, uGlow: from ? from.uGlow : { value: 1 },
     uBz: from ? from.uBz : { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uBf: from ? from.uBf : { value: Array.from({ length: 5 }, () => new THREE.Vector3()) }, uBb: from ? from.uBb : { value: new THREE.Vector4() }, uBg: from ? from.uBg : { value: new THREE.Vector4() }, uInk: from ? from.uInk : { value: [0, 1, 2].map(() => new THREE.Color(0)) } };
   if (from) u.uPaint.value.copy(from.uPaint.value); if (skin) { m.map = skin.map; m.normalMap = skin.normalMap; m.roughnessMap = skin.roughnessMap; m.roughness = skin.roughness; m.side = skin.side; m.envMapIntensity = skin.envMapIntensity; m.color.copy(skin.color); m.defines = Object.assign({}, skin.defines); }
-  if (wheel) { m.defines = Object.assign({}, m.defines, { NODENT: 1 }); m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); sh.vertexShader = 'varying vec3 vLp, vLn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLp = position; vLn = normal;'); paintFs(sh); }; return m; }      // les roues se salissent mais ne se bossellent pas
+  m.defines = Object.assign({}, m.defines, { MB_DRY: 1 }); if (wheel) { m.defines = Object.assign({}, m.defines, { NODENT: 1 }); m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); sh.vertexShader = 'varying vec3 vLp, vLn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLp = position; vLn = normal;'); paintFs(sh); }; return m; }      // les roues se salissent mais ne se bossellent pas
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u); sh.vertexShader = DENT_VS + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vLn = objectNormal; dents(position); objectNormal = normalize(objectNormal + dentNor);').replace('#include <begin_vertex>', '#include <begin_vertex>\n vLp = position; transformed += dentOff;');
     paintFs(sh);
@@ -288,7 +288,7 @@ vec3 paintFx(float z, vec3 c, vec3 p, float nv) { if (z < 0.5 || z > 5.5) return
   if (z < 1.5) return mix(vec3(0.05, 0.62, 0.55), mix(vec3(0.35, 0.12, 0.82), vec3(0.86, 0.16, 0.5), b), a); if (z < 2.5) return mix(vec3(0.95, 0.72, 0.12), mix(vec3(0.95, 0.3, 0.04), vec3(0.72, 0.03, 0.12), b), a); if (z < 3.5) return mix(vec3(0.42, 0.9, 0.3), mix(vec3(0.0, 0.68, 0.72), vec3(0.04, 0.2, 0.75), b), a);
   if (z < 4.5) { vec3 q = p * 2.1, e = floor(q); float h = h13(e), g = h13(e + 7.0), d = 1.0 - smoothstep(0.18, 0.42, length(fract(q) - 0.5 - 0.4 * (vec3(g, h13(e + 3.0), h13(e + 11.0)) - 0.5))); return c * (0.78 + 0.3 * h * d) + mix(vec3(1.0), c, 0.35) * d * step(0.45, h) * pow(abs(sin(g * 40.0 + nv * 14.0)), 14.0) * 1.1; }
   float n = grain3(p * 0.085) * 0.65 + grain3(p * 0.21) * 0.35, m = grain3(p * 0.12 + 9.0), s = step(0.955, h13(floor(p * 0.9))) * (1.0 - smoothstep(0.08, 0.34, length(fract(p * 0.9) - 0.5))) + step(0.985, h13(floor(p * 0.42) + 3.0)) * (1.0 - smoothstep(0.05, 0.3, length(fract(p * 0.42) - 0.5))); vec3 g = mix(vec3(0.03, 0.03, 0.12), mix(vec3(0.42, 0.08, 0.62), vec3(0.06, 0.34, 0.8), smoothstep(0.35, 0.65, m)), smoothstep(0.42, 0.7, n)); return g + vec3(1.0, 0.5, 0.75) * smoothstep(0.66, 0.85, n) * 0.6 + vec3(1.0, 0.97, 0.92) * s; }\n`;
-function paintFs(sh) { sh.fragmentShader = `#define DENT_R ${DENT_R.toFixed(1)}\nuniform vec3 uPaint, uMud, uFin, uSpring, uBf[5], uInk[3]; uniform vec4 uBz[5], uBb, uBg; uniform sampler2D tDeco; uniform vec4 uDust; uniform float uSolid, uSpringK, uGlow; uniform int uN; uniform vec2 uWear; uniform vec4 uD[${DENTS}]; varying vec3 vLp, vLn;\n` + GRAIN_GLSL + sh.fragmentShader.replace('#include <map_fragment>', PAINT_GLSL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (pf.x >= 0.0) roughnessFactor = mix(roughnessFactor, pf.x, painted); roughnessFactor = mix(roughnessFactor, 0.12, glazed); roughnessFactor = mix(roughnessFactor, 0.96, min(1.0, film * 1.25));').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, pf.y, painted * (1.0 - film));\n #ifdef DUO\n metalnessFactor = mix(metalnessFactor, uBf[4].y, glazed);\n #endif\n').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.22 * step(5.5, pf.z) * painted * (1.0 - film);\n #ifdef GLOW\n totalEmissiveRadiance += (diffuseColor.rgb + 0.12) * uGlow * painted * (1.0 - 0.6 * film);\n #endif\n').replace('gl_FragColor.rgb = mbView(gl_FragColor.rgb);', 'gl_FragColor = vec4(mbView(gl_FragColor.rgb), uSolid > 0.5 ? 0.0 : gl_FragColor.a);'); }      // transparence nulle : l'appareil photo sait que c'est une voiture et la garde nette
+function paintFs(sh) { sh.fragmentShader = `#define DENT_R ${DENT_R.toFixed(1)}\nuniform vec3 uPaint, uMud, uFin, uSpring, uBf[5], uInk[3]; uniform vec4 uBz[5], uBb, uBg; uniform sampler2D tDeco; uniform vec4 uDust; uniform float uShade, uSolid, uSpringK, uGlow; uniform int uN; uniform vec2 uWear; uniform vec4 uD[${DENTS}]; varying vec3 vLp, vLn;\n` + GRAIN_GLSL + sh.fragmentShader.replace('#include <map_fragment>', PAINT_GLSL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (pf.x >= 0.0) roughnessFactor = mix(roughnessFactor, pf.x, painted); roughnessFactor = mix(roughnessFactor, 0.12, glazed); roughnessFactor = mix(roughnessFactor, 0.96, min(1.0, film * 1.25));').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, pf.y, painted * (1.0 - film));\n #ifdef DUO\n metalnessFactor = mix(metalnessFactor, uBf[4].y, glazed);\n #endif\n').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.22 * step(5.5, pf.z) * painted * (1.0 - film);\n #ifdef GLOW\n totalEmissiveRadiance += (diffuseColor.rgb + 0.12) * uGlow * painted * (1.0 - 0.6 * film);\n #endif\n').replace('gl_FragColor.rgb = mbView(gl_FragColor.rgb);', 'gl_FragColor = vec4(mbView(gl_FragColor.rgb * uShade), uSolid > 0.5 ? 0.0 : gl_FragColor.a);'); }      // transparence nulle : l'appareil photo sait que c'est une voiture et la garde nette
 /* Un choc au point (px, pz) du sol : la tôle s'enfonce là, d'autant plus que le coup est fort. Un deuxième coup au même endroit creuse la même bosse. */
 function dentCar(c, px, pz, depth) {
   const v = c.vis; if (!v || !v.modelMat) return; const ca = Math.cos(c.a), sa = Math.sin(c.a), u = (px - c.x) * ca + (pz - c.z) * sa, w = (pz - c.z) * ca - (px - c.x) * sa, front = Math.abs(u) / CAR_HL > Math.abs(w) / CAR_HW;
@@ -428,16 +428,18 @@ function makeFxMesh(fs, blending, smoke) {
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = smoke ? 6 : 7; m.userData.fx = { pos, col, rot }; return m;
 }
 function puff(x, y, z, hex, n, spd, r, life, vy, grav, alpha) {
-  const glow = GLOW.has(hex); if (gstate !== 'menu') n = Math.ceil(n * (inSight(x, z) ? 1 : .5) * (eased > 1 ? .62 : 1));      // moins de grains au loin, et partout quand le téléphone peine
+  const glow = GLOW.has(hex); if (!glow) hex = shadeHex(x, z, hex); if (gstate !== 'menu') n = Math.ceil(n * (inSight(x, z) ? 1 : .5) * (eased > 1 ? .62 : 1));      // moins de grains au loin, et partout quand le téléphone peine
   for (let k = 0; k < n; k++) {
     if (puffs.length >= MAXP) puffs.shift();
     const a = Math.random() * TAU, v = spd * (.3 + Math.random() * .7);
     puffs.push({ x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: (vy || 0) * (.5 + Math.random() * .8), g: grav === undefined ? -40 : grav, r: r * (.6 + Math.random() * .8), life, max: life, col: hex, rot: Math.random() * 6, spin: (Math.random() - .5) * 2.4, kind: glow ? 1 : 0, al: alpha || .78 });
   }
 }
+/* Dans un tuyau, poussière et gouttes sont dans l'ombre. */
+function shadeHex(x, z, hex) { const s = track.pipes.length ? pipeShade(track, x, z) : 1; return s > .98 ? hex : _c.set(hex).multiplyScalar(.2 + .8 * s).getHex(); }
 /* Un morceau lancé dans une direction précise : motte de terre, grain de sable, éclat de peinture, plume (drag élevé : elle flotte). */
 function clod(x, y, z, vx, vy, vz, r, life, hex, grav, drag) {
-  if (puffs.length >= MAXP) puffs.shift(); puffs.push({ x, y, z, vx, vy, vz, g: grav === undefined ? 950 : grav, r, life, max: life, col: hex, rot: Math.random() * 6, spin: rnd(16), kind: 3, al: 1, drag: drag || .5 });
+  if (puffs.length >= MAXP) puffs.shift(); puffs.push({ x, y, z, vx, vy, vz, g: grav === undefined ? 950 : grav, r, life, max: life, col: shadeHex(x, z, hex), rot: Math.random() * 6, spin: rnd(16), kind: 3, al: 1, drag: drag || .5 });
 }
 /* Une voiture est-elle assez près d'un joueur pour que ses gerbes se voient ? */
 function inSight(x, z) { return views.some(V => V.p >= 0 && Math.hypot(V.cam.position.x - x, V.cam.position.z - z) < 1500); }
@@ -520,19 +522,23 @@ function makeLoopLane(L) {
 }
 
 /* ---------- décors peints : des panneaux qui pivotent pour toujours faire face à la caméra, dessinés en une seule fois ---------- */
-const SPRITE_VS = `uniform float uWind; attribute vec3 corner; varying vec2 vUv; varying float vH;
+const SPRITE_VS = `uniform float uWind; attribute vec3 corner; varying vec2 vUv; varying float vH, vR;
 #include <fog_pars_vertex>
 void main() {
-  vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
+  vR = fract(sin(dot(position.xz, vec2(0.0127, 0.0311))) * 4375.5); vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
   float sway = corner.z * corner.y * (sin(uWind * 1.1 + position.x * 0.007 + position.z * 0.005) * 0.016 + sin(uWind * 2.7 + position.x * 0.03) * 0.006);      // les feuillages ondulent, les objets non
   vec3 p = position + right * (corner.x + sway) + vec3(0.0, corner.y, 0.0);
   vec4 mvPosition = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mvPosition; vUv = uv; vH = clamp(corner.y / (60.0 + abs(corner.x)), 0.0, 1.0);
   #include <fog_vertex>
 }`;
-const SPRITE_FS = `uniform sampler2D map; uniform vec3 tint; varying vec2 vUv; varying float vH;
+const SPRITE_FS = `uniform sampler2D map; uniform vec3 tint, uWxT; uniform vec2 uWxS; varying vec2 vUv; varying float vH, vR;
 #include <fog_pars_fragment>
 void main() {
-  vec4 c = texture2D(map, vUv); float a = clamp((c.a - 0.5) / max(fwidth(c.a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.08) discard; gl_FragColor = vec4(c.rgb * tint * mix(0.62, 1.04, smoothstep(0.0, 0.85, vH)), a);
+  vec4 c = texture2D(map, vUv); float a = clamp((c.a - 0.5) / max(fwidth(c.a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.08) discard; float l = dot(c.rgb, vec3(0.3, 0.6, 0.1));
+  // automne : chaque arbre a sa couleur ; neige : elle se pose sur ce qui est clair, donc tourné vers le ciel
+  if (uWxS.y > 0.0) c.rgb = mix(c.rgb, mix(vec3(1.34, 1.02, 0.34), vec3(1.4, 0.66, 0.3), vR) * l * 1.12, uWxS.y * smoothstep(-0.03, 0.05, c.g - max(c.r, c.b)));
+  if (uWxS.x > 0.0) c.rgb = mix(c.rgb * 0.9, vec3(0.93, 0.95, 0.99), uWxS.x * 0.92 * smoothstep(0.24, 0.52, l + 0.16 * (vH - 0.4)));
+  gl_FragColor = vec4(c.rgb * tint * uWxT * mix(0.62, 1.04, smoothstep(0.0, 0.85, vH)), a);
   #include <fog_fragment>
 }`;
 const SWAY = { palmier: 1, pommier: .8, hortensia: 1.2, tournesol: 1.6, arbre: .8, chene: .45, pissenlit: 1.8, aigrette: 1.8, trefle: 1.5, hosta: 1.2 };
@@ -544,7 +550,7 @@ function buildSprites(tr) {
   art.forEach((s, k) => { for (let i = 0; i < s.n; i++) bag.push(k); });
   const put = (x, z, k, sc) => {
     const s = art[k], h = s.h * sc, w = h * s.ar, b = pos.length / 3;
-    for (const [cx, cy, u, v] of [[-w / 2, 0, s.u0, s.v0], [w / 2, 0, s.u1, s.v0], [w / 2, h, s.u1, s.v1], [-w / 2, h, s.u0, s.v1]]) { pos.push(x, 0, z); cor.push(cx, cy, SWAY[s.name] || 0); uv.push(u, v); } sil.push([x, z, w, h, s.u0, s.v0, s.u1, s.v1]);
+    for (const [cx, cy, u, v] of [[-w / 2, 0, s.u0, s.v0], [w / 2, 0, s.u1, s.v0], [w / 2, h, s.u1, s.v1], [-w / 2, h, s.u0, s.v1]]) { pos.push(x, 0, z); cor.push(cx, cy, SWAY[s.name] || 0); uv.push(u, v); } if (!pipeCovers(tr, x, z, h)) sil.push([x, z, w, h, s.u0, s.v0, s.u1, s.v1]);
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3); spots.push([x, z, w]);
     const m = new THREE.Mesh(flatCircle(), lam(0)); m.scale.set(w * .42, 1, w * .2); m.position.set(x, 1.2, z); blobs.add(m);
   };
@@ -553,7 +559,7 @@ function buildSprites(tr) {
   // à l'intérieur du terrain, à l'écart de la piste
   for (let k = 0; k < 6000 && spots.length < 170; k++) {
     const x = 40 + R() * (WW - 80), z = 40 + R() * (WH - 80), ki = bag[Math.floor(R() * bag.length)], s = art[ki], sc = .85 + R() * .4, w = s.h * sc * s.ar;
-    if (sea(z) || nearStreet(tr, x, w, z) || inWalk(tr, x, z, w * .5) || trackHit(tr, x, z).m < 70 + w * .5 + talusAt(tr, HIT.mi) || flyGap(tr, x, z) < 40 + w * .5 || tr.jets.some(j => Math.hypot(j.x - x, j.z - z) < 170) || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 + 40) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 280)) continue;
+    if (sea(z) || nearStreet(tr, x, w, z) || trackHit(tr, x, z).m < 70 + w * .5 + talusAt(tr, HIT.mi) || flyGap(tr, x, z) < 40 + w * .5 || tr.jets.some(j => Math.hypot(j.x - x, j.z - z) < 170) || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 + 40) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 280)) continue;
     if (s.h < 140 && (few[ki] = (few[ki] || 0) + 1) > 12) continue;      // les petits objets trouvent toujours une place : on n'en garde que quelques-uns
     put(x, z, ki, sc);
   }
@@ -562,11 +568,11 @@ function buildSprites(tr) {
   for (let k = 0; k < 130; k++) {
     let d = (k + R() * .7) / 130 * P, off = 150 + R() * 620, x, z;
     if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); }
-    if (!sea(z) && !nearStreet(tr, x, 300, z) && !inWalk(tr, x, z, 260)) put(x, z, R() < .55 ? 0 : bag[Math.floor(R() * bag.length)], 1.1 + R() * .8);
+    if (!sea(z) && !nearStreet(tr, x, 300, z)) put(x, z, R() < .55 ? 0 : bag[Math.floor(R() * bag.length)], 1.1 + R() * .8);
   }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('corner', new THREE.Float32BufferAttribute(cor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-  const mat = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: null }, tint: { value: new THREE.Color(1, 1, 1) } }]), vertexShader: SPRITE_VS, fragmentShader: SPRITE_FS, fog: true, side: THREE.DoubleSide, alphaToCoverage: true, extensions: { derivatives: true } }); mat.uniforms.uWind = WIND;
+  const mat = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: null }, tint: { value: new THREE.Color(1, 1, 1) } }]), vertexShader: SPRITE_VS, fragmentShader: SPRITE_FS, fog: true, side: THREE.DoubleSide, alphaToCoverage: true, extensions: { derivatives: true } }); mat.uniforms.uWind = WIND; mat.uniforms.uWxT = WX.uT; mat.uniforms.uWxS = WX.uS;
   spriteMesh = new THREE.Mesh(g, mat); spriteMesh.frustumCulled = false; spriteMesh.visible = false; spriteMesh.userData.own = true; worldGroup.add(spriteMesh); silMesh = castSilhouettes(sil); worldGroup.add(silMesh);
   // une ombre douce au pied de chaque décor
   const sm = new THREE.Mesh(mergeGeo(blobs), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .26, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
@@ -599,9 +605,9 @@ function buildEdges(tr) {
     const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => { const a = tr.rd[i] - 5, C = [[a, .9, 0], [a + 9, 2.6, .4], [a + 24, 1, 1]]; return s > 0 ? C : C.reverse().map(q => [-q[0], q[1], q[2]]); }, 92), km), false); m.userData.km = true; m.renderOrder = -1; worldGroup.add(m);
   }
   // piquets et cordes le long des lignes droites : ils défilent et donnent la vitesse ; chevrons à l'extérieur des virages
-  const flags = [], signs = [], clear = (x, z, r) => trackHit(tr, x, z).m > r && flyGap(tr, x, z) > r && !nearStreet(tr, x, 40, z) && !inWalk(tr, x, z, r) && !tr.arches.some(A => Math.hypot(A.x - x, A.z - z) < A.w + 60) && !(tr.swing && Math.abs(x - tr.swing.x) < 260) && !(tr.disc && Math.hypot(x - tr.disc.x, z - tr.disc.z) < 420) && x > -60 && z > -60;
+  const flags = [], signs = [], clear = (x, z, r) => trackHit(tr, x, z).m > r && flyGap(tr, x, z) > r && !nearStreet(tr, x, 40, z) && !tr.arches.some(A => Math.hypot(A.x - x, A.z - z) < A.w + 60) && !(tr.disc && Math.hypot(x - tr.disc.x, z - tr.disc.z) < 420) && x > -60 && z > -60;
   for (let i = 0; i < N; i += 24) {
-    if (tr.surf[i] !== SURF.dirt || tr.sy[i] > 1) continue; const b = bendAt(tr, i), straight = Math.abs(b) < 1 / 1600;
+    if (tr.surf[i] !== SURF.dirt || tr.sy[i] > 1 || tr.pipe[i] > .3) continue; const b = bendAt(tr, i), straight = Math.abs(b) < 1 / 1600;
     for (const s of [-1, 1]) { const w = (tr.half[i] + 30) * s, x = tr.sx[i] - tr.tz[i] * w, z = tr.sz[i] + tr.tx[i] * w; if (!clear(x, z, 17)) continue; if (straight) flags.push([x, z, i, s]); else if (s * b < 0 && Math.abs(b) > 1 / 1200) signs.push([x, z, Math.atan2(tr.tz[i], tr.tx[i]), s]); }
   }
   edgeMarks(tr, flags, 24);
@@ -632,9 +638,9 @@ function refreshTextures(tr) {
     const d = x.getImageData(0, 47, 32, 1).data; let r = 0, g = 0, b = 0; for (let k = 0; k < 32; k++) { r += d[k * 4]; g += d[k * 4 + 1]; b += d[k * 4 + 2]; }
     FOGC[i] = new THREE.Color(r / 32 / 255, g / 32 / 255, b / 32 / 255);
   }
-  bricoTextures(); skyMesh.visible = !!TEX.sky[i]; setCarEnv(i);
-  if (TEX.sky[i]) { skyMesh.material.uniforms.map.value = TEX.sky[i]; scene.fog.color.copy(FOGC[i]); }
-  else { scene.background.set(th.sky); scene.fog.color.set(th.sky); }
+  bricoTextures(); skyMesh.visible = !!TEX.sky[i]; wxSky(tr);
+  if (TEX.sky[i]) { SKYU.uSky.value = TEX.sky[i]; }
+  else scene.background.set(th.sky);
   if (IMG.props[i] && !TEX.props[i]) { const t = new THREE.Texture(IMG.props[i]); t.anisotropy = maxAniso; t.needsUpdate = true; TEX.props[i] = t; }
   if (tr.arena) { AR.u.map.value = TEX.props[i] || null; if (AR.pub) AR.pub.visible = !!TEX.props[i]; }
   if (spriteMesh) { spriteMesh.visible = !!TEX.props[i]; spriteMesh.material.uniforms.map.value = silMesh.material.uniforms.map.value = TEX.props[i] || null; silMesh.visible = spriteMesh.visible; spriteMesh.material.uniforms.tint.value.set(th.spriteTint || 0xffffff); }
@@ -670,7 +676,7 @@ function loadTrackWorld(tr) {
   for (const r of tr.ramps) worldGroup.add(makeWoodRamp(r));
   loopVis = []; for (const L of tr.loops) worldGroup.add(makeLoop(L), makeLoopLane(L));
   bumperVis = tr.bumpers.map(b => { const v = b.statue ? makeStatue(b) : tr.arena ? makeColumn(b) : makeBumper(b); worldGroup.add(v.g); return v; });
-  buildStreet(tr); buildSprites(tr); buildNature(tr); buildFall(tr); buildFolk(tr); refreshTextures(tr);
+  buildPipes(tr); buildStreet(tr); buildSprites(tr); buildNature(tr); buildFall(tr); buildFolk(tr); wxDress(tr); refreshTextures(tr);
   resetTrackWorld(tr);
 }
 /* Remet le circuit à neuf avant chaque course. */
@@ -727,7 +733,7 @@ function updateWorldFx(dt, time, tr) {
   tr.bumpers.forEach((b, i) => { if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - dt * 4); const v = bumperVis[i]; if (!v) return; v.ring.scale.setScalar((v.big || 1) * (1 + b.pulse * .35)); v.cap.material.emissive.setScalar(b.pulse * .9); });
   rutSend(dt);
   WIND.value = time % 900; 
-  syncPark(tr, dt); syncSurprises(tr, dt); syncArena(tr, dt); syncCoins(time);
+  syncPark(tr, dt); syncPipes(tr, dt); syncWx(tr, dt); syncSurprises(tr, dt); syncArena(tr, dt); syncCoins(time);
 }
 
 /* ---------- caméras : une par joueur ----------
@@ -763,7 +769,7 @@ function placeCamera(V, c, mode, dt, snap) {
     if (track.relief) {
       const s = st.p < 0 ? st.p * .95 : st.p * .55; let px = st.x - ca * dist, pz = st.z - sa * dist, py = st.y + h - s * dist;
       const fl = floorY(track, px, pz, c.prog, c.y); st.f = snap || !(st.f > fl) ? fl : fl + (st.f - fl) * Math.exp(-dt * 5); py = Math.max(py, st.f + 52);     // jamais sous le tablier, même quand la voiture en tombe
-      cam.position.set(px, py, pz); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead);
+      cam.position.set(px, py, pz); pipeCam(track, cam.position, c.prog); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead);
     } else {
       // une colonne passe entre la caméra et la voiture : la caméra se rapproche vite, puis reprend doucement sa distance
       let D = dist; for (const b of track.bumpers) { const bx = st.x - b.x, bz = st.z - b.z, u = bx * ca + bz * sa, l = Math.abs(bz * ca - bx * sa); if (u > 0 && u < dist + b.r + 20 && l < b.r + 24) D = Math.min(D, u - b.r - 22); }
@@ -771,17 +777,17 @@ function placeCamera(V, c, mode, dt, snap) {
   }
   if (mode !== 'top' && c.dead <= 0 && !c.air) { const j = (c.boost > 0 ? .0016 : 0) + .0022 * c.off * Math.min(1, sp / 300) + .0009 * (st.k || 0); if (j > 0) { cam.rotateX(j * Math.sin(simTime * 71)); cam.rotateZ(j * Math.sin(simTime * 53 + 1)); } }
   if (V.flip) cam.rotateZ(Math.PI);
-  V.fx = st.x; V.fz = st.z; V.fy = st.y; V.sb = 720; V.focus = mode === 'top' ? FOCUS.top : mode === 'near' ? FOCUS.near : FOCUS.far; V.blur = mode === 'top' ? 0 : .55; V.lens = 1; if (snap) V.cut = true;
+  V.top2 = mode === 'top'; V.fx = st.x; V.fz = st.z; V.fy = st.y; V.sb = 720; V.focus = mode === 'top' ? FOCUS.top : mode === 'near' ? FOCUS.near : FOCUS.far; V.blur = mode === 'top' ? 0 : .55; V.lens = 1; if (snap) V.cut = true;
 }
 /* Vue d'ensemble qui tourne lentement autour du circuit (derrière le menu). */
 function overviewCamera(V, time) {
   const cam = V.cam; setFov(cam, 50, 40, V.w / V.h); const a = time * .06 + 1.2;
   cam.position.set(WW / 2 + Math.cos(a) * 4300, 2350, WH / 2 + Math.sin(a) * 2700); cam.up.set(0, 1, 0); cam.lookAt(WW / 2, 0, WH / 2);
-  V.fx = WW / 2; V.fz = WH / 2; V.fy = 0; V.sb = 3500; V.focus = FOCUS.map; V.blur = 0; V.lens = 1.6;
+  V.top2 = false; V.fx = WW / 2; V.fz = WH / 2; V.fy = 0; V.sb = 3500; V.focus = FOCUS.map; V.blur = 0; V.lens = 1.6;
 }
 /* Un looping placé entre la caméra et la voiture du joueur s'efface à moitié : on ne perd jamais sa voiture de vue. */
 function fadeLoops(V) {
-  fadePeople(V);
+ 
   const c = V.p >= 0 ? cars[V.ci] : null;
   for (const q of loopVis) {
     const L = q.L, f = V.lf || (V.lf = {}); let hide = false;
@@ -805,5 +811,5 @@ function renderView(V, CH, gaugeFull) {
     if (dx * dx + dz * dz < 150 * 150 && V.cam.position.y - v.root.position.y < 160) { v.root.visible = false; hid.push(v.root); const H = PK.hands[v.ci]; if (H && H.visible) { H.visible = false; hid.push(H); } }   // une voiture collée à la caméra ne doit pas boucher la vue, ni la main géante qui la tient
   }
   for (const o of views) if (o !== V && o.pow && o.pow.g.visible) { o.pow.g.visible = false; hid.push(o.pow.g); }      // chacun son POWWW
-  placeFaces(V); fadeLoops(V); setGates(gaugeFull); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const o of hid) o.visible = true;
+  placeFaces(V); fadeLoops(V); openPipes(V.top2); setGates(gaugeFull); wxView(V); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const o of hid) o.visible = true;
 }

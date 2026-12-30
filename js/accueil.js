@@ -1,7 +1,7 @@
 'use strict';
 /* L'accueil : la voiture du joueur, garée au bord du circuit choisi, dans son vrai décor, pendant que les autres passent à fond derrière elle.
    Pour chaque circuit : où elle est garée (part du tour, bord : 1 à droite de la piste, -1 à gauche, retrait depuis le bord) et de quel côté on la regarde (angle par rapport au sens de la piste). */
-const HEROS = [[.45, -1, 62, 0], [.075, 1, 62, 0], [.275, 1, 62, 0], [.075, 1, 62, 0], [.5, 1, 62, 0], [.3, 1, 40, 0]];
+const HEROS = [[.45, -1, 62, 0], [.075, 1, 62, 0], [.275, 1, 62, 0], [.14, 1, 62, 0], [.5, 1, 62, 0], [.3, 1, 40, 0]];
 const HERO = { on: false, az: 0, x: 0, y: 0, z: 0, t: 0, fx: .5, fy: .5, fw: 1, fh: 1 };
 function parkHero() {
   const c = cars[0], tr = track, [f, side, inn, az] = HEROS[trackIdx] || HEROS[0], i = Math.floor(f * tr.N) % tr.N, w = tr.half[i] - inn, tx = tr.tx[i], tz = tr.tz[i]; if (!c) return;
@@ -57,7 +57,7 @@ const CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 function showPrep(on) { $('home').hidden = on; $('prep').hidden = !on; HERO.set = false; if (on) { $('p-body').scrollTop = 0; const c = $('p-modes'), e = c.querySelector('[aria-pressed="true"]'); if (e) c.scrollLeft = e.offsetLeft - c.clientWidth / 2 + e.offsetWidth / 2; } else if (!NET.tx) { humans = 1; online = false; refreshPlayers(); } }
 function openPrep(n, on) { if (NET.tx) netLeave(); onMsg(''); humans = n; online = on; refreshPlayers(); showPrep(true); }
 function refreshHome() {
-  $('garage-open').innerHTML = `<span>${T('garage')}<i>${COIN}${wallet}</i></span>`; $('profil-open').innerHTML = profBtn(); $('opts-open').setAttribute('aria-label', T('options')); $('prep-back').innerHTML = CHEVRON + `<span>${T('back')}</span>`; $('p-name').firstElementChild.textContent = THEMES[menuTrack()].name[lang];
+  $('garage-open').innerHTML = `<span>${T('garage')}<i>${COIN}${wallet}</i></span>`; $('profil-open').innerHTML = profBtn(); $('opts-open').setAttribute('aria-label', T('options')); $('prep-back').innerHTML = CHEVRON + `<span>${T('back')}</span>`; $('p-name').firstElementChild.innerHTML = THEMES[menuTrack()].name[lang] + wxTag(wxPlan(uiMode, wxSet));
   const D = dailyOf(dayKey()), done = dayDone(); $('h-day').innerHTML = `<b>${T('md_day')}<i>${done ? '' : COIN + '+' + (120 + 20 * Math.min(5, dayStreak()))}</i></b><small>${done ? T('dayWin') + ' ✓' : capital(dayText(D))}</small>`;
 }
 function homeInput() {

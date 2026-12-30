@@ -1,7 +1,8 @@
 'use strict';
-/* Décor de l'aire de jeux : chemin de terre fondu dans l'herbe, spirale et pont en planches, toboggan, bac à sable, tourniquet, balançoire, planche à bascule,
-   flaques qui reflètent le ciel, passants et pigeons animés, main d'enfant. La logique (qui bouge où) est dans life.js. */
-const PK = { mats: null, disc: null, swing: null, saws: [], people: [], cuts: [], stand: null, flyer: null, hands: [], uT: { value: 0 }, models: null, group: null, ready: false };
+/* Décor de l'aire de jeux : chemin de terre fondu dans l'herbe, spirale et pont en planches, toboggan, bac à sable, tourniquet, planche à bascule,
+   flaques qui reflètent le ciel, main d'enfant. La logique (qui bouge où) est dans life.js. */
+const FOLK_GLB = {};      // rempli par js/gens/main.js
+const PK = { mats: null, disc: null, saws: [], cuts: [], hands: [], uT: { value: 0 }, models: null, group: null, ready: false };
 
 /* ---------- matières ---------- */
 function parkTex(img, w, h, draw, mirror) { const t = canvasTex(w, h, (c, W, H) => { if (img) c.drawImage(img, 0, 0, W, H); else draw(c, W, H); }); t.wrapS = t.wrapT = mirror ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping; return t; }
@@ -119,10 +120,10 @@ function buildPark(tr) {
   const side = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / 30); let s = -1; for (let k = 0; k <= n + 1; k++) { const f = k / n, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f, ok = k <= n && !out(x, z); if (ok && s < 0) s = k; else if (!ok && s >= 0) { const a = s / n, b = (k - 1) / n; rim.push([x0 + (x1 - x0) * (a + b) / 2, z0 + (z1 - z0) * (a + b) / 2, L * (b - a) + 26, Math.atan2(z1 - z0, x1 - x0)]); s = -1; } } };
   side(SB.x0, SB.z0, SB.x1, SB.z0); side(SB.x1, SB.z0, SB.x1, SB.z1); side(SB.x1, SB.z1, SB.x0, SB.z1); side(SB.x0, SB.z1, SB.x0, SB.z0);
   for (const [x, z, l, a] of rim) { const b = own(new THREE.Mesh(new THREE.CylinderGeometry(15, 19, l, 10, 1).rotateZ(Math.PI / 2), m.glossBlue), true); b.scale.y = 1.35; b.position.set(x, H * .28, z); b.rotation.y = -a; g.add(b); }
-  buildWood(tr); buildSlide(tr); buildDisc(tr); buildSwing(tr); buildSaws(tr); buildStones(tr);
+  buildWood(tr); buildSlide(tr); buildDisc(tr); buildSaws(tr); buildStones(tr);
 }
-/* Les passants et les oiseaux : sur tous les circuits. */
-function buildFolk(tr) { PK.people = []; PK.stand = PK.flyer = null; PK.group = new THREE.Group(); worldGroup.add(PK.group); if (tr.arena) return; addFolk(tr); if (PK.models) addModels(tr); else loadParkModels(); }
+/* Les petits objets modélisés : château de sable et seaux. */
+function buildFolk(tr) { PK.group = new THREE.Group(); worldGroup.add(PK.group); if (tr.arena) return; if (PK.models) addModels(tr); else loadParkModels(); }
 /* Spirale, plateforme et pont : tablier en planches, garde-corps, poteaux. */
 function buildWood(tr) {
   const m = parkMats(), g = worldGroup, N = tr.N, step = tr.L / N, B = boxBatch(), P = [], joint = (x, z, y) => tr.decks.some(c => { for (let j = c.j0; j < Math.min(c.M, c.j1 + 9); j++) if (Math.hypot(c.sx[j] - x, c.sz[j] - z) < c.half + 12 && Math.abs(c.sy[Math.min(j, c.j1)] - y) < 48) return true; return false; });      // là où une planche rejoint le pont, pas de garde-corps
@@ -188,18 +189,6 @@ function buildDisc(tr) {
   for (let k = 0; k < 4; k++) { const a = k * TAU / 4; G.add(tube([[Math.cos(a) * 20, 84 + D.h, Math.sin(a) * 20], [Math.cos(a) * 62, 98 + D.h, Math.sin(a) * 62], [Math.cos(a) * 104, 92 + D.h, Math.sin(a) * 104]], 6, k % 2 ? m.glossYellow : m.glossRed)); }
   fuse(G); worldGroup.add(G); PK.disc = G;
 }
-/* Balançoire : deux chevalets bleus de part et d'autre de la piste, une barre, deux chaînes et un siège en caoutchouc. */
-function buildSwing(tr) {
-  const s = tr.swing, m = parkMats(); if (!s) return; const G = new THREE.Group(), X = 185, T = s.top;
-  for (const e of [-1, 1]) for (const f of [-1, 1]) G.add(pole(s.x + e * X, T + 6, s.z + f * 14, s.x + e * (X + 26), 0, s.z + f * 292, 14, m.glossBlue));
-  for (const e of [-1, 1]) { G.add(pole(s.x + e * (X + 13), T * .5, s.z - 153, s.x + e * (X + 13), T * .5, s.z + 153, 8, m.glossYellow)); const k = own(new THREE.Mesh(new THREE.SphereGeometry(24, 14, 10), m.glossYellow), true); k.position.set(s.x + e * X, T + 6, s.z); G.add(k); }
-  G.add(pole(s.x - X, T + 6, s.z, s.x + X, T + 6, s.z, 15, m.glossBlue)); while (G.children.length) worldGroup.add(G.children[0]);
-  const P = new THREE.Group(); P.position.set(s.x, T, s.z); const link = new THREE.TorusGeometry(5.4, 1.8, 4, 7), n = 44, ch = new THREE.InstancedMesh(link, m.steel, n * 2); ch.castShadow = false; ch.frustumCulled = false; ch.userData.own = true;
-  for (let e = 0; e < 2; e++) for (let k = 0; k < n; k++) ch.setMatrixAt(e * n + k, _m.compose(_p.set((e ? 1 : -1) * s.w * .5, -(k + .5) * (s.L - 6) / n, 0), _q.setFromEuler(_e.set(0, k % 2 ? Math.PI / 2 : 0, 0)), _s.set(.8, 1.35, .8)));
-  const seat = []; for (let k = 0; k <= 10; k++) { const u = k / 5 - 1; seat.push([u * s.w * .54, -s.L + 5 - 15 * (1 - u * u)]); }
-  const sp = [], si = []; for (let k = 0; k <= 10; k++) for (const [z, y] of [[-24, 0], [24, 0], [24, -7], [-24, -7]]) sp.push(seat[k][0], seat[k][1] + y, z); for (let k = 0; k < 10; k++) for (let q = 0; q < 4; q++) { const a = k * 4 + q, b = k * 4 + (q + 1) % 4; si.push(a, b, b + 4, a, b + 4, a + 4); }
-  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setIndex(si); sg.computeVertexNormals(); const st = own(new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ color: 0x2b2d33, side: THREE.DoubleSide })), true); st.frustumCulled = false; P.add(ch, st); worldGroup.add(P); PK.swing = P;
-}
 function buildSaws(tr) {
   const m = parkMats(); PK.saws = [];
   for (const w of tr.saws) {
@@ -217,34 +206,20 @@ function buildStones(tr) {
   const put = (geo, mat, n, f) => { const M = new THREE.InstancedMesh(geo, mat, n); M.frustumCulled = false; M.receiveShadow = true; M.userData.own = true; let k = 0; for (let t = 0; t < n * 30 && k < n; t++) { const i = Math.floor(R() * tr.N); if (tr.surf[i] !== SURF.dirt || tr.sy[i] > 1) continue; const s = R() < .5 ? -1 : 1, w = (tr.half[i] + f.a + R() * f.b) * s, x = tr.sx[i] - tr.tz[i] * w, z = tr.sz[i] + tr.tx[i] * w; if (trackHit(tr, x, z).m < f.a - 3 || x < -40) continue; f.set(k, x, z, M); k++; } M.count = k; worldGroup.add(M); };
   put(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial(), 800, { a: 13, b: 34, set: (k, x, z, M) => { M.setMatrixAt(k, _m.compose(_p.set(x, 1.4, z), _q.setFromEuler(_e.set((R() - .5) * .5, R() * 6, (R() - .5) * .4)), _s.set(9 + R() * 17, 2, 3 + R() * 5))); M.setColorAt(k, _c.setHSL(.075 + R() * .03, .42 + R() * .2, .34 + R() * .3)); } });
 }
-/* Flaque : un contour irrégulier, une eau lisse qui reflète le ciel, un bord de terre mouillée. */
-function puddleMat() {
-  if (matCache.pudM) return matCache.pudM; const m = matCache.pudM = new THREE.MeshStandardMaterial({ color: 0x1c1a16, roughness: .05, metalness: 0, envMapIntensity: 1.15, vertexColors: true, transparent: true, depthWrite: false, normalMap: waveNor(), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  m.onBeforeCompile = sh => { sh.uniforms.uWind = WIND; sh.fragmentShader = 'uniform float uWind;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = texture2D( normalMap, vUv + vec2(uWind * 0.03, uWind * 0.02) ).xyz + texture2D( normalMap, vUv.yx * 0.6 - vec2(uWind * 0.02, 0.0) ).yxz - 1.0; mapN.xy *= 0.13;'))
-    .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float pl = dot(outgoingLight, vec3(0.3, 0.59, 0.11)); gl_FragColor = vec4(mix(vec3(pl) * vec3(1.0, 0.99, 0.95), outgoingLight, 0.4), diffuseColor.a * (0.7 + 0.3 * smoothstep(0.02, 0.2, pl)));'); }; return m;
-}
-function makePuddle(h, tr) {
-  const ring = (k, al) => {       // un disque cabossé : [opacité au milieu, opacité au bord] ; l'eau reste pleine jusqu'aux trois quarts, puis s'amincit
-    const n = 40, F = [0, .74, .9, 1], A = [al[0], al[1] + (al[0] - al[1]) * .96, al[1] + (al[0] - al[1]) * .7, al[1]], P = [], C = [], U = [], I = []; for (let q = 0; q < 4; q++) for (let i = 0; i <= n; i++) { const a = i / n * TAU, r = F[q] * h.r * k * (1 + .13 * Math.sin(a * 2 + h.x) + .08 * Math.sin(a * 3 + 1 + h.z) + .04 * Math.sin(a * 7)), x = Math.cos(a) * r * 1.22, z = Math.sin(a) * r * .86; P.push(x, 0, z); C.push(1, 1, 1, A[q]); U.push(x / 170, z / 170); if (q < 3 && i < n) { const e = q * (n + 1) + i; I.push(e, e + 1, e + n + 2, e, e + n + 2, e + n + 1); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I); return g; };
-  const wet = own(new THREE.Mesh(ring(1.3, [1, 0]), matCache['wet' + tr.index] || (matCache['wet' + tr.index] = new THREE.MeshBasicMaterial({ color: [0x6b4c2a, 0x3d2a16, 0x5a2f18, 0x15171b][tr.index] || 0x38220f, vertexColors: true, transparent: true, opacity: .6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))), false, false), water = own(new THREE.Mesh(ring(1.04, [1, 0]), puddleMat()), false); wet.renderOrder = 1; water.renderOrder = 2; wet.position.y = .9; water.position.y = 1.2; const g = grp(wet, water); g.position.set(h.x, 0, h.z); g.rotation.y = -h.a; return g;
-}
-/* Un objet de rayon r posé là gênerait-il les bras d'un passant ? */
-function inWalk(tr, x, z, r) { return tr.walkers.some(w => { const R = reachOf(w); return Math.abs(x - w.x) < R.x + r + 6 && z > w.z0 - R.z - r - 6 && z < w.z1 + R.z + r + 6; }); }
 /* Plantes et objets peints : touffes au bord du chemin, parterres, arbres tout autour. put(x, z, numéro, échelle). */
 function parkSpots(tr, R, put, art) {
-  const F = tr.LY.fx, SB = tr.LY.sandbox, taken = [], solid = (x, z, r) => (x > SB.x0 - 40 - r && x < SB.x1 + 40 + r && z > SB.z0 - 40 - r && z < SB.z1 + 40 + r) || nearStreet(tr, x, r * 2.4) || Math.hypot(x - F(4600), z - 700) < 470 || (x > F(4550) && x < F(5660) && z > 190 && z < 560) || (Math.abs(x - F(5200)) < 260 && Math.abs(z - 2110) < 330) || inWalk(tr, x, z, r * 1.7);      // r = 30 % de la largeur du dessin ; un panneau pivote : il lui faut la moitié de sa largeur
-  const spot = (x, z, k, s, gap) => { const w = art[k].h * s * art[k].ar; if (trackHit(tr, x, z).m < 26 + w * .36 || solid(x, z, w * .3) || taken.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 * gap)) return false; put(x, z, k, s); taken.push([x, z, w]); return true; };
+  const F = tr.LY.fx, SB = tr.LY.sandbox, taken = [], solid = (x, z, r) => (x > SB.x0 - 40 - r && x < SB.x1 + 40 + r && z > SB.z0 - 40 - r && z < SB.z1 + 40 + r) || nearStreet(tr, x, r * 2.4) || Math.hypot(x - F(4600), z - 700) < 470 || (x > F(4550) && x < F(5660) && z > 190 && z < 560) || false;      // r = 30 % de la largeur du dessin ; un panneau pivote : il lui faut la moitié de sa largeur
+  const spot = (x, z, k, s, gap) => { const w = art[k].h * s * art[k].ar; if (trackHit(tr, x, z).m < 26 + w * .36 + talusAt(tr, HIT.mi) || solid(x, z, w * .3) || taken.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 * gap)) return false; put(x, z, k, s); taken.push([x, z, w]); return true; };
   // gros objets
   for (const [x, z, k, s] of [[1100, 1640, 1, 1], [5300, 1250, 1, 1.05], [3950, 1420, 0, .8], [5480, 800, 2, 1], [4960, 1390, 3, 1], [900, 760, 3, .9], [1070, 2330, 3, 1], [5230, 1640, 2, 1], [3000, 850, 2, .95], [2300, 1150, 0, .62], [5720, 1500, 3, 1], [3500, 1100, 1, 1], [2650, 1500, 3, 1], [3250, 2480, 2, 1], [2000, 2500, 0, .7], [4100, 2450, 1, 1], [5900, 2560, 0, .75], [3560, 1180, 2, .9], [3420, 820, 3, 1]]) spot(F(x), z, k, s, .6);
   // touffes serrées le long du chemin
   let n = 0; for (let t = 0; t < 4000 && n < 400; t++) { const i = Math.floor(R() * tr.N); if (tr.sy[i] > 30) continue; const s = R() < .5 ? -1 : 1, w = (tr.half[i] + 52 + R() * R() * 150) * s, q = R(), k = q < .42 ? 6 : q < .72 ? 4 : q < .9 ? 5 : 7; if (spot(tr.sx[i] - tr.tz[i] * w, tr.sz[i] + tr.tx[i] * w, k, .55 + R() * .75, .55)) n++; }
   for (let t = 0; t < 2500 && n < 520; t++) { const k = 4 + Math.floor(R() * 4); if (spot(60 + R() * (WW - 120), 60 + R() * (WH - 120), k, .7 + R() * .8, .7)) n++; }
   // arbres, buissons et bancs tout autour
-  const P = 2 * (WW + WH); for (let k = 0; k < 100; k++) { let d = (k + R() * .7) / 100 * P, off = 420 + R() * 1500, x, z; if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); } if (inWalk(tr, x, z, 260)) x += x < 3800 ? -560 : 620; if (nearStreet(tr, x, 460)) continue; const q = R(); if (q < .36) put(x, z, 0, .62 + R() * .5); else if (q < .41) put(x, z, 2, 1); else put(x, z, 4 + Math.floor(R() * 4), 1 + R() * .7); }
+  const P = 2 * (WW + WH); for (let k = 0; k < 100; k++) { let d = (k + R() * .7) / 100 * P, off = 420 + R() * 1500, x, z; if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); }  if (nearStreet(tr, x, 460)) continue; const q = R(); if (q < .36) put(x, z, 0, .62 + R() * .5); else if (q < .41) put(x, z, 2, 1); else put(x, z, 4 + Math.floor(R() * 4), 1 + R() * .7); }
 }
 
-/* ---------- modèles (personnages, pigeons, seau, château, main) ---------- */
+/* ---------- modèles (seau, château, main) ---------- */
 function loadParkModels() {
   if (PK.loading || typeof PARK_GLB === 'undefined' || !THREE.GLTFLoader) return; PK.loading = true; const free = hold(), M = {}, names = Object.keys(PARK_GLB); let left = names.length;
   const parse = (n, ok) => { const bin = atob(PARK_GLB[n]), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); new THREE.GLTFLoader().parse(buf.buffer, '', ok, () => ok(null)); };
@@ -262,66 +237,6 @@ function still(n, x, y, z, s, a, tilt) { const M = PK.models[n]; if (!M) return 
 function addModels(tr) {
   const M = PK.models, G = PK.group; while (G.children.length) G.remove(G.children[0]);
   if (tr.def.deco === 'park') { const F = tr.LY.fx; still('castle', F(5890), 118, 800, 340, .5); const b = still('bucket', F(6172), 90, 690, 210, .8); if (b) b.rotation.set(1.28, .6, 0); still('bucket', F(5745), 104, 1080, 220, 2.2); }
-  const n = Math.max(1, birds.length || 20), flap = M.pigfly && M.pigfly.mat; if (M.pigeon && M.pigfly) {
-    if (!flap.userData.on) {
-      flap.userData.on = true; flap.side = THREE.DoubleSide;
-      // en vol : les ailes battent (leur bout suit avec un peu de retard) et le corps monte et descend à contretemps ; aP.x = force du battement, aP.y = décalage propre à l'oiseau
-      flap.onBeforeCompile = sh => { sh.uniforms.uT = PK.uT; sh.vertexShader = 'uniform float uT;\n#ifdef USE_INSTANCING\nattribute vec3 aP;\n#endif\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n { float ax = abs(position.x), ph = uT * 27.0 + aP.y; transformed.y += pow(ax, 1.25) * (sin(ph - ax * 2.2) * 0.85 + 0.12) * aP.x + (1.0 - aP.x) * ax * 0.22 - 0.05 * sin(ph) * aP.x; }\n#endif'); };
-      // au sol : le cou se plie pour picorer (aP.x), la tête tourne (aP.y), les pattes marchent (aP.z)
-      M.pigeon.mat.onBeforeCompile = sh => { sh.vertexShader = '#ifdef USE_INSTANCING\nattribute vec3 aP;\n#endif\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-#ifdef USE_INSTANCING
- { float y0 = position.y, neck = smoothstep(0.04, 0.24, y0 + (position.z - 0.2) * 0.35), hd = smoothstep(0.13, 0.24, y0);
-   float a = aP.y * hd, c = cos(a), s = sin(a); vec2 h = transformed.xz - vec2(0.0, 0.30); transformed.xz = vec2(c * h.x + s * h.y, -s * h.x + c * h.y) + vec2(0.0, 0.30);
-   a = aP.x * neck; c = cos(a); s = sin(a); h = transformed.yz - vec2(0.07, 0.21); transformed.yz = vec2(c * h.x - s * h.y, s * h.x + c * h.y) + vec2(0.07, 0.21);
-   float leg = smoothstep(-0.20, -0.31, y0) * step(0.03, position.z), sd = sign(position.x); transformed.z += leg * sd * aP.z * 0.075; transformed.y += leg * max(0.0, sd * aP.z) * 0.03; }
-#endif`); };
-    }
-    const mk = (g, m) => { const I = new THREE.InstancedMesh(g, m, 40); I.frustumCulled = false; I.geometry.setAttribute('aP', I.aP = new THREE.InstancedBufferAttribute(new Float32Array(120), 3)); m.color.setRGB(...BIRDS[tr.index].tint); G.add(I); return I; }; PK.stand = mk(M.pigeon.geo, M.pigeon.mat); PK.flyer = mk(M.pigfly.geo, M.pigfly.mat);
-  }
-}
-/* Un passant : son fichier (js/gens/…) n'est lu que sur les circuits où il marche, puis gardé. */
-function loadFolk(who, ok) {
-  const A = PK.folk || (PK.folk = {}); if (A[who]) return A[who].g ? ok(A[who]) : A[who].wait.push(ok); if (!THREE.GLTFLoader) return; const R = A[who] = { wait: [ok] }, s = document.createElement('script'), free = hold(), fail = () => { free(); delete A[who]; };
-  s.onload = () => { const bin = atob(FOLK_GLB[who]), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); delete FOLK_GLB[who]; s.remove();
-    new THREE.GLTFLoader().parse(buf.buffer, '', g => { free(); let mesh = null; g.scene.traverse(o => { if (o.isMesh) mesh = o; }); const t = mesh.material.map; t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.needsUpdate = true;
-      R.mat = mesh.material = new THREE.MeshLambertMaterial({ map: t, skinning: true, side: THREE.DoubleSide }); mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false; g.scene.scale.setScalar(FOLK[who].k * 320);
-      R.mx = new THREE.AnimationMixer(g.scene); R.act = ['walk', 'stand'].map(n => { const a = R.mx.clipAction(g.animations.find(q => q.name === n)); a.play(); return a; }); R.len = R.act[0].getClip().duration; R.root = g.scene; standPose(R, who); R.g = g; for (const f of R.wait) f(R); R.wait = []; }, fail); };
-  s.onerror = fail; s.src = 'js/gens/' + who + '.js'; document.head.appendChild(s);
-}
-/* La pose debout, tirée de sa propre marche : chaque jambe est prise à l'instant où elle porte le corps, pied à plat sous la hanche ; le reste du corps est la moyenne de ces deux instants. */
-function standPose(R, who) {
-  const F = FOLK[who], [walk, stand] = R.act.map(a => a.getClip()), mid = T => { let b = 0, e = 1e9; T.forEach(([x, h], i) => { const q = Math.abs(x) + h * 40; if (q < e) { e = q; b = i; } }); return b / T.length * R.len; }, tL = mid(F.l), tR = mid(F.r), A = new THREE.Quaternion(), B = new THREE.Quaternion();
-  for (const S of stand.tracks) {
-    const W = walk.tracks.find(q => q.name === S.name); if (!W) continue; const n = S.getValueSize(), I = W.createInterpolant(new W.ValueBufferType(n)), a = Array.from(I.evaluate(tL)), b = Array.from(I.evaluate(tR)), leg = /(UpLeg|Leg|Foot|ToeBase)\./.exec(S.name) ? S.name[0] : ''; let v = leg === 'L' ? a : leg === 'R' ? b : a.map((q, i) => (q + b[i]) / 2);
-    if (n === 4 && !leg) { A.fromArray(a); B.fromArray(b); v = A.slerp(B, .5).toArray(); } for (let k = 0; k < S.times.length; k++) S.values.set(v, k * n);
-  }
-  // puis on écarte un peu les jambes et on rapproche les bras du corps (angle avec la verticale, vu de face), et on mesure la hauteur des semelles
-  const G = R.root, P = new THREE.Vector3(), Q = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), show = () => { R.act[0].setEffectiveWeight(0); R.act[1].setEffectiveWeight(1); R.mx.setTime(0); G.updateMatrixWorld(true); }, at = (n, v) => G.getObjectByName(n).getWorldPosition(v);
-  const spin = (n, a) => { const b = G.getObjectByName(n), S = stand.tracks.find(q => q.name === n + '.quaternion'); if (!S) return; b.parent.getWorldQuaternion(A); B.setFromAxisAngle(Z, a); const q = A.clone().invert().multiply(B).multiply(A).multiply(b.quaternion); for (let k = 0; k < S.times.length; k++) q.toArray(S.values, k * 4); };
-  for (const [s, sd] of [['Left', 1], ['Right', -1]]) for (const [top, end, fix, lo, hi] of [['UpLeg', 'Foot', 'Foot', .035, .09], ['Arm', 'Hand', null, .06, .2]]) { show(); at(s + top, P); at(s + end, Q); const a = Math.atan2((Q.x - P.x) * sd, P.y - Q.y), d = clamp(a, lo, hi) - a; if (Math.abs(d) < .005) continue; spin(s + top, d * sd); if (fix) { show(); spin(s + fix, -d * sd); } }
-  show(); R.low = soleY(G) + 4.5;      // un peu enfoncé : les deux semelles portent, même si un pied est légèrement penché
-}
-/* Le point le plus bas d'un personnage dans sa pose actuelle (calculé ici : three.js r128 ne sait pas le faire avec des sommets compressés). */
-function soleY(G) {
-  const v = new THREE.Vector3(), q = new THREE.Vector3(); let low = 1e9; G.traverse(o => {
-    if (!o.isSkinnedMesh) return; const { position: P, skinIndex: I, skinWeight: W } = o.geometry.attributes, K = o.skeleton, k = P.normalized ? 1 / 32767 : 1, M = K.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, K.boneInverses[i]).multiply(o.bindMatrix));
-    for (let i = 0; i < P.count; i += 2) { v.set(P.getX(i), P.getY(i), P.getZ(i)).multiplyScalar(k); let y = 0, w = 0; for (let j = 0; j < 4; j++) { const a = W.array[(W.data ? W.offset + i * W.data.stride : i * W.itemSize) + j] ; if (!a) continue; const n = I.array[(I.data ? I.offset + i * I.data.stride : i * I.itemSize) + j]; y += q.copy(v).applyMatrix4(M[n]).y * a; w += a; } if (w) low = Math.min(low, y / w); }
-  }); return low;
-}
-function addFolk(tr) {
-  const G = PK.folkG = new THREE.Group(); worldGroup.add(G);
-  for (const w of tr.walkers) { const P = { w, root: plainLegs(), plain: true }; G.add(P.root); PK.people.push(P); loadFolk(w.who, R => { if (PK.folkG !== G) return; G.remove(P.root); P.root = new THREE.Group(); P.root.add(R.g.scene); G.add(P.root); P.plain = false; P.R = R; P.mat = R.mat; }); }
-}
-/* Sans modèle (fichier absent) : des jambes simples, pour que l'obstacle reste visible. */
-function plainLegs() { const g = new THREE.Group(), feet = []; for (let s = 0; s < 2; s++) { const f = grp(boxMesh(84, 26, 36, lam(0xd8262b), 0, 13, 0), cylMesh(24, 20, 320, 10, lam(0x2f5486), 0, 186, 0)); shadowed(f); g.add(f); feet.push(f); } g.userData.feet = feet; return g; }
-/* Un passant qui se trouve entre la caméra et la voiture devient transparent : il ne bouche jamais la vue. */
-function fadePeople(V) {
-  const c = V.p >= 0 ? cars[V.ci] : null, F = V.pf || (V.pf = []);
-  PK.people.forEach((P, k) => {
-    if (!P.mat) return; let hide = false;
-    if (c) { const a = V.cam.position, dx = c.x - a.x, dz = c.z - a.z, L = dx * dx + dz * dz || 1, W = walkerAt(P.w, lifeT); for (const f of W.feet.concat(W)) { const t = ((f.x - a.x) * dx + (f.z - a.z) * dz) / L, q = Math.max(0, Math.min(1, t)); if (t > -.25 && t < .93 && Math.hypot(a.x + dx * q - f.x, a.z + dz * q - f.z) < 74) hide = true; } }
-    F[k] = F[k] === undefined ? 1 : F[k] + ((hide ? .2 : 1) - F[k]) * .25; const o = F[k] > .985 ? 1 : F[k]; P.mat.opacity = o; if (P.mat.transparent !== o < 1) { P.mat.transparent = o < 1; P.mat.needsUpdate = true; }
-  });
 }
 /* Cascade : deux nappes d'eau qui défilent. Elle tombe d'une gouttière bleue et d'un tuyau d'arrosage (aire de jeux), d'un tronc creusé (plage, jardin, canyon) ou d'un gros tuyau percé (parking). f.a : direction vers laquelle l'eau est tournée. */
 function fallTex(s) {
@@ -355,42 +270,7 @@ function syncPark(tr, dt) {
   syncHands(dt); if (tr.arena || !PK.group) return; PK.uT.value = lifeT % 600;
   if (tr.LY.fall && PK.water) { const f = tr.LY.fall; for (const [t, v] of PK.water) t.offset.y = lifeT * v % 1; if (PK.foam) { const k = 1 + .07 * Math.sin(lifeT * 9) + .05 * Math.sin(lifeT * 14.3); PK.foam.scale.set(k, 1, 1 + (k - 1) * .4); } if ((PK.foamT -= dt) <= 0 && cars.some(c => Math.hypot(c.x - f.x, c.z - f.z) < 1000)) { PK.foamT = .05; const a = (f.a || 0) * Math.PI / 180, u = 18 + rnd(16), w = rnd(f.w / 2); puff(f.x + Math.cos(a) * u - Math.sin(a) * w, 5, f.z + Math.sin(a) * u + Math.cos(a) * w, 0xf2faff, 1, 60, 9, .5, 70, 190, .55); } }
   if (tr.disc) PK.disc.rotation.y = -(lifeT * tr.disc.w % TAU);
-  if (tr.swing) PK.swing.rotation.x = -swingAt(tr.swing, lifeT).th;
   if (tr.saws.length) for (const { w, P } of PK.saws) P.rotation.z = Math.atan(w.h / w.hl * w.tilt);
-  for (const P of PK.people) {
-    const W = walkerAt(P.w, lifeT);
-    if (P.plain) { P.root.userData.feet.forEach((f, s) => { f.position.set(W.feet[s].x, W.feet[s].h, W.feet[s].z); f.rotation.y = -W.a; }); continue; }
-    const wet = tr.tide ? waterDepth(W.x, W.z, lifeT) : 0; P.root.position.set(W.x, -105 * wet - P.R.low * Math.max(0, 1 - W.amp * 1.4), W.z); if (tr.tide) W.feet.forEach((f, s) => { const d = waterDepth(f.x, f.z, lifeT), up = f.h > 14; if (P.up && P.up[s] && !up && d > .02) for (let k = 0; k < 5; k++) puff(f.x + rnd(20), 4, f.z + rnd(20), 0xf2faff, 1, 90, 6, .45, 150, 600, .7); (P.up || (P.up = []))[s] = up; });      // dans la mer : il s'enfonce jusqu'au mollet et ses pas éclaboussent
-    P.root.rotation.y = Math.PI / 2 - W.a; P.R.act[0].setEffectiveWeight(Math.min(1, W.amp)); P.R.act[1].setEffectiveWeight(Math.max(0, 1 - W.amp)); P.R.mx.setTime(W.g * P.R.len * .9999); watchCars(P, W);
-  }
-  if (PK.stand) {
-    let a = 0, f = 0; const bs = BIRDS[tr.index].s; for (const b of birds) {
-      if (!views.some(V => V.cam && (V.p < 0 || Math.hypot(V.cam.position.x - b.x, V.cam.position.z - b.z) < 1900))) continue;      // trop loin pour être vu
-      const S = b.s * bs, q = strut(b, b.fly > 0); b.ox = (b.ox || 0) + (q.x - (b.ox || 0)) * .12; b.oz = (b.oz || 0) + (q.z - (b.oz || 0)) * .12;
-      if (b.fly) { const w = b.fly < 5.2 ? 1 : b.y < 60 ? .9 : .35 + .65 * Math.max(0, Math.sin(lifeT * 1.7 + b.ph)); PK.flyer.aP.setXYZ(f, w, b.ph * 9, 0); PK.flyer.setMatrixAt(f++, _m.compose(_p.set(b.x + b.ox, b.y + 22, b.z + b.oz), _q.setFromEuler(_e.set(b.fly < 5 ? -.35 : -.1, Math.PI / 2 - b.a, 0, 'YXZ')), _s.setScalar(98 * S))); }
-      else { PK.stand.aP.setXYZ(a, q.peck * 1.75, q.look, q.step); PK.stand.setMatrixAt(a++, _m.compose(_p.set(b.x + b.ox, 26 * S - q.peck * 1.5, b.z + b.oz), _q.setFromEuler(_e.set(q.peck * .5, Math.PI / 2 - b.a - q.turn, 0, 'YXZ')), _s.setScalar(76 * S))); }
-    }
-    PK.stand.aP.needsUpdate = PK.flyer.aP.needsUpdate = true;
-    PK.stand.count = a; PK.flyer.count = f; PK.stand.instanceMatrix.needsUpdate = PK.flyer.instanceMatrix.needsUpdate = true;
-  }
-}
-/* Un passant qui attend au bord : il se balance d'un pied sur l'autre et suit les voitures du regard. */
-const _hw = new THREE.Quaternion(), _hy = new THREE.Quaternion();
-function watchCars(P, W) {
-  const idle = 1 - Math.min(1, W.amp * 1.4), H = P.head || (P.head = { b: P.root.getObjectByName('Head'), a: 0, base: new THREE.Quaternion(), set: new THREE.Quaternion() }); P.root.rotation.z = Math.sin(lifeT * .9 + P.w.x) * .011 * idle; if (!H.b) return;
-  let d = 1400, to = 0; for (const c of cars) { if (c.dead > 0) continue; const q = Math.hypot(c.x - W.x, c.z - W.z); if (q < d) { d = q; to = clamp(wrapPi(Math.atan2(c.z - W.z, c.x - W.x) - W.a), -1, 1); } } H.a += (to * idle - H.a) * .06;
-  if (!H.b.quaternion.equals(H.set)) H.base.copy(H.b.quaternion);      // l'animation ne récrit la tête que si elle a changé : on repart toujours de sa vraie position
-  H.b.parent.getWorldQuaternion(_hw); _hy.setFromAxisAngle(_up, -H.a); H.b.quaternion.copy(_hw).invert().multiply(_hy).multiply(_hw).multiply(H.base); H.set.copy(H.b.quaternion);
-}
-/* Un oiseau au sol, à l'instant présent : il fait quelques pas en hochant la tête, picore, puis regarde autour de lui. Il se promène ainsi sur un petit cercle autour de sa place. */
-const STRUT = { x: 0, z: 0, turn: 0, peck: 0, look: 0, step: 0 };
-function strut(b, fly) {
-  const T = 5.2 + b.ph % 1.6, t = (lifeT + 40 + b.ph * 3) / T, n = Math.floor(t), u = (t - n) * T, w = 1.5, g = u < w ? u / w : 1, e = g * g * (3 - 2 * g), Q = STRUT, up = v => { const k = clamp(v, 0, 1); return Math.sin(k * Math.PI); }; Q.peck = Q.look = Q.step = 0;
-  Q.turn = (n + e) * 1.15 % TAU; if (fly) { Q.x = Q.z = 0; return Q; } const r = 17, a = b.a + Q.turn; Q.x = Math.sin(a) * r; Q.z = -Math.cos(a) * r;
-  if (u < w) { const p = u * 15, k = Math.min(1, u * 5, (w - u) * 5); Q.step = Math.sin(p) * k; Q.peck = .1 * k * Math.sin(p * 2); }
-  else if (u < w + 1.7) { const v = (u - w) % .56 / .56; Q.peck = up(v * 1.25); }
-  else { const v = u - w - 1.7, sd = n % 2 ? 1 : -1, s = x => clamp(x * 9, 0, 1); Q.look = sd * (.95 * s(v - .15) - 1.7 * s(v - .9) + .75 * s(v - 1.6)); }
-  return Q;
 }
 /* ---------- la main géante ----------
    Elle descend ouverte, referme le pouce, l'index et le majeur sur les flancs de la voiture, la porte, puis rouvre les doigts et repart vers le ciel.

@@ -13,12 +13,12 @@ function spans(tr, test) {
   const out = []; for (const [i0, n] of runsOf(tr, test)) { let s = 0; for (let k = 0; k < n; k++) if (tr.lip[(i0 + k) % tr.N]) { out.push([(i0 + s) % tr.N, k - s]); s = k + 1; } out.push([(i0 + s) % tr.N, n - s]); } return out.filter(q => q[1] > 1);
 }
 /* Largeur du talus au point i : 0 sur le plat et sur les ponts. */
-function talusAt(tr, i) { return tr.relief && (tr.surf[i] === SURF.dirt || tr.surf[i] === SURF.sand) ? tr.sy[i] / tr.talus : 0; }
+function talusAt(tr, i) { if (tr.pipe[i] > .5 || tr.pipe[(i + 12) % tr.N] >= 1 || tr.pipe[(i - 12 + tr.N) % tr.N] >= 1) return PIPE.R + 215 - tr.half[i]; return tr.relief && (tr.surf[i] === SURF.dirt || tr.surf[i] === SURF.sand) ? tr.sy[i] / tr.talus : 0; }
 
 function buildLand(tr) {
   const kind = tr.def.key === 'parking' ? 'road' : tr.def.key === 'garden' ? 'pale' : 'dirt', vLen = tr.L / (2 * Math.round(tr.L / 560)), N = tr.N, dirt = i => tr.surf[i] === SURF.dirt;
   const mat = rutMat(new THREE.MeshPhongMaterial({ specular: 0x101010, shininess: 10, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), kind, tr.L); mat.userData.ownMap = true; roadMesh = null;
-  for (const [i0, n] of spans(tr, i => dirt(i) && !onStreet(tr, tr.sx[i], tr.sz[i]))) { const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => [[-tr.rd[i], .7, 0], [tr.rd[i], .7, 1]], vLen), mat), false); m.renderOrder = -3; worldGroup.add(m); roadMesh = roadMesh || m; }
+  for (const [i0, n] of spans(tr, i => dirt(i) && tr.pipe[i] < 1 && !onStreet(tr, tr.sx[i], tr.sz[i]))) { const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => [[-tr.rd[i], .7, 0], [tr.rd[i], .7, 1]], vLen), mat), false); m.renderOrder = -3; worldGroup.add(m); roadMesh = roadMesh || m; }
   // remblais et dunes : une coupe en trapèze, un peu bosselée
   const ends = []; for (const [a0, a] of spans(tr, i => dirt(i) && tr.sy[i] > .6)) {
     const i0 = (a0 - 1 + N) % N, n = a + 1, g = ribbon(tr, i0, n, i => { const y = tr.sy[i], o = y / tr.talus, w = tr.half[i] + 10, b = y > 20 ? (Math.sin(i * .37) + Math.sin(i * .93 + 1) * .6) * Math.min(9, y * .08) : 0; return [[-w - o - 8 - b, -y - 2, 0], [-w - o * .5 - b * .6, -y * .52 - b, 0], [-w, -1.6, 0], [w, -1.6, 0], [w + o * .5 + b * .6, -y * .52 + b, 0], [w + o + 8 + b, -y - 2, 0]]; }, 100), P = g.attributes.position, U = g.attributes.uv;

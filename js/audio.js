@@ -65,9 +65,9 @@ function honk(f, vol, delay) {
   for (const m of [1, 1.26, 1.005]) { const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * m; o.connect(lp); o.start(t); o.stop(t + .2); }
 }
 const sfx = {
-  splash: () => { noise(.35, 2600, 700, .3); noise(.2, 900, 300, .25, 'lowpass', .05); }, flap: () => { for (let i = 0; i < 7; i++) noise(.05, 900, 500, .22, 'bandpass', i * .075); tone(420, 330, .16, 'sine', .08, .1); },
-  splat: () => { noise(.16, 900, 160, .7, 'lowpass'); tone(240, 85, .12, 'sine', .35); }, wrong: () => lames([587, 440], .15, .28, .3),
-  ouch: low => { const k = low ? .55 : 1; tone(620 * k, 880 * k, .09, 'triangle', .3); tone(880 * k, 480 * k, .22, 'triangle', .3, .09); tone(150, 50, .14, 'sine', .4); }, whoosh: () => noise(.6, 300, 1500, .22),
+  splash: () => { noise(.35, 2600, 700, .3); noise(.2, 900, 300, .25, 'lowpass', .05); },
+  wrong: () => lames([587, 440], .15, .28, .3),
+  whoosh: () => noise(.6, 300, 1500, .22),
   slide: () => noise(.22, 700, 1500, .16),
   drift: l => lames([SCALE[2 * l - 2] || 587, SCALE[2 * l] || 784], .06, .22, .22),
   beep: () => bell(784, .35, .32), go: () => { bell(1175, .6, .3); bell(1568, .6, .22); },
@@ -88,8 +88,8 @@ const sfx = {
   full: () => lames([784, 1175, 1568], .08, .3, .24),
   cut: () => { lames([784, 988, 1175, 1568, 1976], .05, .3, .22); noise(.6, 600, 4000, .35); }, deny: () => lames([330, 247], .14, .22, .4),
   coin: n => { const i = n % 6; bell(SCALE[4 + i], .16, .2); bell(SCALE[5 + i], .3, .2, .06); }, trick: n => { const i = Math.min(8, n); lames([SCALE[i], SCALE[i + 1], SCALE[i + 2]], .06, .26, .24); },
-  slow: () => { tone(420, 60, .9, 'sine', .3); noise(.9, 1600, 120, .25, 'lowpass'); }, out: () => lames([784, 659, 587, 440, 392], .15, .35, .28), cart: () => { for (let i = 0; i < 6; i++) { const f = 900 + Math.random() * 1500; tone(f, f * .99, .22, 'sine', .1, i * .045); tone(f * 2.76, f * 2.7, .12, 'sine', .07, i * .045); } noise(.3, 3800, 900, .3); },
-  horn: l => { for (const d of [0, .22]) honk(l ? 392 : 440, .1, d); }, rumble: () => noise(.9, 130, 70, .6, 'lowpass'), thud: () => { tone(90, 34, .25, 'sine', .5); noise(.18, 300, 90, .35, 'lowpass'); }, prank: k => { if (k === 'jam') for (let i = 0; i < 7; i++) noise(.035 + Math.random() * .05, 1200 + Math.random() * 2600, 900 + Math.random() * 1500, .34, 'bandpass', i * .06); else if (k === 'battery') { lames([784, 659, 587, 494, 392, 294], .1, .22, .26); tone(420, 60, .75, 'sine', .16); } else lames([587, 784, 988, 784, 587], .075, .22, .26); }, tick: () => bell(1568, .07, .13),
+  slow: () => { tone(420, 60, .9, 'sine', .3); noise(.9, 1600, 120, .25, 'lowpass'); }, out: () => lames([784, 659, 587, 440, 392], .15, .35, .28),
+  horn: l => { for (const d of [0, .22]) honk(l ? 392 : 440, .1, d); }, prank: k => { if (k === 'jam') for (let i = 0; i < 7; i++) noise(.035 + Math.random() * .05, 1200 + Math.random() * 2600, 900 + Math.random() * 1500, .34, 'bandpass', i * .06); else if (k === 'battery') { lames([784, 659, 587, 494, 392, 294], .1, .22, .26); tone(420, 60, .75, 'sine', .16); } else lames([587, 784, 988, 784, 587], .075, .22, .26); }, tick: () => bell(1568, .07, .13),
   wreck: () => { noise(.8, 1200, 60, .7, 'lowpass'); for (let i = 0; i < 5; i++) clack(1.1 - i * .15, .8 + i * .1, i, i * .09); }, part: () => { clack(.95, 1.15, 3); clack(.55, 1.35, 4, .12); },
 };
 /* Vent : il monte avec la vitesse. */
