@@ -98,17 +98,18 @@ function askPics() { const S = STAGE, H = shelf(), k = H.tint ? 'tint' : S.cat; 
 
 /* ---------- le rayon de pièces ---------- */
 const lng = a => a[lang === 'en' ? 1 : 0];
-/* L'effet d'une pièce en quelques mots, par rapport à la pièce de série. */
+/* L'effet d'une pièce en quelques mots, par rapport à la pièce de série. Pour la vitesse, en km/h du compteur : KMH est la vitesse de croisière de la voiture de série, en « Normale ». */
+const KMH = 179;
 function effectOf(k, i) {
   const f = KITS[k].items[i][3]; if (f && f.full) return T('g_full'); if (!f) return KITS[k].items.some(q => q[3]) ? T('g_stock') : T('g_style'); const N = { p: 'g_p', h: 'g_h', l: 'g_l', a: 'g_a', b: 'g_b', w: 'g_w', s: 'g_s' }, pc = (v, s) => (v > 0 ? '+' : '−') + Math.round(Math.abs(v) * 1000) / 10 + ' %', o = [];
-  if (f.h && f.h === f.l) o.push(T('g_grip') + ' ' + pc(f.h - 1)); else for (const q of ['h', 'l']) if (f[q] && f[q] !== 1) o.push(T(N[q]) + ' ' + pc(f[q] - 1)); if (f.p) o.unshift(T('g_p') + ' ' + pc(f.p - 1)); if (f.a) o.push(T('g_a') + ' ' + pc(f.a - 1)); if (f.b) o.push(T('g_b') + ' ' + pc(f.b - 1)); if (f.w) o.push(T('g_w') + ' ' + pc(f.w)); if (f.s) o.push(T('g_s') + ' ' + pc(f.s)); return o.join(' · ').replace(/(\d)\.(\d)/g, lang === 'fr' ? '$1,$2' : '$1.$2');
+  if (f.h && f.h === f.l) o.push(T('g_grip') + ' ' + pc(f.h - 1)); else for (const q of ['h', 'l']) if (f[q] && f[q] !== 1) o.push(T(N[q]) + ' ' + pc(f[q] - 1)); if (f.p) { const v = Math.round(KMH * (f.p - 1)); if (v) o.unshift((v > 0 ? '+' : '−') + Math.abs(v) + ' km/h'); } if (f.a) o.push(T('g_a') + ' ' + pc(f.a - 1)); if (f.b) o.push(T('g_b') + ' ' + pc(f.b - 1)); if (f.w) o.push(T('g_w') + ' ' + pc(f.w)); if (f.s) o.push(T('g_s') + ' ' + pc(f.s)); return o.join(' · ').replace(/(\d)\.(\d)/g, lang === 'fr' ? '$1,$2' : '$1.$2');
 }
 function pickPart(i, quiet) {
-  const S = STAGE, H = shelf(); S.pick = i; if (H.owns(i) && H.on !== i) { H.wear(i); if (!quiet) { initAudio(); sfx.part(); } } const L = myLook(); L[H.at] = i; const same = S.look && S.look.join() === L.join(); S.look = L; if (!same) { stageDress(); S.hop = H.tint ? .55 : 1; if (S.cat === 'tyres' || S.cat === 'rims') S.spin = 1; S.rest = 9; }
+  const S = STAGE, H = shelf(); S.pick = i; if (!quiet && S.cat === 'body' && SEC.on && H.owns(i)) { secTake(false); toast(T('s_back')); } if (H.owns(i) && H.on !== i) { H.wear(i); if (!quiet) { initAudio(); sfx.part(); } } const L = shopLook(); L[H.at] = i; const same = S.look && S.look.join() === L.join(); S.look = L; if (!same) { stageDress(); S.hop = H.tint ? .55 : 1; if (S.cat === 'tyres' || S.cat === 'rims') S.spin = 1; S.rest = 9; }
   garageState(); if (!quiet) showPick();
 }
 function showPick() { const e = $('g-items').querySelector('[aria-pressed="true"]'); if (e) e.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }
-function openCat(k, z) { const S = STAGE; S.cat = k; S.look = myLook(); S.zone = z >= 0 && tintsOf(k, S.look).includes(z) ? z : -1; S.pick = shelf().on; S.rest = 9; stageDress(); renderShelf(); }
+function openCat(k, z) { const S = STAGE; S.cat = k; S.look = shopLook(); S.zone = z >= 0 && tintsOf(k, S.look).includes(z) ? z : -1; S.pick = shelf().on; S.rest = 9; stageDress(); renderShelf(); }
 function renderShelf() {
   const S = STAGE, H = shelf(); $('g-cats').innerHTML = KIT.map(c => `<button type="button" role="tab" data-c="${c.k}" aria-selected="${c.k === S.cat}"><span>${lng(c.n)}</span></button>`).join('');
   $('g-cin').placeholder = T('g_code'); $('g-cin').setAttribute('aria-label', T('g_code')); $('g-items').classList.toggle('sw', !!H.tint); let h = ''; for (let i = 0; i < H.n; i++) h += `<button type="button" class="g-it" data-i="${i}"><canvas width="${H.tint ? TH : TW}" height="${TH}" aria-hidden="true"></canvas><b>${lng(H.name(i))}</b>${H.tint ? '' : `<small>${effectOf(S.cat, i)}</small>`}<span class="g-st"></span></button>`;
@@ -128,7 +129,7 @@ function garageState() {
   $('g-items').querySelectorAll('.g-it').forEach(b => { const i = +b.dataset.i, on = H.on === i; b.setAttribute('aria-pressed', i === S.pick); b.classList.toggle('worn', on); b.lastElementChild.innerHTML = on ? T(H.tint ? 'g_put' : 'g_on') : H.owns(i) ? T(i || !H.tint || H.off ? 'g_mine' : 'g_free') : COIN + H.price(i); });
   $('g-act').hidden = have; $('g-code').hidden = !have; $('g-act').innerHTML = have ? '' : short > 0 ? `<p>${Tn('g_short', { n: `<b>${short}</b>` })}</p>` : `<button type="button" class="go" id="g-buy"><span>${T(H.tint ? 'g_paint' : 'g_buy')}</span><span class="g-pr">${COIN}${price}</span></button>`;
   const y = $('g-buy'); if (y) y.onclick = () => { initAudio(); if (H.buy(S.pick)) { sfx.coin(0); sfx.repair(); S.hop = 1; S.spin = 1; garageState(); toast(T(H.tint ? 'g_painted' : 'g_done')); } };
-  const A = kitBars(myLook()), B = kitBars(S.look), f = v => (v * 100).toFixed(1); $('g-bars').innerHTML = KIT_BARS.map(([q, n]) => { const a = A[q], b = B[q], d = b - a; return `<div class="g-bar"><span>${lng(n)}</span><i><u style="width:${f(Math.min(a, b))}%"></u>${Math.abs(d) > .004 ? `<u class="${d > 0 ? 'up' : 'dn'}" style="width:${f(Math.abs(d))}%"></u>` : ''}</i></div>`; }).join(''); askPics();
+  const A = kitBars(shopLook()), B = kitBars(S.look), f = v => (v * 100).toFixed(1); $('g-bars').innerHTML = KIT_BARS.map(([q, n]) => { const a = A[q], b = B[q], d = b - a; return `<div class="g-bar"><span>${lng(n)}</span><i><u style="width:${f(Math.min(a, b))}%"></u>${Math.abs(d) > .004 ? `<u class="${d > 0 ? 'up' : 'dn'}" style="width:${f(Math.abs(d))}%"></u>` : ''}</i><b${Math.abs(d) > .004 ? ` class="${d > 0 ? 'up' : 'dn'}"` : ''}>${q === 'p' ? Math.round(KMH * kitOf(S.look).p) + ' km/h' : Math.round(b * 100)}</b></div>`; }).join(''); askPics();
 }
 /* La langue ou le thème a changé pendant que le garage est ouvert. */
 function renderGarage() { if (STAGE.open) renderShelf(); }

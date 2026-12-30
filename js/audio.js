@@ -120,7 +120,7 @@ function engineSound(list, live) {
   if (!actx) return; const t = actx.currentTime, race = live && gstate === 'race'; let roll = 0, hard = false; const me = list.filter(c => c && c.human);
   for (let k = 0; k < engines.length; k++) {
     const c = list[k], e = engines[k], dt = clamp(t - e.t, .004, .2); e.t = t; if (!c || !live || c.dead > 0) { e.g.setTargetAtTime(0, t, .06); e.sp = e.ld = 0; continue; }
-    const v = Math.hypot(c.vx, c.vz) * SPD, a = clamp((v - e.sp) / dt / 480, -1, 1); e.sp = v; e.ld += (a - e.ld) * Math.min(1, dt * 7); const fly = c.air && !c.loop, boost = c.boost > 0, wheel = v + (fly ? 210 : 0) + clamp((c.slip || 0) - 60, 0, 260) * .5 * SPD;
+    const v = Math.hypot(c.vx, c.vz) * SPD * (c.uT || 1), a = clamp((v - e.sp) / dt / 480, -1, 1); e.sp = v; e.ld += (a - e.ld) * Math.min(1, dt * 7); const fly = c.air && !c.loop, boost = c.boost > 0, wheel = v + (fly ? 210 : 0) + clamp((c.slip || 0) - 60, 0, 260) * .5 * SPD;
     if (!race && (e.blip -= dt) < 0) e.blip = .9 + Math.random() * 1.6; const blip = !race && e.blip < .16 ? .55 : 0;                                                       // sur la grille : petits coups de gaz
     const x = Math.min(1.35, wheel / 760), goal = (340 + 880 * Math.pow(x, .85) + (boost ? 170 : 0) + 90 * Math.max(0, e.ld) + blip * 330) * HUM_UP * (1 + k * .023); e.f = goal;
     const on = clamp(v / 60, 0, 1), push = Math.max(0, e.ld), drop = Math.max(0, -e.ld); let g = Math.max(on * (.1 + .07 * push + (boost ? .05 : 0) + (fly ? .03 : 0) - .05 * drop), blip * .12) * HUM_VOL * (c.human && e.pan ? Math.SQRT2 : 1), pan = 0, far = 0;

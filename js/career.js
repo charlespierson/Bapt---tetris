@@ -7,8 +7,8 @@ const okInt = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
    Elles s'échangent au garage contre des pièces de voiture (voir pieces.js et garage.js). */
 let wallet = store('coins'); if (!okInt(wallet, 0, 1e7)) wallet = 0;
 function earn(n) { wallet = Math.max(0, wallet + Math.round(n)); store('coins', wallet); }
-/* Les ordinateurs suivent en partie le moteur du joueur : une amélioration se sent, sans rendre la course gagnée d'avance. */
-function rivals(extra) { return (1 + .55 * (garageKit().p - 1)) * (1 + (extra || 0)); }
+/* Les ordinateurs ne reprennent qu'un quart du gain du moteur : une amélioration achetée doit se sentir. */
+function rivals(extra) { return (1 + .25 * (garageKit().p - 1)) * (1 + (extra || 0)); }
 
 /* Des pièces d'or posées sur la piste, par rangées de quatre. Elles reviennent au bout d'un moment. */
 let coinList = [], coinMesh = null;

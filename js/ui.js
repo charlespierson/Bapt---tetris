@@ -262,7 +262,7 @@ function drawRank(c, V, car, u) {
 }
 /* Traits de vitesse sur les bords de l'écran : ils laissent toujours la voiture et la route bien visibles. */
 function drawSpeed(c, V, car) {
-  const k = clamp((Math.hypot(car.vx, car.vz) * SPD - 470) / 430, 0, 1); if (k <= 0 || car.dead > 0 || PSET[V.p] && PSET[V.p].cam === 'top') return;
+  const k = clamp((Math.hypot(car.vx, car.vz) * SPD * (car.uT || 1) - 470) / 430, 0, 1); if (k <= 0 || car.dead > 0 || PSET[V.p] && PSET[V.p].cam === 'top') return;
   const x0 = V.w / 2, y0 = V.h * .44, R = Math.hypot(V.w, V.h) / 2, n = Math.round(6 + 16 * k); c.save(); c.fillStyle = car.boost > 0 ? '#fff3c4' : '#fff';
   for (let i = 0; i < n; i++) { const a = Math.random() * TAU, r0 = R * (.62 + .26 * Math.random() - .1 * k), r1 = r0 + R * (.14 + .26 * Math.random()) * (.5 + k), w = .0016 + .0036 * Math.random(); c.globalAlpha = (.1 + .26 * k) * (.4 + .6 * Math.random()); c.beginPath(); c.moveTo(x0 + Math.cos(a) * r0, y0 + Math.sin(a) * r0); c.lineTo(x0 + Math.cos(a - w) * r1, y0 + Math.sin(a - w) * r1); c.lineTo(x0 + Math.cos(a + w) * r1, y0 + Math.sin(a + w) * r1); c.fill(); }
   c.restore();
@@ -285,7 +285,7 @@ function drawTags(c, V, car) {
 function drawWaves(c, x, y, s) { c.strokeStyle = '#7dffb0'; c.lineCap = 'round'; c.lineWidth = s * .16; for (let i = 0; i < 3; i++) { c.globalAlpha = .45 + .55 * Math.abs(Math.sin(performance.now() / 160 - i * .9)); c.beginPath(); c.arc(x, y, s * (.22 + i * .26), -.75, .75); c.stroke(); } c.globalAlpha = 1; }
 /* Compteur : vitesse « ressentie », à l'échelle d'une vraie voiture. */
 function drawKmh(c, V, car, u) {
-  if (gstate !== 'race' || car.dead > 0) return; const v = Math.hypot(car.vx, car.vz), s = V.kmh = V.kmh === undefined || Math.abs(V.kmh - v) > 700 ? v : V.kmh + (v - V.kmh) * .16, n = Math.round(s * .27 * SPD), k = clamp((s * SPD - 300) / 550, 0, 1), y = V.h - V.ins.b - 16 * u, big = (25 + 7 * k) * u;
+  if (gstate !== 'race' || car.dead > 0) return; const v = Math.hypot(car.vx, car.vz) * (car.uT || 1), s = V.kmh = V.kmh === undefined || Math.abs(V.kmh - v) > 700 ? v : V.kmh + (v - V.kmh) * .16, n = Math.round(s * .27 * SPD), k = clamp((s * SPD - 300) / 550, 0, 1), y = V.h - V.ins.b - 16 * u, big = (25 + 7 * k) * u;
   c.font = `800 ${Math.round(big)}px ${FONT}`; c.textBaseline = 'alphabetic'; c.textAlign = 'right'; c.lineJoin = 'round'; c.lineWidth = 4 * u; c.strokeStyle = 'rgba(15,18,30,.72)'; const col = car.boost > 0 ? '#ffd24a' : car.off > .5 ? '#ffb07a' : '#fff';
   const x = V.w / 2 + 12 * u; c.strokeText(n, x, y); c.fillStyle = col; c.fillText(n, x, y); c.font = `800 ${Math.round(11.5 * u)}px ${FONT}`; c.textAlign = 'left'; c.lineWidth = 3 * u; c.strokeText('km/h', x + 4 * u, y); c.fillText('km/h', x + 4 * u, y);
 }
@@ -461,7 +461,7 @@ function frame(ts) {
   if (gstate === 'countdown' && !NET.on && countT > 2.9 && !gridReady()) countT = 3; if (WARM.q.length && gstate !== 'race' && !WAIT.on) warmStep(5);
   let n = 0; while (simAcc >= STEP && n < most) { update(STEP); simAcc -= STEP; n++; } if (n === most) simAcc = 0;
   // au ralenti, la simulation avance par à-coups : on dessine chaque voiture là où elle est entre deux pas
-  const ahead = slow < .9 && simAcc > 0 ? simAcc : 0; if (ahead) for (const c of cars) { c.sx0 = c.x; c.sy0 = c.y; c.sz0 = c.z; if (c.dead <= 0 && !c.loop) { c.x += c.vx * ahead; c.z += c.vz * ahead; if (c.air) c.y += c.vy * ahead; } }
+  const ahead = slow < .9 && simAcc > 0 ? simAcc : 0; if (ahead) for (const c of cars) { c.sx0 = c.x; c.sy0 = c.y; c.sz0 = c.z; if (c.dead <= 0 && !c.loop) { { const q = ahead * (c.uT || 1); c.x += c.vx * q; c.z += c.vz * q; } if (c.air) c.y += c.vy * ahead; } }
   for (const c of cars) { syncCar(c, sdt, simTime); syncFace(c, dt); }
   updateWorldFx(sdt, simTime, track);
   hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH);
@@ -507,7 +507,7 @@ function loadTheme(i) {
 }
 function loadImages() {
   loadTheme(trackIdx); loadImg('wood', 4, 'wood.jpg', () => refreshTextures(track)); loadImg('road', 3, 'road.jpg', () => refreshTextures(track));
-  loadHand(); loadPoops(); loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); });
+  loadHand(); loadPoops(); loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); dressAll(); });      // la voiture du joueur est déjà sur l'accueil : elle prend sa tenue dès que son modèle est lu
 }
 let webglOk = true;
 try { initWorld(glCanvas); } catch (e) { webglOk = false; }
