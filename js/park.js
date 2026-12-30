@@ -299,7 +299,7 @@ function standPose(R, who) {
   const G = R.root, P = new THREE.Vector3(), Q = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), show = () => { R.act[0].setEffectiveWeight(0); R.act[1].setEffectiveWeight(1); R.mx.setTime(0); G.updateMatrixWorld(true); }, at = (n, v) => G.getObjectByName(n).getWorldPosition(v);
   const spin = (n, a) => { const b = G.getObjectByName(n), S = stand.tracks.find(q => q.name === n + '.quaternion'); if (!S) return; b.parent.getWorldQuaternion(A); B.setFromAxisAngle(Z, a); const q = A.clone().invert().multiply(B).multiply(A).multiply(b.quaternion); for (let k = 0; k < S.times.length; k++) q.toArray(S.values, k * 4); };
   for (const [s, sd] of [['Left', 1], ['Right', -1]]) for (const [top, end, fix, lo, hi] of [['UpLeg', 'Foot', 'Foot', .035, .09], ['Arm', 'Hand', null, .06, .2]]) { show(); at(s + top, P); at(s + end, Q); const a = Math.atan2((Q.x - P.x) * sd, P.y - Q.y), d = clamp(a, lo, hi) - a; if (Math.abs(d) < .005) continue; spin(s + top, d * sd); if (fix) { show(); spin(s + fix, -d * sd); } }
-  show(); R.low = soleY(G);
+  show(); R.low = soleY(G) + 4.5;      // un peu enfoncé : les deux semelles portent, même si un pied est légèrement penché
 }
 /* Le point le plus bas d'un personnage dans sa pose actuelle (calculé ici : three.js r128 ne sait pas le faire avec des sommets compressés). */
 function soleY(G) {
