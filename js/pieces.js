@@ -47,9 +47,14 @@ function garageKit() { return kitOf(myLook()); }
 /* Les mêmes, en barres de 0 à 1 pour le garage. */
 const KIT_BARS = [['p', ['Puissance', 'Power']], ['h', ['Route', 'Tarmac']], ['l', ['Terre et sable', 'Dirt and sand']], ['a', ['Solidité', 'Toughness']], ['b', ['Boost', 'Boost']], ['s', ['Suspension', 'Suspension']]];
 function kitBars(L) { const q = kitOf(L), f = (v, a, b) => .16 + .84 * clamp((v - a) / (b - a), 0, 1); return { p: f(q.p, 1, KMAX.p), h: f(q.h + q.w * .5, .99, KMAX.h), l: f(q.l + q.w * .5, .99, KMAX.l), a: f(1 / q.a, 1 / 1.1, 1 / KMAX.a), b: f(q.b, 1, KMAX.b), s: f(q.s, 0, KMAX.s) }; }
-/* Les codes secrets à taper en bas du garage : ce qu'ils offrent, montés tout de suite. Majuscules, accents et espaces ne comptent pas. Rend la pièce offerte, ou null. */
-const CODES = { BOLIDE100: ['body', 10] };
-function useCode(t) { const g = CODES[String(t).normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '')]; if (!g) return null; const [k, i] = g; if (!owns(k, i)) atelier.own[k].push(i); wearPart(k, i); return g; }
+/* Les codes secrets à taper en bas du garage. Une pièce de voiture est montée tout de suite ; un nombre donne autant de pièces d'or, une seule fois par joueur (les codes déjà utilisés sont retenus sur son téléphone).
+   Majuscules, accents et espaces ne comptent pas. Rend la pièce offerte, le nombre de pièces d'or, 0 si le code a déjà servi, ou null s'il n'existe pas. */
+const CODES = { BOLIDE100: ['body', 10], PIGEON50: 50, TURBO100: 100, TREMPLIN200: 200, DERAPAGE300: 300, KABOUM500: 500, JACKPOT1000: 1000 };
+function useCode(t) {
+  const c = String(t).normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, ''), g = Object.prototype.hasOwnProperty.call(CODES, c) ? CODES[c] : null; if (!g) return null;
+  if (typeof g === 'number') { const S = store('codes'), used = Array.isArray(S) ? S : []; if (used.includes(c)) return 0; used.push(c); store('codes', used); earn(g); return g; }
+  const [k, i] = g; if (!owns(k, i)) atelier.own[k].push(i); wearPart(k, i); return g;
+}
 
 /* ---------- couleurs ---------- */
 /* fin : [brillance (0 miroir, 1 mat), métal, effet], env : force des reflets. Les huit premières sont celles des adversaires. */

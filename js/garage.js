@@ -135,10 +135,11 @@ function renderGarage() { if (STAGE.open) renderShelf(); }
 function openGarage(cat) {
   const S = STAGE; S.open = garageOpen = true; menu.hidden = true; $('garage').hidden = false; $('g-back').innerHTML = CHEVRON + '<span>' + T('back') + '</span>'; S.yaw = -2.2; S.zoom = .9; S.lift = 0; openCat(KITS[cat] ? cat : S.cat, cat ? -1 : S.zone);
 }
-/* La barre du bas : un code secret. S'il est bon, la pièce offerte est montée et le garage s'ouvre sur elle. */
+/* La barre du bas : un code secret. S'il est bon, la pièce offerte est montée et le garage s'ouvre sur elle, ou les pièces d'or tombent dans la bourse. */
 function codeInput() {
   const f = $('g-code'), e = $('g-cin'); e.oninput = () => f.classList.remove('bad'); e.onkeydown = q => q.stopPropagation();
-  f.onsubmit = q => { q.preventDefault(); if (!e.value.trim()) return e.focus(); initAudio(); const g = useCode(e.value); if (!g) { f.classList.remove('bad'); void f.offsetWidth; f.classList.add('bad'); sfx.wrong(); toast(T('g_codeNo'), true); return; } e.value = ''; e.blur(); openCat(g[0]); STAGE.hop = 1; STAGE.spin = 1; STAGE.w = 6; STAGE.rest = 0; sfx.finish(); toast(Tn('g_codeOk', { n: lng(KITS[g[0]].items[g[1]]) })); };
+  f.onsubmit = q => { q.preventDefault(); if (!e.value.trim()) return e.focus(); initAudio(); const g = useCode(e.value); if (!g) { f.classList.remove('bad'); void f.offsetWidth; f.classList.add('bad'); sfx.wrong(); toast(T(g === 0 ? 'g_codeUsed' : 'g_codeNo'), true); return; } e.value = ''; e.blur();
+    if (typeof g === 'number') { STAGE.hop = 1; sfx.coin(0); sfx.finish(); garageState(); toast(Tn('g_codeCoins', { n: g })); return; } openCat(g[0]); STAGE.hop = 1; STAGE.spin = 1; STAGE.w = 6; STAGE.rest = 0; sfx.finish(); toast(Tn('g_codeOk', { n: lng(KITS[g[0]].items[g[1]]) })); };
 }
 function closeGarage() { STAGE.open = garageOpen = false; STAGE.jobs = []; $('garage').hidden = true; menu.hidden = false; menuScene(); refreshMenu(); }
 function stageInput() {
