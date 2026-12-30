@@ -1,7 +1,7 @@
 'use strict';
 /* Les circuits : un tracé par monde. LAYOUT : le canyon ; BEACH : la plage ; GARDEN : le jardin ; CITY : le parking ; ARENA : l'arène. PARK : l'aire de jeux, un tracé en relief
    (spirale en bois, toboggan, bac à sable, tourniquet, pont, planche à bascule) avec ses propres obstacles. */
-const WIDER = 2900, WW = 7000 + WIDER, WH = 2900, STEP = 1 / 120, TAU = Math.PI * 2, GRAV = 1300;
+const WIDER = 2900, LONGER = 3000, WW = 7000 + WIDER + LONGER, WH = 2900, STEP = 1 / 120, TAU = Math.PI * 2, GRAV = 1300;
 const CAR_HL = 47, CAR_HW = 35, AXLE = 30.4;     // forme de choc d'une voiture : un rectangle aux mesures du modèle affiché (demi-longueur, demi-largeur) ; AXLE = distance du centre aux essieux
 const CAR_COLORS = [
   { fr: 'rouge', en: 'red', hex: 0xe5383b, css: '#e5383b' }, { fr: 'bleu', en: 'blue', hex: 0x2f6fed, css: '#2f6fed' },
@@ -150,7 +150,7 @@ const CITY = {
 };
 /* Les arènes : un ovale de sable de 4 300 sur 2 500 entouré de gradins. On n'y tourne pas, on s'y rentre dedans : le tracé est une boucle parallèle au mur, si large (half) que tout l'ovale est couvert. */
 const ARENA = (() => {
-  const cx = 4950, cz = 1450, rx = 2150, rz = 1250, half = 640, pts = []; for (let k = 0; k < 40; k++) { const t = k / 40 * TAU, c = Math.cos(t), s = Math.sin(t), l = Math.hypot(c / rx, s / rz); pts.push([cx + rx * c - c / rx / l * half, cz + rz * s - s / rz / l * half]); }
+  const cx = WW / 2, cz = 1450, rx = 2150, rz = 1250, half = 640, pts = []; for (let k = 0; k < 40; k++) { const t = k / 40 * TAU, c = Math.cos(t), s = Math.sin(t), l = Math.hypot(c / rx, s / rz); pts.push([cx + rx * c - c / rx / l * half, cz + rz * s - s / rz / l * half]); }
   const at = (dx, dz, o) => Object.assign({ p: [cx + dx, cz + dz], lat: 'abs' }, o), two = (dx, dz, o, a) => [at(dx, dz, o), at(-dx, -dz, Object.assign({}, o, a !== undefined ? { a: a + 180 } : {}))];      // deux éléments symétriques par rapport au centre
   return {
     arena: true, half, run: 0, cx, cz, rx, rz, pts, wide: [], loops: [], cuts: [], hazards: [], arches: [], boxLat: [0],
@@ -203,28 +203,38 @@ const PARK = (() => {
   };
 })();
 
-/* Le monde est coupé en deux à l'abscisse X, et la moitié droite reculée de WIDER : toutes les lignes droites qui passent par là s'allongent d'autant, les virages ne changent pas.
+/* Le monde est coupé en deux à l'abscisse X, et la moitié droite reculée de D : toutes les lignes droites qui passent par là s'allongent d'autant, les virages ne changent pas.
    street : la bande ainsi libérée devient une rue. */
-function widen(LY, X, street) {
-  const f = x => x > X ? x + WIDER : x, P = q => { const r = q.slice(); r[0] = f(q[0]); return r; }, O = o => { const r = Object.assign({}, o); if (r.p) r.p = P(r.p); if (r.q) r.q = P(r.q); if (typeof r.x === 'number') r.x = f(r.x); return r; }, out = Object.assign({}, LY);
+function widen(LY, X, street, D) {
+  D = D || WIDER; const f = x => x > X ? x + D : x, f0 = LY.fx, P = q => { const r = q.slice(); r[0] = f(q[0]); return r; }, O = o => { const r = Object.assign({}, o); if (r.p) r.p = P(r.p); if (r.q) r.q = P(r.q); if (typeof r.x === 'number') r.x = f(r.x); return r; }, out = Object.assign({}, LY);
   out.pts = []; LY.pts.forEach((a, i) => { const b = LY.pts[(i + 1) % LY.pts.length], A = P(a), B = P(b); out.pts.push(A); if ((a[0] > X) !== (b[0] > X)) { const n = Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / 470); for (let k = 1; k < n; k++) out.pts.push([A[0] + (B[0] - A[0]) * k / n, A[1] + (B[1] - A[1]) * k / n]); } });
   for (const k of ['wide', 'loops', 'pads', 'ramps', 'bumpers', 'hazards', 'props', 'jets', 'bumps', 'saws', 'pipes']) if (LY[k]) out[k] = LY[k].map(O);
   for (const k of ['boxes', 'arches', 'lip']) if (LY[k]) out[k] = LY[k].map(P); for (const k of ['disc', 'fall']) if (LY[k]) out[k] = O(LY[k]);
   out.cuts = LY.cuts.map(c => Object.assign({}, c, { pts: c.pts.map(P) })); if (LY.sandbox) out.sandbox = Object.assign({}, LY.sandbox, { x0: f(LY.sandbox.x0), x1: f(LY.sandbox.x1) });
-  const back = x => x > X + WIDER ? x - WIDER : x > X ? X : x; for (const k of ['open', 'bank']) if (LY[k]) out[k] = (x, z, y) => LY[k](back(x), z, y);
-  out.fx = f; if (street) out.street = { x0: X + WIDER / 2 - 750, x1: X + WIDER / 2 + 750, walk: 190 }; return out;
+  const back = x => x > X + D ? x - D : x > X ? X : x; for (const k of ['open', 'bank']) if (LY[k]) out[k] = (x, z, y) => LY[k](back(x), z, y);
+  out.fx = f0 ? x => f(f0(x)) : f; if (street) out.street = { x0: X + D / 2 - 750, x1: X + D / 2 + 750, walk: 190 }; else if (LY.street) out.street = Object.assign({}, LY.street, { x0: f(LY.street.x0), x1: f(LY.street.x1) }); return out;
+}
+/* Allonge un circuit de LONGER à l'abscisse X, puis pose le très long tuyau et ce qui rythme les nouvelles lignes droites (positions définitives, sans décalage) : add complète les listes, drop en retire ce qui gênerait (coordonnées d'origine). */
+function longer(LY, X, add, drop) {
+  const L = Object.assign({}, LY); for (const k in drop || {}) L[k] = LY[k].filter(o => !drop[k].some(q => { const p = o.p || o; return p[0] === q[0] && p[1] === q[1]; })); const out = widen(L, X, false, LONGER); for (const k in add) out[k] = (out[k] || []).concat(add[k]); return out;
 }
 
 /* Dans la ligne droite allongée de l'aire de jeux : un tuyau et des tremplins (positions définitives, sans décalage). */
-const PARK_LONG = (() => { const P = widen(PARK, 3720, true); return Object.assign(P, { pipes: [{ p: [3650, 370], len: 1300 }], ramps: [{ p: [5000, 370], lat: 0, big: true }, { p: [6050, 1870], lat: 72 }, { p: [4700, 1870], lat: 0, big: true }], pads: P.pads.filter(q => !(q.p[0] > 3600 && q.p[0] < 3700 && q.p[1] < 400)), boxes: P.boxes.map(q => q[0] === 3250 ? [6500, 370, 0, 0] : q) }); })();
+const PARK_LONG = (() => { const P = widen(PARK, 3720, true); return longer(Object.assign(P, { pipes: [{ p: [3650, 370], len: 1300 }], ramps: [{ p: [5000, 370], lat: 0, big: true }, { p: [6050, 1870], lat: 72 }, { p: [4700, 1870], lat: 0, big: true }], pads: P.pads.filter(q => !(q.p[0] > 3600 && q.p[0] < 3700 && q.p[1] < 400)), boxes: P.boxes.map(q => q[0] === 3250 ? [6500, 370, 0, 0] : q) }), 6000,
+    { pipes: [{ p: [7680, 370], len: 2760 }], pads: [{ p: [7700, 1870], lat: 60 }], ramps: [{ p: [6900, 1870], lat: -72 }], boxes: [[8300, 1870, 0, 0]] }); })();
+/* Les quatre autres : une droite reste dégagée, avec ses tremplins et ses accélérateurs ; l'autre plonge dans le tuyau. */
+const CANYON_LONG = longer(LAYOUT, 7050, { pipes: [{ p: [8560, 2540], len: 2600 }], ramps: [{ p: [6150, 2540], lat: 0, big: true }, { p: [9000, 390], lat: 72 }], pads: [{ p: [8200, 390], lat: -62 }], boxes: [[9700, 390, 0, 0]] }, { ramps: [[6700, 2540]] });
+const BEACH_LONG = longer(BEACH, 7200, { pipes: [{ p: [8800, 480], len: 2700 }], ramps: [{ p: [9600, 2380], lat: 72 }], pads: [{ p: [8700, 2380], lat: -62 }], boxes: [[7900, 2380, 0, 0]], arches: [[10900, 480]] }, { arches: [[7550, 480]] });
+const GARDEN_LONG = longer(GARDEN, 7000, { pipes: [{ p: [9640, 2480], len: 3380 }], ramps: [{ p: [9000, 430], lat: 72 }], pads: [{ p: [8200, 430], lat: 62 }], boxes: [[7600, 430, 0, 0]] }, { pipes: [[7660, 2480]] });      // celui-ci tourne avec la route : on n'en voit pas la sortie
+const CITY_LONG = longer(CITY, 7150, { pipes: [{ p: [8700, 450], len: 2800 }], ramps: [{ p: [8500, 2450], lat: 72 }], pads: [{ p: [9400, 2450], lat: 62 }] }, { ramps: [[7400, 450]] });
 const THEMES = [
-  { key: 'sand', name: { fr: 'Plage', en: 'Beach' }, deco: 'sand', grip: 9, style: 'dirt', haz: ['water', 'water', 'water'], layout: BEACH,
+  { key: 'sand', name: { fr: 'Plage', en: 'Beach' }, deco: 'sand', grip: 9, style: 'dirt', haz: ['water', 'water', 'water'], layout: BEACH_LONG,
     theme: { outside: 0x8b6c47, frame: 0xa9773f, ground: '#ecd7a6', road: '#c9a56b', kerb: '#b98f55', kerbDark: '#8c6a3c', cut: '#a37f49', run: 0xffe9c4, dust: 0xe6cf9c, blocks: [0xe5383b, 0x2f6fed, 0xf6b40e, 0x2fb26a], sky: 0x9fd4f5 } },
-  { key: 'garden', name: { fr: 'Jardin', en: 'Garden' }, deco: 'garden', grip: 10, style: 'dirt', haz: ['water', 'water', 'water'], layout: GARDEN,
+  { key: 'garden', name: { fr: 'Jardin', en: 'Garden' }, deco: 'garden', grip: 10, style: 'dirt', haz: ['water', 'water', 'water'], layout: GARDEN_LONG,
     theme: { outside: 0x478a41, frame: 0x8a5a2b, ground: '#7fbf6a', road: '#d4b78d', kerb: '#bf9c6f', kerbDark: '#7c5f3c', cut: '#9c7f55', dust: 0xd8c19a, blocks: [0xf4f1ea, 0xc8643c], sky: 0xa9dcf7 } },
-  { key: 'dirt', name: { fr: 'Canyon', en: 'Canyon' }, deco: 'dirt', grip: 9.5, style: 'dirt', haz: ['water', 'water', 'water'], layout: LAYOUT,
+  { key: 'dirt', name: { fr: 'Canyon', en: 'Canyon' }, deco: 'dirt', grip: 9.5, style: 'dirt', haz: ['water', 'water', 'water'], layout: CANYON_LONG,
     theme: { outside: 0x7a4f2e, frame: 0x4a2f1a, ground: '#c98a55', road: '#7a4f30', kerb: '#6f4829', kerbDark: '#3f2714', cut: '#5a3a22', run: 0xe2b48c, dust: 0xb98660, blocks: [0xe23b3b, 0xf6f4ee], sky: 0xf1cfa5, spriteTint: 0xfff0e2 } },
-  { key: 'parking', name: { fr: 'Parking', en: 'Car park' }, deco: 'parking', grip: 11.5, style: 'asphalt', haz: ['water', 'water', 'water'], layout: CITY,
+  { key: 'parking', name: { fr: 'Parking', en: 'Car park' }, deco: 'parking', grip: 11.5, style: 'asphalt', haz: ['water', 'water', 'water'], layout: CITY_LONG,
     theme: { outside: 0x33373f, frame: 0xf2c230, ground: '#4b5059', road: '#6a707a', kerb: '#d8d8d2', kerbDark: '#2a2c31', cut: '#3a3e47', run: 0xbfc3cd, dust: 0xc9ccd2, blocks: [0xff7a1a, 0xf6f4ee], sky: 0x9fb2c6, spriteTint: 0xf4e8f6 } },
   { key: 'park', name: { fr: 'Aire de jeux', en: 'Playground' }, deco: 'park', grip: 9.5, style: 'park', haz: ['water', 'water', 'water'], layout: PARK_LONG, extra: ['sand', 'wood'],
     theme: { outside: 0x4f8a35, frame: 0x8a5a2b, ground: '#5c9a3c', road: '#a57a4e', kerb: '#8d6a43', kerbDark: '#5d4529', cut: '#7d5c39', dust: 0xcfa878, blocks: [0xa9764a, 0x96663d, 0xb98656, 0x8a5c36], sky: 0x9fcdf2, groundTint: 0xe9dfd2 } },
@@ -347,7 +357,7 @@ function overhead(tr, x, z, y) {
   for (const cu of tr.cuts) { const j = cu.gate, W2 = gateHalf(tr, cu), dx = x - cu.sx[j], dz = z - cu.sz[j], w = Math.max(-W2, Math.min(W2, -dx * cu.tz[j] + dz * cu.tx[j])); if (Math.hypot(dx + cu.tz[j] * w, dz - cu.tx[j] * w) < HAND_R + 12) return true; }
   const box = (cx, cz, hx, hz) => Math.abs(x - cx) < hx + HAND_R && Math.abs(z - cz) < hz + HAND_R;
   if (tr.def.deco !== 'park') { const f = tr.LY.fall; return !!f && Math.hypot(x - f.x, z - f.z) < f.w / 2 + 30 + HAND_R; }
-  return box(4747 + WIDER, 370, 130, 190) || (!!tr.LY.fall && box(1850, 1920, 180, 110));   // portique du toboggan, cascade et son tuyau
+  return box(tr.LY.fx(4747), 370, 130, 190) || (!!tr.LY.fall && box(1850, 1920, 180, 110));   // portique du toboggan, cascade et son tuyau
 }
 
 /* Relief d'un tracé : hauteurs, dévers, nature du sol et largeur, point par point. Les changements de pente sont arrondis, sauf au bord d'un saut. */
@@ -409,7 +419,7 @@ function buildTrack(def, index) {
   tr.pipes = (LY.pipes || []).map((p, k) => {     // pipe[i] : 0 dehors, 1 dans le tuyau, entre les deux dans l'évasement
     const c = at(p.p).i, h = Math.round(p.len / 2 / step), lip = Math.round(PIPE.lip / step);
     for (let d = -h - lip; d <= h + lip; d++) { const q = Math.min(1, (h + lip - Math.abs(d)) / lip), e = q * q * (3 - 2 * q), i = ((c + d) % N + N) % N; tr.pipe[i] = Math.max(tr.pipe[i], e); rd[i] += (PIPE.half - rd[i]) * e; }
-    return { k, c, h, lip, i0: (c - h + N) % N, n: 2 * h, len: 2 * h * step };
+    return { k, c, h, lip, i0: (c - h + N) % N, n: 2 * h, len: 2 * h * step, pads: [], boxes: [], calm: false };
   });
   runOff(tr, LY.run || 0);
 
@@ -458,13 +468,19 @@ function buildTrack(def, index) {
   tr.saws = (LY.saws || []).map(r => Object.assign(at(r.p), { hl: r.hl, h: r.h, w: half[at(r.p).i] + 4, tilt: 1 }));
   tr.jets = (LY.jets || []).map((j, k) => Object.assign({ k }, j, { a0: j.a0 * Math.PI / 180, a1: j.a1 * Math.PI / 180 })); tr.tide = LY.tide || null; tr.arena = !!LY.arena; tr.street = LY.street || null; tr.decks = tr.cuts.filter(c => c.deck);
   tr.noSpawn = new Uint8Array(N);                // là où l'on ne repose jamais une voiture : toboggan, saut, pont sans bord, tourniquet, bascule
-  if (relief) for (let i = 0; i < N; i++) { const near = (q, d) => q && Math.hypot(sx[i] - q.x, sz[i] - q.z) < d && sy[i] < 60; if (surf[i] === SURF.slide || open[i] || (def.deco === 'park' && surf[i] === SURF.sand && sx[i] < 6160 + WIDER) || near(tr.disc, 330) || near(tr.saws[0], 320)) tr.noSpawn[i] = 1; }
+  if (relief) for (let i = 0; i < N; i++) { const near = (q, d) => q && Math.hypot(sx[i] - q.x, sz[i] - q.z) < d && sy[i] < 60; if (surf[i] === SURF.slide || open[i] || (def.deco === 'park' && surf[i] === SURF.sand && sx[i] < LY.fx(6160)) || near(tr.disc, 330) || near(tr.saws[0], 320)) tr.noSpawn[i] = 1; }
   for (const A of tr.arches) for (let k = -18; k <= 18; k++) tr.noSpawn[(A.i + k + N) % N] = 1;      // la main n'y descend pas : elle traverserait le portique
   for (const q of tr.pipes) for (let d = -q.h - q.lip - 22; d <= q.h + q.lip + 14; d++) tr.noSpawn[((q.c + d) % N + N) % N] = 1;      // ni dans un tuyau, ni juste devant
   for (const cu of tr.cuts) cu.gate = gateSpot(tr, cu);
   tr.hoops = []; if (def.key === 'dirt') for (let i = 0; i < N; i++) if (surf[i] === SURF.wood) for (const [k, q] of [[-1, i + 3], [1, i - 3]]) if (surf[(i + k + N) % N] !== SURF.wood) { const j = (q + N) % N; tr.hoops.push({ x: sx[j], z: sz[j], y: sy[j], ca: tx[j], sa: tz[j], w: half[j] + 60 }); }      // les deux portiques du pont suspendu (ponts.js, hangCables)
   if (relief) for (let i = 0; i < N; i++) if (!tr.noSpawn[i] && (Math.abs(sy[(i + 8) % N] - sy[(i - 8 + N) % N]) > 16 * step * .3 || spawnLats(tr, i).some(w => overhead(tr, sx[i] - tz[i] * w, sz[i] + tx[i] * w, sy[i])))) tr.noSpawn[i] = 1;
   for (const c of tr.cuts) if (c.deck && c.jump && !c.fly) { const j = c.j1 - 1; tr.solids.push({ x: c.sx[j], z: c.sz[j], a: Math.atan2(c.tz[j], c.tx[j]), c: c.tx[j], s: c.tz[j], hl: 6, hw: c.half + 4, top: c.sy[j] - 3, from: 1 }); }      // à contresens, le bout d'une planche est un mur
+  // dans un tuyau, on roule aussi sur les parois : accélérateurs et caisses y sont accrochés, à l'angle ph (0 = en bas, π = au plafond). calm : la sortie donne sur un virage ou un obstacle, on y arrive roues en bas
+  for (const q of tr.pipes) {
+    const e = q.i0 + q.n, ax = tx[e % N], az = tz[e % N]; for (let k = 0; k * step < 660; k += 4) { const i = (e + k) % N; if (ax * tx[i] + az * tz[i] < .96 || sy[i] > 8 || tr.ramps.some(r => Math.hypot(r.x - sx[i], r.z - sz[i]) < 90) || tr.loops.some(r => Math.hypot(r.x - sx[i], r.z - sz[i]) < 120)) q.calm = true; }
+    const s = (q.k + index) % 2 ? 1 : -1, A = [1.35 * s, -1.35 * s, Math.PI, 1.8 * s, -1.8 * s]; let n = 0; for (let u = 460; u < q.len - (q.calm ? 900 : 380); u += 560) { q.pads.push({ u, ph: A[n % 5] }); if (q.len > 1700 && n % 2) q.boxes.push({ u: u + 280, ph: [Math.PI, 2.2 * s, -1.6 * s][(n >> 1) % 3] }); n++; }
+    for (const b of q.boxes) { const i = (q.i0 + Math.round(b.u / step)) % N, r = PIPE.R - 1, lat = r * Math.sin(b.ph); b.i = i; tr.boxSpots.push({ i, lat: 999, x: sx[i] - tz[i] * lat, z: sz[i] + tx[i] * lat, y: sy[i] + PIPE.R - r * Math.cos(b.ph), up: 0, wall: { q, u: b.u, ph: b.ph, a: Math.atan2(tz[i], tx[i]) } }); }
+  }
   tr.obst = tr.bumpers.map(b => ({ i: b.i, lat: b.lat })).concat(tr.hazards.map(h => ({ i: h.i, lat: h.lat })));
   tr.grid = slot => { if (LY.arena) { const t = (slot * 3 % 8 + .5) / 8 * TAU, x = LY.cx + Math.cos(t) * LY.rx * .8, z = LY.cz + Math.sin(t) * LY.rz * .8; nearestOn(tr, x, z); return { i: NEAR.i, x, z, y: 0, a: Math.atan2(LY.cz - z, LY.cx - x) }; } const i = N - 9 - 13 * (slot >> 1), lat = (slot % 2 ? 1 : -1) * 58; return { i, x: sx[i] - tz[i] * lat, z: sz[i] + tx[i] * lat, y: sy[i], a: Math.atan2(tz[i], tx[i]) }; };
 

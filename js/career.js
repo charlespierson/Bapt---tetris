@@ -29,7 +29,7 @@ function resetCoins(on) {
 function stepCoins(dt) {
   for (const q of coinList) {
     if (q.t > 0) { q.t -= dt; continue; }
-    for (const c of cars) if (c.human && c.dead <= 0 && !c.loop && Math.abs(c.x - q.x) + Math.abs(c.z - q.z) < 130 && Math.abs(c.y - q.y) < 60 && carDist(c, q.x, q.z) < 22) { q.t = 14; c.coins++; stats.coins++; puff(q.x, q.y + 28, q.z, 0xffcf5a, 6, 120, 4, .4, 140, 300); sfx.coin(c.coins); break; }
+    for (const c of cars) if (c.human && c.dead <= 0 && !c.loop && Math.abs(c.x - q.x) + Math.abs(c.z - q.z) < 130 && Math.abs(c.y - q.y) < 62 && carDist(c, q.x, q.z) < 22) { q.t = 14; c.coins++; stats.coins++; puff(q.x, q.y + 28, q.z, 0xffcf5a, 6, 120, 4, .4, 140, 300); sfx.coin(c.coins); break; }
   }
 }
 function syncCoins(t) { if (!coinMesh) return; coinList.forEach((q, i) => coinMesh.setMatrixAt(i, _m.compose(_p.set(q.x, q.y + 17 + Math.sin(t * 3 + i) * 1.5, q.z), _q.setFromEuler(_e.set(0, t * 2.6 + i * .35, 0)), _s.setScalar(q.t > 0 ? 0 : 1)))); coinMesh.instanceMatrix.needsUpdate = true; }
@@ -46,7 +46,7 @@ function ghostTick(dt) {
   const c = cars.find(q => q.human); if (!c || c.finished) { cars[1].ghost = null; return; } const lt = raceTime - c.lapT0;
   if (lt >= GHOST.rec.length / 6 * GSTEP) GHOST.rec.push(Math.round(c.x), Math.round(c.z), Math.round(c.y), Math.round(c.a * 100) / 100, Math.round((c.loop ? c.loop.th : c.pitchV + c.flip) * 100) / 100, Math.round((c.rollV + c.tumble) * 100) / 100);
   const g = cars[1], G = g.ghost; if (!G) return; const q = lt / GSTEP, i = Math.floor(q), f = q - i, n = G.length / 6; if (i >= n - 1) { g.vis.root.visible = false; g.gone = true; return; } g.gone = false;
-  const a = i * 6, b = a + 6, L = k => G[a + k] + (G[b + k] - G[a + k]) * f, px = g.x, pz = g.z; g.x = L(0); g.z = L(1); g.y = g.gy = L(2); g.a = G[a + 3] + wrapPi(G[b + 3] - G[a + 3]) * f; g.pitchV = L(4); g.rollV = L(5); if (dt > 0) { g.vx = clamp((g.x - px) / dt, -900, 900); g.vz = clamp((g.z - pz) / dt, -900, 900); }
+  const a = i * 6, b = a + 6, L = k => G[a + k] + (G[b + k] - G[a + k]) * f, px = g.x, pz = g.z; g.x = L(0); g.z = L(1); g.y = g.gy = L(2); g.a = G[a + 3] + wrapPi(G[b + 3] - G[a + 3]) * f; g.pitchV = L(4); g.rollV = G[a + 5] + wrapPi(G[b + 5] - G[a + 5]) * f; if (dt > 0) { g.vx = clamp((g.x - px) / dt, -900, 900); g.vz = clamp((g.z - pz) / dt, -900, 900); }
 }
 /* Un tour bouclé : est-ce un record ? */
 function ghostLap(c, t) {
@@ -57,7 +57,7 @@ function ghostGap(c) {
   const G = GHOST.best && GHOST.best.g; if (!G || c.finished) return null; const lt = raceTime - c.lapT0, n = G.length / 6, k0 = c.gk === undefined || c.gkL !== c.lap ? 0 : c.gk; let b = 1e18, bi = k0; for (let i = Math.max(0, k0 - 20); i < Math.min(n, k0 + 60); i++) { const dx = G[i * 6] - c.x, dz = G[i * 6 + 1] - c.z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } } c.gk = bi; c.gkL = c.lap; return lt - bi * GSTEP;
 }
 /* Médailles : temps à battre au tour, en secondes, dans l'ordre bronze, argent, or (réglés d'après des tours chronométrés). */
-const MEDALS = [[36, 32.5, 30], [38, 34.5, 31.5], [38, 34, 31], [42, 38, 35], [48, 42.5, 39.5]];
+const MEDALS = [[44, 40.5, 38], [45.5, 42, 39], [46.5, 42.5, 39.5], [50.5, 46.5, 43.5], [56.5, 51, 48]];
 function medalTimes(i) { return MEDALS[i] || null; }
 function medalOf(i, t) { const M = medalTimes(i); return !M || !t ? 0 : t <= M[2] ? 3 : t <= M[1] ? 2 : t <= M[0] ? 1 : 0; }
 

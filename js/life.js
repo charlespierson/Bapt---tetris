@@ -54,7 +54,7 @@ function openSky(c, p1) {
   for (let k = 0; k <= 8; k++) { const f = k / 8; if (overhead(tr, c.x + (p1.x - c.x) * f, c.z + (p1.z - c.z) * f, c.y + (p1.y - c.y) * f)) return false; } return true;
 }
 function pickUp(c, drop, wait, far) {
-  if (c.carry) return; const p1 = respawnSpot(c, far), sky = !drop && !openSky(c, p1); if (sky) { puff(c.x, c.y + 20, c.z, 0xffffff, 12, 130, 11, .6, 90, -40); drop = true; } c.boost = 0; c.shield = 0; c.spinOut = 0; c.vx = c.vz = c.vy = 0; c.cut = null; c.loop = null; c.drift = 0; c.flipA = null; c.flip = 0;
+  if (c.carry) return; const p1 = respawnSpot(c, far), sky = !drop && !openSky(c, p1); if (sky) { puff(c.x, c.y + 20, c.z, 0xffffff, 12, 130, 11, .6, 90, -40); drop = true; } c.boost = 0; c.shield = 0; c.spinOut = 0; c.vx = c.vz = c.vy = 0; c.cut = null; c.loop = c.tube = null; c.drift = 0; c.flipA = null; c.flip = 0;
   c.carry = { t: 0, T: drop ? 1.15 : 1.75, wait: wait || 0, drop: !!drop, fix: !!drop && !sky, p0: { x: c.x, y: c.y, z: c.z, a: c.a }, p1, tum: wrapPi(c.tumble) }; c.dead = c.carry.T + c.carry.wait;
 }
 /* Position de la voiture portée. u = avancement de 0 à 1. */

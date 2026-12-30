@@ -451,7 +451,7 @@ function frame(ts) {
   if (gstate === 'countdown' && !NET.on && countT > 2.9 && !gridReady()) countT = 3; if (WARM.q.length && gstate !== 'race' && !WAIT.on) warmStep(5);
   let n = 0; while (simAcc >= STEP && n < most) { update(STEP); simAcc -= STEP; n++; } if (n === most) simAcc = 0;
   // au ralenti, la simulation avance par à-coups : on dessine chaque voiture là où elle est entre deux pas
-  const ahead = slow < .9 && simAcc > 0 ? simAcc : 0; if (ahead) for (const c of cars) { c.sx0 = c.x; c.sy0 = c.y; c.sz0 = c.z; if (c.dead <= 0 && !c.loop) { { const q = ahead * (c.uT || 1); c.x += c.vx * q; c.z += c.vz * q; } if (c.air) c.y += c.vy * ahead; } }
+  const ahead = slow < .9 && simAcc > 0 ? simAcc : 0; if (ahead) for (const c of cars) { c.sx0 = c.x; c.sy0 = c.y; c.sz0 = c.z; if (c.dead <= 0 && !c.loop) { const q = ahead * (c.uT || 1); if (c.tube) tubeAhead(c, q); else { c.x += c.vx * q; c.z += c.vz * q; if (c.air) c.y += c.vy * ahead; } } }
   for (const c of cars) { syncCar(c, sdt, simTime); syncFace(c, dt); }
   updateWorldFx(sdt, simTime, track);
   hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH);
@@ -462,7 +462,7 @@ function frame(ts) {
     renderView(V, CH, !!car && car.gauge >= .995);
     if (car) drawViewHud(V);
   }
-  if (ahead) for (const c of cars) { c.x = c.sx0; c.y = c.sy0; c.z = c.sz0; }
+  if (ahead) for (const c of cars) { if (c.tube) tubeBack(c); c.x = c.sx0; c.y = c.sy0; c.z = c.sz0; }
   if (views.length === 2) { hctx.fillStyle = '#0d1020'; hctx.fillRect(0, views[0].y - 2, CW, 4); }
   engineSound(cars, gstate === 'race' || gstate === 'countdown'); crowdLoop();
   { let lv = 0, kd = 'dirt'; if (gstate === 'race') for (const c of cars) if (c.human && !c.air && c.dead <= 0 && !c.loop) { const s = soilOf(c), q = clamp((c.slip - 60) / 200, 0, 1); if (q > lv) { lv = q; kd = s.hard ? 'hard' : s === SOIL.sand ? 'sand' : 'dirt'; } } slideSound(lv, kd); let wv = 0; if (gstate === 'race') for (const c of cars) if (c.human && c.dead <= 0) { wv = Math.max(wv, clamp((Math.hypot(c.vx, c.vz) * SPD - 300) / 600, 0, 1)); if (c.off > .5) wv = Math.max(wv, .4); } windSound(wv); wxBed(gstate === 'race' || gstate === 'countdown'); }

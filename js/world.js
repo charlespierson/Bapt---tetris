@@ -350,7 +350,10 @@ function syncCar(c, dt, time) {
   else { squat = c.boost > 0 ? .05 : 0; lean = -c.steerV * Math.min(1, sp / 380) * .11 - clamp(c.slipS || 0, -1, 1) * -.1; }
   if (c.wheelOff >= 0 && !c.air && !c.loop) { roll += c.wheelOff % 2 ? .09 : -.09; pitch += c.wheelOff < 2 ? -.07 : .07; }   // il manque une roue : la voiture s'affaisse de ce côté
   const fit = c.ramp || c.onDeck || !c.air ? 45 : 5; c.pitchV += (pitch - c.pitchV) * Math.min(1, dt * fit); c.rollV += (roll - c.rollV) * Math.min(1, dt * (!c.air ? 45 : 10));
-  if (c.loop) {                                   // dans le looping : les quatre roues sont posées sur la bande
+  if (c.tube) {                                   // sur la paroi d'un tuyau : à plat contre le béton, même la tête en bas
+    const T = c.tube, s = Math.sin(T.ph), k = Math.cos(T.ph), up = 2 + Math.max(-3, Math.min(3, c.sus)); c.pitchV = tubePitch(T); c.rollV = wrapPi(c.rollV + wrapPi(tubeRoll(T) + c.tumble * 0 - c.rollV) * Math.min(1, dt * 40));
+    v.root.rotation.set(c.rollV, -c.a, c.pitchV); v.root.position.set(c.x + T.tz * s * up, c.y + k * up, c.z - T.tx * s * up);
+  } else if (c.loop) {                            // dans le looping : les quatre roues sont posées sur la bande
     const l = c.loop; loopPose(l.L, l.th, (l.w0 || 0) * Math.max(0, 1 - Math.max(0, l.th) / 1.2), _lp); v.root.position.set(_lp.x, _lp.y, _lp.z);
     _s.set(_lp.fx, _lp.fy, _lp.fz); _p.set(_lp.ux, _lp.uy, _lp.uz); _m.makeBasis(_s, _p, new THREE.Vector3().crossVectors(_s, _p)); v.root.quaternion.setFromRotationMatrix(_m);
   } else {
@@ -365,7 +368,7 @@ function syncCar(c, dt, time) {
   c.leanV = (c.leanV || 0) + (lean - (c.leanV || 0)) * Math.min(1, dt * 10); c.squatV = (c.squatV || 0) + (squat - (c.squatV || 0)) * Math.min(1, dt * 10); v.sprung.rotation.set(c.leanV, 0, c.squatV);
   const slipA = !c.air && !c.loop && sp > 90 ? Math.atan2(-c.vx * Math.sin(c.a) + c.vz * Math.cos(c.a), Math.abs(c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a))) : 0, lock = Math.min(1, Math.max(0, (Math.abs(slipA) - .22) * 5)); c.wheelV = (c.wheelV || 0) + (c.steerV * .5 * (1 - lock) + clamp(slipA, -.62, .62) * lock - (c.wheelV || 0)) * Math.min(1, dt * 14);      // en travers, les roues avant contre-braquent
   const run = (c.loop ? c.loop.v * dt : (c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a)) * dt) * (c.uT || 1);
-  for (let i = 0; i < 4; i++) { const w = v.wheels[i]; w.tyre.rotation.z -= run / w.rad; if (i < 2) w.g.rotation.y = -c.wheelV; w.g.position.y = w.y0 - (c.loop ? 0 : c.air ? 2.5 : Math.max(-3, Math.min(3, c.sus))); }
+  for (let i = 0; i < 4; i++) { const w = v.wheels[i]; w.tyre.rotation.z -= run / w.rad; if (i < 2) w.g.rotation.y = -c.wheelV; w.g.position.y = w.y0 - (c.loop || c.tube ? 0 : c.air ? 2.5 : Math.max(-3, Math.min(3, c.sus))); }
   if (v.model) {                                  // pièces abîmées : l'aileron pend et bat au vent, la coque mal fixée claque, la roue voilée flotte ; la boue s'accumule
     if (v.glow) glowCar(v, c, time); const u = v.modelMat.userData.u, k = Math.min(1, sp / 380), sh = Math.sin(time * 41 + c.id) * k; u.uWear.value.set(clamp(1 - c.hp / 100, 0, 1), c.mud || 0); u.uMud.value.set(c.mudC || 0x6b4a2c); v.wheelMat.userData.u.uWear.value.set(0, (c.mud || 0) * .62); v.wheelMat.userData.u.uMud.value.copy(u.uMud.value);
     v.mwing.visible = (c.wing || 0) < 2; if (c.wing === 1) v.mwing.rotation.set(.34 + sh * .1, .16, -.3 - .12 * k + Math.sin(time * 29) * .06 * k); else v.mwing.rotation.set(0, 0, 0);
@@ -750,7 +753,7 @@ function placeCamera(V, c, mode, dt, snap) {
   const cam = V.cam, st = V.st, asp = V.w / V.h, sp = Math.hypot(c.vx, c.vz), k = snap ? 1 : 1 - Math.exp(-dt * 16);
   st.x += (c.x - st.x) * k; st.z += (c.z - st.z) * k;
   if (track.relief) {                             // en relief, la caméra suit la hauteur du sol et s'incline avec la pente
-    const ky = snap ? 1 : 1 - Math.exp(-dt * 9), hop = Math.min(c.y - c.gy, 260), held = (c.carry && c.carry.wait <= 0) || c.held, wy = held ? c.y : c.air ? Math.max(c.y - Math.min(60, hop) * .45, 0) : c.gy; st.y += (wy - st.y) * ky;
+    const ky = snap ? 1 : 1 - Math.exp(-dt * 9), hop = Math.min(c.y - c.gy, 260), held = (c.carry && c.carry.wait <= 0) || c.held, wy = held ? c.y : c.tube && mode === 'top' ? c.gy - PIPE.R * (1 - Math.cos(c.tube.ph)) : c.air ? Math.max(c.y - Math.min(60, hop) * .45, 0) : c.gy; st.y += (wy - st.y) * ky;
     const wp = c.air || c.dead > 0 ? 0 : Math.tan(c.pitchG || 0); st.p += (wp - st.p) * (snap ? 1 : 1 - Math.exp(-dt * 4.5));
   } else st.y = st.p = 0;
   if (mode === 'top') {
@@ -769,7 +772,7 @@ function placeCamera(V, c, mode, dt, snap) {
     if (track.relief) {
       const s = st.p < 0 ? st.p * .95 : st.p * .55; let px = st.x - ca * dist, pz = st.z - sa * dist, py = st.y + h - s * dist;
       const fl = floorY(track, px, pz, c.prog, c.y); st.f = snap || !(st.f > fl) ? fl : fl + (st.f - fl) * Math.exp(-dt * 5); py = Math.max(py, st.f + 52);     // jamais sous le tablier, même quand la voiture en tombe
-      cam.position.set(px, py, pz); pipeCam(track, cam.position, c.prog); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead);
+      cam.position.set(px, py, pz); pipeCam(track, cam.position, c.prog); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead); if (track.pipes.length) tubeCam(V, c, dt, snap, dist, h, ahead, st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead);
     } else {
       // une colonne passe entre la caméra et la voiture : la caméra se rapproche vite, puis reprend doucement sa distance
       let D = dist; for (const b of track.bumpers) { const bx = st.x - b.x, bz = st.z - b.z, u = bx * ca + bz * sa, l = Math.abs(bz * ca - bx * sa); if (u > 0 && u < dist + b.r + 20 && l < b.r + 24) D = Math.min(D, u - b.r - 22); }
