@@ -1,13 +1,14 @@
 'use strict';
-/* L'écran d'attente : pendant que le jeu se prépare, une ombre danse la tektonik. Rien d'autre à l'écran, à part le fil de progression.
-   Tout le dessin est dans la page (#wait, voir index.html) : une image animée et des fondus de couleur joués par la carte graphique, qui continuent de bouger même quand le téléphone est occupé à lire les fichiers du jeu.
+/* L'écran d'attente : pendant que le jeu se prépare, une petite ombre à chapeau traverse l'écran en moonwalk sur un fil au crayon. Rien d'autre.
+   Tout est dans une image animée (#wait, voir index.html ; fabriquée par scripts/moonwalk), qui continue de bouger même quand le téléphone est occupé à lire les fichiers du jeu.
    Ce fichier est lu en premier. Il compte les fichiers en route (hold), prépare d'avance tout ce qui se dessinera en course (warm…), puis lève le rideau. */
 const WAIT = { on: true, n: 0, all: 0, step: 0, at: performance.now(), seen: 0, todo: null, least: 1300, cap: 25000, bar: 0, late: 0, maj: false, lang: 'fr', el: document.getElementById('wait') };
 /* À appeler quand un fichier part en lecture ; la fonction rendue est à appeler quand il est prêt, ou s'il manque. */
 function hold() { WAIT.n++; WAIT.all++; let off = false; return () => { if (!off) { off = true; WAIT.n--; } }; }
 { let l = 'fr'; try { l = localStorage.getItem('mb-lang') || (/^fr/i.test(navigator.language || 'fr') ? 'fr' : 'en'); } catch (q) {} WAIT.lang = l === 'fr' ? l : 'en'; }
-/* Place la danse dans le rectangle r, ou sur tout l'écran. */
-function waitPlace(r) { WAIT.el.style.cssText = r ? `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--h:${Math.min(r.height * .8, r.width * 1.05).toFixed(1)}px` : ''; }
+/* Place l'animation dans le rectangle r, ou sur tout l'écran. Dans un cadre étroit, la version courte : l'ombre y reste assez grande. */
+const WAIT_MQ = '(orientation:portrait) and (max-width:600px)';
+function waitPlace(r) { const e = WAIT.el, s = e.querySelector('source'), m = r && r.width < r.height * 1.7 && r.width < 620 ? 'all' : WAIT_MQ; e.style.cssText = r ? `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px` : ''; if (s.media !== m) s.media = m; }
 addEventListener('resize', () => { const e = WAIT.el; if (e && !e.hidden && e.classList.contains('mini')) { const r = waitRoom(); if (r) waitPlace(r); } });
 /* Montre l'animation, le temps que tout soit prêt (cap millisecondes au plus). */
 function waitShow(r, cap) {
@@ -15,10 +16,11 @@ function waitShow(r, cap) {
   e.classList.toggle('mini', !!r); if (r) menu.parentNode.insertBefore(e, menu);      // en petit : au-dessus du décor, sous le menu
   waitPlace(r); waitBar(0); void e.offsetWidth; e.hidden = false;
 }
-function waitBar(k, maj) { const W = WAIT; if (W.maj && !maj) return; W.bar = maj ? k : Math.max(W.bar, k); if (W.el) W.el.querySelector('.w-bar i').style.transform = `scaleX(${(.04 + .96 * W.bar).toFixed(3)})`; }
-/* Tout est prêt : l'ombre saute et le rideau se lève. */
+/* Où en est la préparation, de 0 à 1 (annoncé aux lecteurs d'écran ; à l'image, rien : juste l'ombre). */
+function waitBar(k, maj) { const W = WAIT; if (W.maj && !maj) return; W.bar = maj ? k : Math.max(W.bar, k); if (W.el) W.el.setAttribute('aria-valuenow', Math.round(W.bar * 100)); }
+/* Tout est prêt : le rideau se lève. */
 function waitEnd() { const W = WAIT, e = W.el; W.on = false; W.step = 0; W.todo = null; waitBar(1); if (!e) return; e.classList.add('out'); W.end = setTimeout(() => { e.hidden = true; }, 520); }
-/* Passe au circuit i, puis fait la suite. S'il faut le construire, la danse s'affiche d'abord, dans le rectangle r ou sur tout l'écran.
+/* Passe au circuit i, puis fait la suite. S'il faut le construire, l'animation s'affiche d'abord, dans le rectangle r ou sur tout l'écran.
    Si l'on quitte le menu alors qu'elle joue encore en petit, elle passe en grand le temps de finir. */
 function swapTrack(i, then, r, must) { const W = WAIT; W.todo = null; if (!webglOk || !W.el || (i === trackIdx && !must && (r || !W.on || !W.el.classList.contains('mini')))) { then(); return; } waitShow(r); W.todo = then; }
 /* À chaque image tant que l'attente dure. Rend vrai quand le décor peut être dessiné sous le rideau. */

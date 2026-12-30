@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#20242c">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preload" as="image" href="assets/attente/fond.webp"><link rel="preload" as="image" href="assets/attente/sol.webp"><link rel="preload" as="image" href="assets/attente/roue.webp">
+<link rel="preload" as="image" href="assets/attente/moonwalk-haut.webp" media="(orientation:portrait) and (max-width:600px)"><link rel="preload" as="image" href="assets/attente/moonwalk.webp" media="not all and (orientation:portrait) and (max-width:600px)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -227,21 +227,16 @@ ol.rank .face{margin:-3px 0}
 .vo{display:none;vertical-align:-4px;margin-left:7px;color:var(--muted)} .vo svg{width:17px;height:17px} .vo[data-v="1"],.vo[data-v="2"]{display:inline-block} .vo[data-v="2"]{color:var(--ok);transform:scale(1.25)}
 #topbar button{height:30px;padding:0 12px;border-radius:15px;border:0;background:rgba(15,18,30,.7);color:#fff;
   font:600 12.5px var(--font);cursor:pointer;white-space:nowrap}
-/* L'écran d'attente (js/attente.js) : une ombre qui danse la tektonik, rien d'autre. L'image animée et les fondus de couleur sont joués par la carte graphique : la danse continue même quand le téléphone est occupé à lire les fichiers du jeu. */
-#wait{--h:min(74vh,118vw);position:fixed;inset:0;z-index:90;overflow:hidden;background:#ffc31f;font-family:var(--font);color:#121013;transition:opacity .34s .1s;user-select:none;-webkit-user-select:none;touch-action:none} #wait[hidden]{display:none} #wait.mini{inset:auto;z-index:auto} #wait.out{opacity:0;pointer-events:none}
-#wait i{position:absolute;display:block} #wait .w-c{inset:0;opacity:0;animation:w-c 4.167s linear infinite} #wait .w-c:nth-child(1){background:#ff5b2e} #wait .w-c:nth-child(2){background:#2fc4b2;animation-delay:1.042s} #wait .w-c:nth-child(3){background:#f3efe6;animation-delay:2.083s} @keyframes w-c{0%,22%{opacity:0}25%,47%{opacity:1}50%,100%{opacity:0}}
-#wait .w-l{inset:0;background:radial-gradient(75% 55% at 50% 46%,rgba(255,255,255,.42),transparent 70%),linear-gradient(transparent 62%,rgba(18,16,19,.2))}
-#wait img{position:absolute;left:50%;bottom:11%;height:var(--h);width:calc(var(--h) * .7143);margin-left:calc(var(--h) * -.3571);display:block;transition:transform .4s cubic-bezier(.5,0,.8,.4)} #wait .w-big{height:calc(var(--h) * 1.42);width:calc(var(--h) * 1.014);margin-left:calc(var(--h) * -.32);bottom:7%;opacity:.1;transform:scaleX(-1)} #wait.out .w-dan{transform:translateY(-12%) scale(1.12)}
-#wait .w-sol{left:50%;bottom:calc(11% - var(--h) * .026);width:calc(var(--h) * .44);height:calc(var(--h) * .055);margin-left:calc(var(--h) * -.22);border-radius:50%;background:radial-gradient(closest-side,rgba(18,16,19,.6),rgba(18,16,19,.28) 55%,transparent)}
-#wait .w-bar{position:absolute;left:0;right:0;bottom:0;height:max(5px,.8vh);background:rgba(18,16,19,.16)} #wait .w-bar i{inset:0;background:#121013;transform:scaleX(.04);transform-origin:0 0;transition:transform .35s ease-out} #wait.mini .w-bar{display:none}
+/* L'écran d'attente (js/attente.js) : un fil tracé au crayon au milieu d'une page blanche, et une petite ombre à chapeau qui le traverse en moonwalk. Tout est dans une image animée, jouée hors du fil principal : la danse continue même quand le téléphone est occupé à lire les fichiers du jeu. */
+#wait{position:fixed;inset:0;z-index:90;overflow:hidden;background:#fff;font-family:var(--font);color:#121013;transition:opacity .34s .1s;user-select:none;-webkit-user-select:none;touch-action:none} #wait[hidden]{display:none} #wait.mini{inset:auto;z-index:auto} #wait.out{opacity:0;pointer-events:none}
+#wait img{position:absolute;left:0;top:50%;width:100%;height:auto;display:block;transform:translateY(-87.2%)}
 #wait #w-maj{display:none} #wait.maj #w-maj{display:block;position:absolute;left:0;right:0;bottom:max(22px,calc(env(safe-area-inset-bottom,0px) + 14px));padding:0 20px;text-align:center;font-size:clamp(16px,2.6vmin + 7px,24px);font-weight:700;font-variant-numeric:tabular-nums} #wait.mini #w-maj,#wait.mini #w-skip{display:none}
 #w-skip{position:absolute;right:max(20px,env(safe-area-inset-right,0px));top:max(20px,env(safe-area-inset-top,0px));min-height:48px;padding:0 20px;border:0;border-radius:9px;background:#fbfaf6;color:#17181a;font:600 16px var(--font);box-shadow:0 3px 10px rgba(0,0,0,.28);cursor:pointer} #w-skip[hidden]{display:none} #w-skip:focus-visible{outline:4px solid #17181a;outline-offset:3px}
-@media (prefers-reduced-motion:reduce){ #wait .w-c{animation:none} #wait.out .w-dan{transform:none} }
 /* fin attente */
 </style>
 </head>
 <body>
-<div id="wait" role="progressbar" aria-label="Mini Bolides"><i class="w-c"></i><i class="w-c"></i><i class="w-c"></i><i class="w-l"></i><img class="w-big" src="assets/attente/danse.webp" alt=""><i class="w-sol"></i><img class="w-dan" src="assets/attente/danse.webp" alt=""><b id="w-maj"></b><div class="w-bar"><i></i></div><button type="button" id="w-skip" hidden></button></div>
+<div id="wait" role="progressbar" aria-label="Mini Bolides"><picture><source media="(orientation:portrait) and (max-width:600px)" srcset="assets/attente/moonwalk-haut.webp"><img src="assets/attente/moonwalk.webp" width="1882" height="305" alt=""></picture><b id="w-maj"></b><button type="button" id="w-skip" hidden></button></div>
 <script src="js/attente.js"></script>
 <script src="js/maj.js"></script>
 <canvas id="gl"></canvas>

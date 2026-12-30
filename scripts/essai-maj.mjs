@@ -13,7 +13,7 @@ if (process.argv[2] === 'vieillir') {
   for (const f of VIEUX) appendFileSync(join(www, f), '\n// vieille version\n');
   // sans 3D, l'accueil s'affiche tout de suite : ici, l'attente dure le temps de la recherche, comme sur un vrai téléphone
   appendFileSync(join(www, 'js/attente.js'), '\n{ const fin = waitEnd; waitEnd = () => { if (MAJ.free || WAIT.maj) setTimeout(waitEnd, 200); else fin(); }; }\n');
-  unlinkSync(join(www, 'assets/attente/danse.webp')); // une image que la vieille version n'a pas
+  unlinkSync(join(www, 'assets/attente/moonwalk.webp')); // une image que la vieille version n'a pas
   process.exit(0);
 }
 
@@ -66,7 +66,7 @@ try {
   lancer();
   await attendre('le jeu tourne avec la version ' + N, `typeof MAJ !== 'undefined' && MAJ.v === ${N}`, 180, VU); photo('1-nouvelle');
   await attendre('le rideau est levé', pret(N), 120, VU); photo('2-accueil');
-  for (const f of [...VIEUX, 'index.html', 'assets/attente/danse.webp']) {
+  for (const f of [...VIEUX, 'index.html', 'assets/attente/moonwalk.webp']) {
     const lu = await page(`fetch('${f}').then(r => r.arrayBuffer()).then(b => crypto.subtle.digest('SHA-256', b)).then(h => [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''))`);
     verifier(`${f} est celui de GitHub`, lu === createHash('sha256').update(readFileSync(join(www, f))).digest('hex'));
   }

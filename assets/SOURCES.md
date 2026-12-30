@@ -31,6 +31,6 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 - Atelier (`garage/atelier.jpg`) : image générée par IA pour ce jeu (Higgsfield), étiquettes effacées.
 - Cartes des circuits (`pistes/*.jpg`) : photos prises dans le jeu.
 - Pneus, jantes, ailerons, moteurs, batteries, amortisseurs, protections, peintures et décos : dessinés par `js/pieces.js`, `js/formes.js` et `js/world.js`.
-- Écran d'attente (`attente/danse.webp`) : ombre d'un danseur fictif, tirée d'une vidéo générée par IA pour ce jeu (Higgsfield), détourée image par image et mise en boucle.
+- Écran d'attente (`attente/moonwalk.webp`, `attente/moonwalk-haut.webp`) : ombre d'un danseur fictif. Modèle 3D généré par IA pour ce jeu (Higgsfield), chapeau, pas de danse et trait de crayon calculés par `scripts/moonwalk`.
 - Ciel couvert (`meteo/ciel.webp`) : moitié haute du ciel « overcast_soil_puresky » de Poly Haven (polyhaven.com), licence CC0, réduite et compressée.
 - Police Kanit (`fonts/`, et les quatre lettres en relief de `js/ko.js`) : licence SIL Open Font License 1.1, texte dans `fonts/OFL.txt`.

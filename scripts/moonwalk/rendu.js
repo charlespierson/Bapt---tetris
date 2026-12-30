@@ -1,0 +1,27 @@
+// L'ombre de l'écran d'attente (assets/attente/moonwalk*.webp). danseur.js : squelette ; pas.js : chorégraphie ; trait.py : le fil au crayon ; montage.py : l'image animée.
+// node rendu.js planche sortie.png t0 t1 n [large|haut] [colonnes] [grossissement] : pour vérifier les poses
+// node rendu.js images dossier large 30 121 puis python3 montage.py dossier moonwalk.webp 3 5.2 7 4      |      node rendu.js images dossier haut 30 161 puis python3 montage.py dossier moonwalk-haut.webp 5 6 7 4
+const { chromium } = require('playwright'), fs = require('fs'), V = __dirname + '/../../vendor/', [mode, ...A] = process.argv.slice(2); const VER = { large: { x0: -.45, entree: 5, milieu: 9, sortie: 12 }, haut: { x0: -.45, entree: 4, milieu: 2, sortie: 5 } };
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 400, height: 300 } }); p.on('pageerror', e => console.log('ERR', e.message)); p.on('console', m => m.type() === 'error' && console.log(m.text()));
+  await p.setContent('<body></body>'); for (const f of ['three.min.js', 'GLTFLoader.js']) await p.addScriptTag({ path: V + f }); for (const f of ['danseur.js', 'pas.js']) await p.addScriptTag({ path: __dirname + '/' + f });
+  console.log(JSON.stringify(await p.evaluate(async ({ glb, ver }) => {
+    const bin = atob(glb), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const g = await new Promise((a, c) => new THREE.GLTFLoader().parse(u.buffer, '', a, c)); corps(g);
+    const noir = new THREE.MeshBasicMaterial({ color: 0, side: 2 }), peau = new THREE.MeshBasicMaterial({ map: mesh.material.map, side: 2, skinning: true });
+    peau.onBeforeCompile = s => { s.vertexShader = 'varying float vRY;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRY=position.y;'); s.fragmentShader = 'varying float vRY;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nfloat li=dot(diffuseColor.rgb,vec3(.33));diffuseColor.rgb=vec3(vRY<.26?smoothstep(.30,.42,li)*.84:0.);'); }; mesh.material = peau; mesh.frustumCulled = false;
+    /* mesures du crâne */
+    const P = mesh.geometry.attributes.position, J = mesh.geometry.attributes.skinIndex, W = mesh.geometry.attributes.skinWeight, hi = B.Head.i, bb = new THREE.Box3(), v = new THREE.Vector3(); let top = 0; for (let i = 0; i < P.count; i++) { let w = 0; for (const k of ['X', 'Y', 'Z', 'W']) if (J['get' + k](i) === hi) w += W['get' + k](i); if (w > .6) { v.fromBufferAttribute(P, i); top = Math.max(top, v.y); if (v.y > 1.68) bb.expandByPoint(v); } }
+    const dims = { cx: (bb.min.x + bb.max.x) / 2, cz: (bb.min.z + bb.max.z) / 2, rx: (bb.max.x - bb.min.x) / 2 * 1.02, rz: (bb.max.z - bb.min.z) / 2 * 1.02, top, cy: top - .072 }; window.SC = new THREE.Scene(); SC.background = new THREE.Color(0xffffff); SC.autoUpdate = false; SC.add(g.scene); SC.add(chapeau(noir, dims)); g.scene.updateMatrixWorld(true); g.scene.traverse(o => o.matrixAutoUpdate = false);
+    window.R3 = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); document.body.appendChild(R3.domElement); R3.autoClear = true;
+    /* rend le personnage dans une boîte de larg x haut mètres, centre x0, à e pixels par mètre */
+    window.vue = (x0, y0, larg, haut) => { const c = new THREE.OrthographicCamera(-larg / 2, larg / 2, haut, 0, .1, 20); c.position.set(x0, y0, 8); c.updateMatrixWorld(true); return c; }; window.CH = {}; window.GR = 1; for (const k in ver) CH[k] = choregraphie(ver[k]); return { dims, large: [CH.large.duree, CH.large.fin], haut: [CH.haut.duree, CH.haut.fin] };
+  }, { glb: fs.readFileSync(__dirname + '/danseur.glb').toString('base64'), ver: VER })));
+  if (mode === 'planche') {
+    const [out, t0, t1, n, ver = 'large', col = 12, gr = 1] = A; await p.evaluate(g => { GR = g; }, +gr); const url = await p.evaluate(({ t0, t1, n, ver, col }) => { const w = 200 * GR, h = 200 * GR, lig = Math.ceil(n / col); R3.setSize(w * col, h * lig); R3.setScissorTest(true); const lon = []; for (let i = 0; i < n; i++) { const t = t0 + (t1 - t0) * i / Math.max(1, n - 1), P = CH[ver].pose(t); poser(P); if (P.long > 1.002) lon.push([+t.toFixed(2), +P.long.toFixed(3)]); const X = i % col * w, Y = (lig - 1 - Math.floor(i / col)) * h; R3.setViewport(X, Y, w, h); R3.setScissor(X, Y, w, h); R3.render(SC, vue(P.x, -.06, 2.15, 2.15)); } console.log(''); return [R3.domElement.toDataURL('image/png'), lon]; }, { t0: +t0, t1: +t1, n: +n, ver, col: +col });
+    fs.writeFileSync(out, Buffer.from(url[0].split(',')[1], 'base64')); console.log('jambe trop tendue', JSON.stringify(url[1]));
+  } else {
+    const [dir, ver, ips, ppm] = A; fs.mkdirSync(dir, { recursive: true }); const info = await p.evaluate(({ ver, ppm }) => { R3.setSize(ppm * 3 * 3, ppm * 2.4 * 3); return [CH[ver].duree, CH[ver].fin]; }, { ver, ppm: +ppm }), N = Math.round(info[0] * ips), L = [];
+    for (let i = 0; i < N; i++) { const [u, px] = await p.evaluate(({ t, ver, ppm }) => { const P = CH[ver].pose(t); poser(P); const px = Math.round(P.x * ppm), c = vue(px / ppm, -.2, 3, 2.4); R3.render(SC, c); return [R3.domElement.toDataURL('image/png'), px]; }, { t: i / ips, ver, ppm: +ppm }); fs.writeFileSync(`${dir}/${String(i).padStart(3, '0')}.png`, Buffer.from(u.split(',')[1], 'base64')); L.push(px); }
+    fs.writeFileSync(dir + '/x.json', JSON.stringify({ x: L, ips: +ips, ppm: +ppm, fin: info[1] })); console.log(N, 'images');
+  } await b.close();
+})();
