@@ -117,7 +117,7 @@ const GARDEN = {
     { pts: [[1350, 1260], [1372, 1350, 209], [1402, 1410, 212], [1448, 1480, 214], [1540, 1600, 222], [1640, 1720, 246, 1], [1790, 1900], [1960, 2070], [2150, 2230], [2370, 2380], [2640, 2470]], cost: .5, slow: 1.8, fly: 150 },
   ],
   fall: { x: 1200, z: 1650, w: 170, y: 198, a: 180 },
-  walkers: [{ who: 'jardin', x: 2500, z0: 1080, z1: 1970, ph: .3 }, { who: 'fille', x: 5150, z0: -60, z1: 930, ph: .7 }],
+  walkers: [{ who: 'jardin', x: 2500, z0: 1080, z1: 2060, ph: .3 }, { who: 'fille', x: 5150, z0: -60, z1: 930, ph: .7 }],
   pigeons: [{ p: [5200, 2480], n: 10 }, { p: [6700, 430], n: 9 }, { p: [1850, 1650], n: 9 }, { p: [8500, 1900], n: 7 }],
   jets: [{ x: 7300, z: 2090, a0: 38, a1: 142, T: 6.5, len: 500 }, { x: 3330, z: 2040, a0: 220, a1: 320, T: 5.6, len: 480 }, { x: 7400, z: 850, a0: 218, a1: 322, T: 6, len: 500 }],
   street: { x0: 5450, x1: 6950, walk: 190 },
@@ -157,11 +157,11 @@ const ARENA = (() => {
   return {
     arena: true, half, run: 0, cx, cz, rx, rz, pts, wide: [], loops: [], cuts: [], hazards: [], arches: [], boxLat: [0],
     pads: [...two(700, 930, { a: 180 }, 180), ...two(-700, 930, { a: 180 }, 180), ...two(1880, -150, { a: 90 }, 90), ...two(430, 330, { a: -145 }, -145)],
-    ramps: [...two(0, -860, { w: 200, a: 0 }, 0), ...two(1180, 520, { w: 190, a: 215 }, 215), ...two(1180, -520, { w: 190, a: 55 }, 55), ...two(560, 0, { w: 190, a: 180 }, 180)],
+    ramps: [], humps: [...two(0, -860, { R: 235, h: 60 }), ...two(1180, 520, { R: 205, h: 50 }), ...two(1180, -520, { R: 205, h: 50 }), ...two(560, 0, { R: 185, h: 42 })],      // bosses de terre : rondes, on les prend dans tous les sens
     bumpers: [at(0, 0, { r: 122, statue: true }), ...two(820, 470, { r: 41, h: 230 }), ...two(820, -470, { r: 41, h: 160 }), ...two(1520, 0, { r: 41, h: 205 }), ...two(330, 640, { r: 41, h: 120 }), ...two(1500, 620, { r: 41, h: 260 })],
     boxes: [[0, 520], [0, -520], [1000, 0], [-1000, 0], [1300, 760], [-1300, -760], [1300, -760], [-1300, 760], [1800, 250], [-1800, -250], [560, 950], [-560, -950]].map(q => [cx + q[0], cz + q[1]]),
     props: [...two(1700, 420, { kind: 'barrel' }), ...two(300, -1060, { kind: 'barrel' }), ...two(640, 700, { kind: 'barrel' }), ...two(1120, 260, { kind: 'crate' }), ...two(1060, 300, { kind: 'crate' }), ...two(420, -760, { kind: 'crate' }),
-      ...two(1950, 60, { kind: 'amphora' }), ...two(1950, 110, { kind: 'amphora' }), ...two(980, -940, { kind: 'amphora' }), ...two(930, -965, { kind: 'amphora' }), ...two(1035, -920, { kind: 'amphora' }), ...two(250, 900, { kind: 'tyre' }), ...two(1350, -330, { kind: 'tyre' }), ...two(620, -230, { kind: 'ball' })],
+      ...two(1950, 60, { kind: 'amphora' }), ...two(1950, 110, { kind: 'amphora' }), ...two(980, -940, { kind: 'amphora' }), ...two(930, -965, { kind: 'amphora' }), ...two(1035, -920, { kind: 'amphora' }), ...two(350, 960, { kind: 'tyre' }), ...two(1350, -330, { kind: 'tyre' }), ...two(620, -230, { kind: 'ball' })],
   };
 })();
 
@@ -282,8 +282,10 @@ function onStreet(tr, x, z) { const S = tr.street; return !!S && x > S.x0 && x <
 /* Hauteur du sol au point (x, z), en partant du point de piste i (on glisse jusqu'au plus proche : on ne change jamais d'étage). GP = { i, lat }.
    Sans bord d'un côté (pont), on tombe à zéro ; le long d'un chemin de terre, le talus descend en pente. */
 const GP = { i: 0, lat: 0 };
+/* Hauteur du sol sur les bosses de l'arène : un dôme arrondi en haut, qui se raccorde en douceur au sable. */
+function humpY(tr, x, z) { for (const b of tr.humps) { const dx = x - b.x, dz = z - b.z, d = dx * dx + dz * dz; if (d < b.R * b.R) return b.h * (.5 + .5 * Math.cos(Math.PI * Math.sqrt(d) / b.R)); } return 0; }
 function groundY(tr, x, z, i) {
-  if (!tr.relief) return 0;
+  if (!tr.relief) return tr.humps.length ? humpY(tr, x, z) : 0;
   const n = tr.N, sx = tr.sx, sz = tr.sz, q = k => { const dx = sx[k] - x, dz = sz[k] - z; return dx * dx + dz * dz; };
   let d = q(i), k; for (let g = 0; g < 60; g++) { if (q(k = (i + 1) % n) < d || q(k = (i - 1 + n) % n) < d) { i = k; d = q(k); } else break; }
   const u = (x - sx[i]) * tr.tx[i] + (z - sz[i]) * tr.tz[i], j = (u >= 0 ? i + 1 : i - 1 + n) % n, uj = Math.abs((x - sx[j]) * tr.tx[j] + (z - sz[j]) * tr.tz[j]), f = tr.lip[u >= 0 ? i : j] ? (u >= 0 ? 0 : 1) : Math.abs(u) / (Math.abs(u) + uj || 1);
@@ -404,7 +406,7 @@ function buildTrack(def, index) {
   }
   if (relief) reliefOf(LY, P, cum, step, { N, sx, sz, sy, bk, surf, open, lip, half: rd });
   for (let i = 0; i < N; i++) { const p = (i - 1 + N) % N, q = (i + 1) % N, dx = sx[q] - sx[p], dz = sz[q] - sz[p], l = Math.hypot(dx, dz) || 1; tx[i] = dx / l; tz[i] = dz / l; }
-  const tr = { def, index, LY, N, L, sx, sz, tx, tz, rd, half, sy, bk, surf, open, lip, relief, grav: LY.grav || GRAV, talus: LY.talus ? 1 / LY.talus : .9, saws: [], cuts: [] };
+  const tr = { def, index, LY, N, L, sx, sz, tx, tz, rd, half, sy, bk, surf, open, lip, relief, grav: LY.grav || GRAV, talus: LY.talus ? 1 / LY.talus : .9, saws: [], cuts: [], humps: [] };
   const at = (p, lat) => { nearestOn(tr, p[0], p[1], p[2] || 0); const i = NEAR.i, ca = tx[i], sa = tz[i]; lat = lat === 'abs' ? -(p[0] - sx[i]) * sa + (p[1] - sz[i]) * ca : lat || 0; const x = sx[i] - sa * lat, z = sz[i] + ca * lat; return { i, lat, x, z, y: groundY(tr, x, z, i), a: Math.atan2(sa, ca), ca, sa }; };
   tr.at = at;
   for (const w of LY.wide) { const c = at(w.p).i, k = Math.round(w.len / 8); for (let d = -k; d <= k; d++) rd[((c + d) % N + N) % N] += w.extra * .5 * (1 + Math.cos(Math.PI * d / k)); }
@@ -430,7 +432,8 @@ function buildTrack(def, index) {
   });
 
   const turned = (q, r) => { if (r.a !== undefined) { q.a = r.a * Math.PI / 180; q.ca = Math.cos(q.a); q.sa = Math.sin(q.a); } return q; };      // dans l'arène, les éléments ont leur propre direction
-  tr.ramps = LY.ramps.map(r => { const q = turned(at(r.p, r.lat), r); return Object.assign(q, r.w ? { w: r.w, len: 72, h: 24, free: true } : TREMPLIN); });
+  tr.ramps = LY.ramps.map(r => { const q = turned(at(r.p, r.lat), r); return Object.assign(q, TREMPLIN); });
+  tr.humps = (LY.humps || []).map(r => Object.assign(at(r.p, r.lat), { R: r.R, h: r.h }));
   tr.pads = LY.pads.map(r => Object.assign(turned(at(r.p, r.lat), r), { w: r.w || 70, len: 84 }));
   tr.bumpers = LY.bumpers.map(r => Object.assign(at(r.p, r.lat), { r: r.r || 29.5, h: r.h, statue: r.statue, pulse: 0 }));
   tr.loops = LY.loops.map(r => Object.assign(at(r.p, r.lat), { R: 110, hw: 50, shift: -122, adv: 60, bypass: 114 }));
@@ -444,7 +447,6 @@ function buildTrack(def, index) {
     solid(L, 3, 0, L.R * .94, 0, L.hw + 3); solid(L, L.adv - L.R * .9, L.shift, L.adv - 3, L.shift, L.hw + 3);
     const left = -(half[(L.i - 42 + N) % N] + 6) - L.lat; solid(L, -340, left, -70, -L.hw - 10, 5.5, true); solid(L, -70, -L.hw - 10, L.adv, -L.hw - 10, 5.5, true);
   }
-  for (const r of tr.ramps) if (r.free) for (const s of [-1, 1]) tr.solids.push({ x: r.x + r.ca * r.len / 2 - r.sa * s * (r.w / 2 + 4), z: r.z + r.sa * r.len / 2 + r.ca * s * (r.w / 2 + 4), a: r.a, c: r.ca, s: r.sa, hl: r.len / 2, hw: 4, top: 26 });      // un tremplin isolé a des joues : on ne le prend que de face
   tr.hazards = LY.hazards.map((r, k) => Object.assign(at(r.p, r.lat), { r: r.r, kind: r.kind || def.haz[k % def.haz.length] }));
   // portiques au-dessus des lignes droites
   tr.arches = (LY.arches || []).map(p => { const q = at(p); return Object.assign(q, { w: half[q.i] + 24, h: 236 }); });
@@ -454,7 +456,7 @@ function buildTrack(def, index) {
   if (LY.disc) { tr.disc = Object.assign(at(LY.disc.p), LY.disc); tr.disc.y = 0; }
   tr.saws = (LY.saws || []).map(r => Object.assign(at(r.p), { hl: r.hl, h: r.h, w: half[at(r.p).i] + 4, tilt: 1 }));
   if (LY.swing) tr.swing = Object.assign(at(LY.swing.p), LY.swing);
-  tr.walkers = (LY.walkers || []).map(r => Object.assign({ x: r.x, z0: r.z0, z1: r.z1 }, r)); tr.flocks = (LY.pigeons || []).map(r => Object.assign(at(r.p), { n: r.n }));
+  tr.walkers = (LY.walkers || []).map((r, k) => Object.assign({ x: r.x, z0: r.z0, z1: r.z1 }, r, { k })); tr.flocks = (LY.pigeons || []).map(r => Object.assign(at(r.p), { n: r.n }));
   // ce qui bouge tout seul sur les autres circuits : caddies, rochers, arroseurs, marée (voir worlds.js)
   tr.movers = (LY.carts || []).map((r, k) => { const a = at(r.p).i, b = at(r.q).i; return { kind: 'cart', k, i0: a, n: (b - a + N) % N, v: r.v, ph: r.ph, r: 34 }; }).concat((LY.rocks || []).map((r, k) => Object.assign(at(r.p), { kind: 'rock', k, T: r.T, ph: r.ph, off: r.lat, back: !!r.back, r: 46 })));
   tr.jets = (LY.jets || []).map((j, k) => Object.assign({ k }, j, { a0: j.a0 * Math.PI / 180, a1: j.a1 * Math.PI / 180 })); tr.tide = LY.tide || null; tr.arena = !!LY.arena; tr.street = LY.street || null; tr.decks = tr.cuts.filter(c => c.deck);

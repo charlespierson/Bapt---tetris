@@ -495,9 +495,14 @@ function groundUnder(c) {
   c.onDeck = false; soilUnder(c); const r = c.y < GND.y + 70 ? onRamp(c) : null; c.ramp = r; if (r) { c.rampA = RMP.pitch; if (RMP.gh > 0) { GND.y += RMP.gh; GND.pitch = RMP.pitch; GND.roll = 0; } }
 }
 function soilUnder(c) {
-  const tr = track, ca = Math.cos(c.a), sa = Math.sin(c.a), i = c.cut ? nearestOn(tr, c.x, c.z, c.gy || 0).i : c.prog; if (deckUnder(c) && DCK.y > groundY(tr, c.x, c.z, i) - 2) { GND.y = DCK.y; GND.pitch = DCK.pitch; GND.roll = 0; GND.off = false; c.onDeck = true; return; } GND.y = groundY(tr, c.x, c.z, i); GND.off = !c.cut && tr.open[GP.i] === 1 && Math.abs(GP.lat) > tr.half[GP.i] + 8; GND.pitch = GND.roll = 0; if (c.cut && GND.y < 1) return;
+  const tr = track, ca = Math.cos(c.a), sa = Math.sin(c.a); if (!tr.relief) { humpUnder(c, tr, ca, sa); return; } const i = c.cut ? nearestOn(tr, c.x, c.z, c.gy || 0).i : c.prog; if (deckUnder(c) && DCK.y > groundY(tr, c.x, c.z, i) - 2) { GND.y = DCK.y; GND.pitch = DCK.pitch; GND.roll = 0; GND.off = false; c.onDeck = true; return; } GND.y = groundY(tr, c.x, c.z, i); GND.off = !c.cut && tr.open[GP.i] === 1 && Math.abs(GP.lat) > tr.half[GP.i] + 8; GND.pitch = GND.roll = 0; if (c.cut && GND.y < 1) return;
   if (GND.off) { GND.y = 0; return; } const lim = tr.half[GP.i] + 7, at = (u, w) => { const x = c.x + ca * u - sa * w, z = c.z + sa * u + ca * w, y = groundY(tr, x, z, GP.i); return Math.abs(GP.lat) > lim ? GND.y : y; };
   const f = at(AXLE, 0), r = at(-AXLE, 0), R = at(0, 30), L = at(0, -30); GND.y = (f + r) / 2; GND.pitch = Math.atan2(f - r, 2 * AXLE); GND.roll = Math.atan2(L - R, 60);
+}
+/* Le sol de l'arène : plat, sauf sur les bosses. Les quatre roues donnent la pente et le dévers, quel que soit le sens où on les prend. */
+function humpUnder(c, tr, ca, sa) {
+  GND.y = GND.pitch = GND.roll = 0; GND.off = false; if (!tr.humps.some(b => (b.x - c.x) ** 2 + (b.z - c.z) ** 2 < (b.R + 45) ** 2)) return;
+  const at = (u, w) => humpY(tr, c.x + ca * u - sa * w, c.z + sa * u + ca * w), f = at(AXLE, 0), r = at(-AXLE, 0), R = at(0, 30), L = at(0, -30); GND.y = (f + r) / 2; GND.pitch = Math.atan2(f - r, 2 * AXLE); GND.roll = Math.atan2(L - R, 60);
 }
 /* Mouvement vertical en relief : tant que la voiture touche le sol, elle en suit la pente ; si le sol descend plus vite que la chute, elle décolle. */
 function stepVertical(c, dt) {
@@ -506,6 +511,9 @@ function stepVertical(c, dt) {
     const va = c.vx * was.ca + c.vz * was.sa; if ((c.x - was.x) * was.ca + (c.z - was.z) * was.sa > was.len && va > 120) { c.vy = va * was.h / was.len * 1.2 + 55; c.y = Math.max(c.y, was.h); c.gy0 = null; c.air = c.jumped = true; c.airT = 0; stats.jumps++; if (c.human) sfx.jump(); }
   }
   const g = GND.y, vg = c.gy0 === null ? 0 : clamp((g - c.gy0) / dt, -800, 800), step = c.gy0 === null ? 0 : g - c.gy0; c.gy0 = c.gy = g;
+  if (track.humps.length) {                     // bosse de terre : l'élan pris dans la montée fait décoller la voiture juste avant le sommet
+    c.climb = up || g < 2 ? 0 : Math.max(vg, c.climb || 0); if (!up && g > 12 && c.climb > 62 && vg < c.climb * .74) { c.vy = Math.min(430, c.climb * 1.3 + 75); c.vg = c.climb = 0; c.y = Math.max(c.y, g) + 1; c.air = c.jumped = true; c.airT = 0; stats.jumps++; if (c.human) sfx.jump(); }
+  }
   c.vy -= track.grav * dt; const ny = c.y + c.vy * dt;
   if (ny <= g + (c.air ? 0 : .5) && step > -16) {
     const hit = vg - c.vy; c.y = g - c.y > 16 && !c.air ? Math.min(g, c.y + 420 * dt) : g; if (c.air) { if (c.airT > .12) land(c, hit); c.vg = Math.max(-300, Math.min(vg, 60)); } c.vg += (vg - c.vg) * .25; c.vy = Math.min(c.vg, 330); c.air = false; c.airT = 0;
@@ -666,18 +674,7 @@ function stepCar(c, dt, go) {
   if (c.loop) { stepLoop(c, dt); trackProgress(c, dt, go); return; }
 
   const fx = Math.cos(c.a), fz = Math.sin(c.a), th = tr.def.theme, sp = Math.hypot(c.vx, c.vz);
-  if (tr.relief) stepVertical(c, dt); else {
-  const ramp = onRamp(c), dk = deckUnder(c); let gh = RMP.gh; if (ramp) c.rampA = RMP.pitch; if (dk && DCK.y > gh) { gh = DCK.y; c.rampA = DCK.pitch; }
-  if (c.onDeck && !dk && !c.air && c.y > 20) { const p = c.deckP || 0; c.vy = Math.max(0, sp * Math.sin(p) * 1.3 + (p > .08 ? 50 : 0)); if (c.vy > 40) { stats.jumps++; if (c.human) sfx.jump(); } }      // au bout de la planche, on s'envole
-  c.onDeck = dk; if (dk) c.deckP = DCK.pitch; c.gy = dk ? DCK.y : 0;
-  if (c.ramp && !ramp && !c.air) {               // on quitte un tremplin par le haut : on décolle
-    const r = c.ramp, va = c.vx * r.ca + c.vz * r.sa;
-    if ((c.x - r.x) * r.ca + (c.z - r.z) * r.sa > r.len && va > 120) { c.vy = va * r.h / r.len * 1.38 + 60; c.airT = 0; stats.jumps++; if (c.human) sfx.jump(); }
-  }
-  c.ramp = ramp;
-  if (c.y > gh + .5 || c.vy > 0) { c.vy -= GRAV * dt; c.y += c.vy * dt; if (!c.air) c.airT = 0; c.air = true; c.airT += dt; if (c.y <= gh && c.vy <= 0) { c.y = gh; land(c); c.airT = 0; } }
-  else { c.y = gh - c.y > 14 ? Math.min(gh, c.y + 520 * dt) : gh; c.vy = 0; c.air = false; }
-  }
+  stepVertical(c, dt);
 
   if (c.air) {
     if (tr.relief && !c.cut && tr.decks.length && c.y > 150) { const h = trackHit(tr, c.x, c.z, undefined, c.y); if (h.cut >= 0 && h.mainM > 4 && tr.cuts[h.cut].fly) enterCut(c, tr.cuts[h.cut], h.j); }      // saut du pont : la voiture peut quitter le tablier déjà en l'air
@@ -711,7 +708,7 @@ function stepCar(c, dt, go) {
     if (c.boost > 0) accel *= c.boostPow || 1.9;
     let vf = c.vx * fx + c.vz * fz, vl = -c.vx * fz + c.vz * fx;
     if (c.boost <= 0 && vf > 480 * (1 + PACE * c.pace) * (1 + .16 * c.tow)) drag += 1.1;                                     // après un boost, la vitesse retombe vite à la normale
-    vf += (accel * throttle - drag * vf - (tr.relief ? tr.grav * c.slope * (c.slope * vf > 0 ? .45 : .8) : 0)) * dt; 
+    vf += (accel * throttle - drag * vf - tr.grav * c.slope * (c.slope * vf > 0 ? .45 : .8)) * dt; 
     if (sliding && vf > 100) { const v0 = Math.hypot(vf, vl), b = Math.atan2(vl, vf), k = v0 * (1 - soil.loss * Math.sin(b) ** 2 * dt), nb = b * Math.exp(-soil.slide * grip / tr.def.grip * dt); vf = k * Math.cos(nb); vl = k * Math.sin(nb); }
     else vl *= Math.exp(-(c.align > 0 ? grip * .62 : grip) * dt);
     c.slip = Math.abs(vl); c.slipS = clamp(vl / 260, -1, 1);
@@ -793,7 +790,7 @@ function stepProps(dt) {
     if (!p.alive) continue;
     const sp = Math.hypot(p.vx, p.vz), up = p.y > p.g || p.vy > 0;
     if (sp > 1 || up) {
-      p.x += p.vx * dt; p.z += p.vz * dt; if (track.relief) { p.g = groundY(track, p.x, p.z, p.i); p.i = GP.i; if (!up) { if (p.y > p.g + 4) p.vy = 0; else p.y = p.g; } }
+      p.x += p.vx * dt; p.z += p.vz * dt; p.g = groundY(track, p.x, p.z, p.i); if (track.relief) p.i = GP.i; if (!up) { if (p.y > p.g + 4) p.vy = 0; else p.y = p.g; }
       if (p.y > p.g || p.vy > 0) {
         p.vy -= GRAV * dt; p.y += p.vy * dt; if (!ball) { p.vis.rotation.x += 9 * dt; p.vis.rotation.z += 6 * dt; }
         if (p.y <= p.g) { p.y = p.g; p.vy = p.vy < -(ball ? 90 : 200) ? -p.vy * (ball ? .66 : .35) : 0; if (!p.vy && !ball) { p.vis.rotation.x = 0; p.vis.rotation.z = 0; } }
@@ -815,7 +812,7 @@ function stepMissiles(dt) {
     for (const c of cars) { if (c === m.owner || c.dead > 0 || c.loop) continue; const dx = c.x - m.x, dz = c.z - m.z, d = Math.hypot(dx, dz) + Math.abs(c.y - m.y + 20) * 2; if (d < best && dx * fx + dz * fz > d * .3) { best = d; tgt = c; } }
     let ax, az; if (tgt) { ax = tgt.x; az = tgt.z; } else { const j = (m.prog + 14) % N, sl = besideLoop(j); ax = tr.sx[j] - tr.tz[j] * sl; az = tr.sz[j] + tr.tx[j] * sl; }
     m.a += clamp(wrapPi(Math.atan2(az - m.z, ax - m.x) - m.a), -5.5 * dt, 5.5 * dt);
-    m.x += Math.cos(m.a) * 900 * dt; m.z += Math.sin(m.a) * 900 * dt; m.y += (floorY(tr, m.x, m.z, m.prog, m.y) + 20 - m.y) * Math.min(1, dt * (tr.relief ? 14 : 6));
+    m.x += Math.cos(m.a) * 900 * dt; m.z += Math.sin(m.a) * 900 * dt; m.y += (floorY(tr, m.x, m.z, m.prog, m.y) + 20 - m.y) * Math.min(1, dt * 14);
     let b = 1e18, bj = m.prog; for (let q = -2; q <= 22; q++) { const j = ((m.prog + q) % N + N) % N, dx = tr.sx[j] - m.x, dz = tr.sz[j] - m.z, d = dx * dx + dz * dz; if (d < b) { b = d; bj = j; } } m.prog = bj;
     for (const c of cars) if (c.dead <= 0 && !c.loop && (c !== m.owner || m.life < 2.6) && Math.abs(c.y - m.y + 20) < 70 && carDist(c, m.x, m.z) < 9) hit = true;
     for (const p of props) if (p.alive && Math.abs(p.y - m.y) < 60 && Math.hypot(p.x - m.x, p.z - m.z) < p.r + 8) hit = true;

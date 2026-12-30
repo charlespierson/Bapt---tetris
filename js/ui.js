@@ -210,27 +210,14 @@ function drawButtons(c, V) {
     c.restore();
   }
 }
-/* Crottes de pigeon : quatre dessins préparés une fois. Une tache blanche irrégulière, ses éclaboussures, une ombre et un cœur verdâtre. */
+/* Crottes de pigeon : quatre photos de fientes sur une vitre, en partie transparentes (assets/mat/crottes.webp, 2 x 2 cases). */
 let poopArt = null;
-function makePoops() {
-  poopArt = [0, 1, 2, 3].map(v => {
-    const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'); let sd = 71 + v * 137; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, lobes = [], drops = [];
-    const n = 11 + v; for (let i = 0; i < n; i++) { const a = i / n * TAU + R() * .4, ray = R() < .45, r = ray ? 66 + R() * 32 : 36 + R() * 22, w = ray ? 4.5 + R() * 5 : 13 + R() * 12; lobes.push([Math.cos(a) * r, Math.sin(a) * r, w]); if (R() < .75) { const q = r + 12 + R() * 16, s = 2.5 + R() * 6; drops.push([Math.cos(a) * q, Math.sin(a) * q, s]); if (R() < .5) drops.push([Math.cos(a + .1) * (q - 13), Math.sin(a + .1) * (q - 13), s * .55]); } }
-    const shape = (col, dx, dy, k) => { x.fillStyle = col; x.strokeStyle = col; x.lineCap = 'round'; x.beginPath(); x.arc(dx, dy, 52 * k, 0, TAU); x.fill(); for (const [a, b, w] of lobes) { x.lineWidth = w * 1.35 * k; x.beginPath(); x.moveTo(dx + a * .45, dy + b * .45); x.lineTo(dx + a * k, dy + b * k); x.stroke(); x.beginPath(); x.arc(dx + a * k, dy + b * k, w * k, 0, TAU); x.fill(); } for (const [a, b, s] of drops) { x.beginPath(); x.arc(dx + a, dy + b, s * k, 0, TAU); x.fill(); } };
-    x.translate(S / 2, S / 2); x.filter = 'blur(3px)'; shape('rgba(20,22,16,.4)', 3, 7, 1.02); x.filter = 'none'; shape('#bdb9a4', 0, 2, 1); shape('#f7f5ec', -1, -2, .94);
-    x.globalCompositeOperation = 'source-atop'; x.filter = 'blur(5px)'; for (let i = 0; i < 9; i++) { const a = R() * TAU, r = R() * 30; x.fillStyle = ['rgba(104,106,58,.75)', 'rgba(74,70,40,.7)', 'rgba(150,146,96,.6)'][i % 3]; x.beginPath(); x.ellipse(Math.cos(a) * r, Math.sin(a) * r + 4, 8 + R() * 14, 6 + R() * 9, a, 0, TAU); x.fill(); }
-    x.filter = 'blur(2px)'; x.fillStyle = 'rgba(255,255,255,.95)'; for (const [a, b, w] of lobes) { x.beginPath(); x.ellipse(a * .92 - 4, b * .92 - 5, w * .34, w * .2, -.6, 0, TAU); x.fill(); } x.filter = 'none'; return cv;
-  });
-}
+function loadPoops() { if (poopArt) return; poopArt = new Image(); poopArt.decoding = 'async'; poopArt.src = 'assets/mat/crottes.webp'; }
 function drawPoops(c, V, car) {
-  if (!poopArt) makePoops(); const base = Math.min(V.w, V.h * 1.15) * .46;
+  loadPoops(); if (!poopArt.complete || !poopArt.naturalWidth) return; const base = Math.min(V.w, V.h * 1.15) * .34, Q = poopArt.naturalWidth / 2;
   for (const p of car.poops) {
-    if (p.wait > 0) continue; const t = p.t, left = p.end - t, pop = t < .16 ? .35 + 1.0 * Math.sin(Math.min(1, t / .16) * 1.9) * .72 : 1 + .03 * Math.exp(-(t - .16) * 9), S = base * p.s * pop, slide = Math.max(0, t - .5) ** 1.5 * .028 * V.h, X = p.x * V.w, Y = p.y * V.h + slide;
-    c.save(); c.globalAlpha = clamp(left / .7, 0, 1); c.translate(X, Y);
-    if (t > .35) for (const [q, w, k] of [[-.17, .05, .8], [.06, .07, 1.25], [.21, .04, .55]]) {      // des coulures descendent sur la vitre
-      const l = Math.min(1, (t - .35) * .5) * S * .62 * k, wd = S * w, x0 = S * q; c.fillStyle = '#c4c0ab'; rr(c, x0 - wd / 2 + 1.5, S * .1 + 2, wd, S * .12 + l, wd / 2); c.fill(); c.fillStyle = '#f3f1e6'; rr(c, x0 - wd / 2, S * .1, wd, S * .12 + l, wd / 2); c.fill(); c.beginPath(); c.arc(x0, S * .2 + l, wd * .72, 0, TAU); c.fill();
-    }
-    c.rotate(p.rot); c.drawImage(poopArt[p.v], -S / 2, -S / 2, S, S); c.restore();
+    if (p.wait > 0) continue; const t = p.t, left = p.end - t, pop = t < .14 ? .45 + .62 * Math.sin(t / .14 * 1.75) : 1 + .035 * Math.exp(-(t - .14) * 9), S = base * p.s * pop, run = Math.max(0, t - .35), slide = run ** 1.4 * .035 * V.h, tall = 1 + Math.min(.22, run * .13);      // elle s'écrase, puis glisse et s'étire en coulant
+    c.save(); c.globalAlpha = clamp(left / .6, 0, 1); c.translate(p.x * V.w, p.y * V.h + slide); c.scale(1, tall); c.rotate(p.rot); c.drawImage(poopArt, p.v % 2 * Q, (p.v >> 1) * Q, Q, Q, -S / 2, -S / 2, S, S); c.restore();
   }
 }
 /* Flèche de demi-tour, du côté où il faut tourner. */
@@ -520,7 +507,7 @@ function loadTheme(i) {
 }
 function loadImages() {
   loadTheme(trackIdx); loadImg('wood', 4, 'wood.jpg', () => refreshTextures(track)); loadImg('road', 3, 'road.jpg', () => refreshTextures(track));
-  loadHand(); loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); });
+  loadHand(); loadPoops(); loadCarModel(() => { for (const v of carVis) if (v) attachCarModel(v); for (const c of cars) refreshVis(c); });
 }
 let webglOk = true;
 try { initWorld(glCanvas); } catch (e) { webglOk = false; }

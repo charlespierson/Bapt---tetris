@@ -77,7 +77,12 @@ function buildSand(tr) {
   const Y = tr.LY, NR = 16, NT = 120, P = [], U = [], E = [], I = [], X = Y.rx + 34, Z = Y.rz + 34;
   for (let r = 0; r <= NR; r++) for (let k = 0; k <= NT; k++) { const f = 1 - Math.pow(1 - r / NR, 1.5), a = k / NT * TAU, c = Math.cos(a), s = Math.sin(a), x = X * f * c, z = Z * f * s; P.push(x, 0, z); U.push(x / 620, z / 620); E.push((1 - f) / Math.hypot(c / X, s / Z)); if (r < NR && k < NT) { const b = r * (NT + 1) + k; I.push(b, b + 1, b + NT + 2, b, b + NT + 2, b + NT + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aE', new THREE.Float32BufferAttribute(E, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I);
-  const m = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x080705, shininess: 5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  const m = sandMat(false), M = own(new THREE.Mesh(g, m), false, true); M.position.set(Y.cx, .7, Y.cz); worldGroup.add(M); buildHumps(tr); return M;
+}
+/* La matière du sable ; hump : la même, en terre battue plus rousse, tassée par les roues sur le haut (vH = hauteur sur la bosse, de 0 à 1). */
+function sandMat(hump) {
+  const m = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x080705, shininess: 5, polygonOffset: true, polygonOffsetFactor: hump ? -3 : -2, polygonOffsetUnits: hump ? -3 : -2, side: THREE.DoubleSide });
+  if (hump) m.customProgramCacheKey = () => 'bosse';
   m.onBeforeCompile = sh => {
     sh.vertexShader = 'attribute float aE; varying float vE;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vE = aE;');
     sh.fragmentShader = 'varying float vE;\n' + SOIL_V + `float hz(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); } float vz(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hz(i), hz(i + vec2(1.0, 0.0)), f.x), mix(hz(i + vec2(0.0, 1.0)), hz(i + 1.0), f.x), f.y); }\n` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
@@ -88,12 +93,38 @@ function buildSand(tr) {
       float ruts = vz(vec2(vE * 0.05, w.x * 0.0016 + w.y * 0.0016)) * smoothstep(120.0, 260.0, vE) * smoothstep(900.0, 420.0, vE); diffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.55, 0.85, ruts) * smoothstep(0.42, 0.66, vz(w * 0.0044 + 13.0));      // traces de roues qui suivent l'ovale
       float ln = smoothstep(7.5, 5.5, abs(vE - 214.0 + (vz(w * 0.02) - 0.5) * 5.0)) * smoothstep(0.18, 0.55, vz(w * 0.06) * 0.65 + vz(w * 0.21) * 0.45); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.90, 0.84), ln * 0.75);      // craie
       diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.84) * mix(0.62, 1.0, smoothstep(10.0, 120.0, vE)); }
-    #endif`).replace('#include <normal_fragment_maps>', SOIL_N);
+    #endif` + (hump ? HUMP_FS : '')).replace('#include <normal_fragment_maps>', SOIL_N);
+    if (hump) { sh.vertexShader = 'attribute vec3 aH; varying vec3 vH;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vH = aH;'); sh.fragmentShader = 'varying vec3 vH;\n' + sh.fragmentShader; }
   };
-  const M = own(new THREE.Mesh(g, m), false, true); M.position.set(Y.cx, .7, Y.cz); worldGroup.add(M); return M;
+  return m;
+}
+const HUMP_FS = `
+    #ifdef USE_MAP
+    { vec2 w = vUv * 620.0; float rad = length(vH.xy), n1 = vz(w * 0.013 + 3.0), n2 = vz(w * 0.05 + 9.0), n3 = vz(w * 0.22), body = smoothstep(0.02, 0.30, vH.z + (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.08);
+      vec3 clay = diffuseColor.rgb * mix(vec3(0.70, 0.50, 0.36), vec3(0.80, 0.60, 0.45), n1) * (0.86 + 0.24 * n3);
+      float worn = smoothstep(0.62, 0.97, vH.z + (n2 - 0.5) * 0.18); clay = mix(clay, diffuseColor.rgb * vec3(0.98, 0.84, 0.70), worn * 0.7);      // sommet poli et blanchi par les roues
+      float tr0 = 0.0; for (int k = 0; k < 4; k++) { float a = float(k) * 0.785 + 0.35, off = dot(vH.xy, vec2(-sin(a), cos(a))) + 0.05 * sin(dot(vH.xy, vec2(cos(a), sin(a))) * 4.0 + float(k)); tr0 = max(tr0, smoothstep(0.055, 0.03, abs(abs(off) - 0.13)) * smoothstep(0.35, 0.6, vz(w * 0.02 + float(k) * 7.0) * 0.6 + n3 * 0.4)); }
+      clay *= 1.0 - 0.20 * tr0;      // traces de pneus qui passent par le sommet, dans tous les sens
+      diffuseColor.rgb = mix(diffuseColor.rgb, clay, body); diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(0.0, 0.05, vH.z) * smoothstep(0.22, 0.06, vH.z); }      // pied de la bosse un peu plus sombre
+    #endif`;
+/* Les bosses de l'arène : des dômes de terre battue, avec quelques mottes et cailloux au pied. */
+function buildHumps(tr) {
+  const Y = tr.LY, X = Y.rx + 34, Z = Y.rz + 34, NR = 26, NT = 64, P = [], N = [], U = [], E = [], H = [], I = [], R = seeded(91);
+  for (const b of tr.humps) {
+    const o = P.length / 3; for (let r = 0; r <= NR; r++) for (let k = 0; k <= NT; k++) {
+      const f = r / NR, a = k / NT * TAU, c = Math.cos(a), s = Math.sin(a), x = b.x + c * f * b.R, z = b.z + s * f * b.R, sl = b.h * Math.PI / 2 / b.R * Math.sin(Math.PI * f), l = Math.hypot(1, sl), h = .5 + .5 * Math.cos(Math.PI * f), dx = x - Y.cx, dz = z - Y.cz, t = Math.hypot(dx / X, dz / Z) || .001, d = Math.hypot(dx, dz) || 1;
+      P.push(x, b.h * h + 1.1, z); N.push(c * sl / l, 1 / l, s * sl / l); U.push(dx / 620, dz / 620); E.push((1 - t) * d / t); H.push(c * f, s * f, h); if (r < NR && k < NT) { const q = o + r * (NT + 1) + k; I.push(q, q + 1, q + NT + 2, q, q + NT + 2, q + NT + 1); } }
+  }
+  const g = new THREE.BufferGeometry(); for (const [n, A, k] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['aE', E, 1], ['aH', H, 3]]) g.setAttribute(n, new THREE.Float32BufferAttribute(A, k)); g.setIndex(I);
+  const M = own(new THREE.Mesh(g, sandMat(true)), true, true); worldGroup.add(M); tr.humpMesh = M;
+  // mottes et cailloux roulés au pied
+  const n = 30, S = new THREE.IcosahedronGeometry(1, 1), q = S.attributes.position; for (let i = 0; i < q.count; i++) { const k = .74 + .4 * Math.abs(Math.sin(q.getX(i) * 7.1 + q.getY(i) * 5.3) * Math.cos(q.getZ(i) * 6.7)); q.setXYZ(i, q.getX(i) * k, q.getY(i) * k * .7, q.getZ(i) * k); } S.computeVertexNormals();
+  const C = own(new THREE.InstancedMesh(S, new THREE.MeshStandardMaterial({ color: 0xffffff, map: matTex('rock.jpg', '#8a6a4c'), roughness: .95, envMapIntensity: .3 }), n * tr.humps.length), true, true); let i = 0;
+  for (const b of tr.humps) for (let k = 0; k < n; k++) { const a = R() * TAU, d = b.R * (.86 + R() * .2), s = 2 + R() * R() * 7, x = b.x + Math.cos(a) * d, z = b.z + Math.sin(a) * d; C.setMatrixAt(i, _m.compose(_p.set(x, humpY(tr, x, z) + s * .35, z), _q.setFromEuler(_e.set(R() * .6, R() * TAU, R() * .6)), _s.set(s, s, s * (.8 + R() * .5)))); C.setColorAt(i++, _c.setRGB(1.15 + R() * .3, .92 + R() * .2, .72 + R() * .18)); }
+  C.frustumCulled = false; worldGroup.add(C);
 }
 function arenaTextures(tr) {
-  const im = IMG.road[tr.index], m = roadMesh.material; m.color.set(im ? 0xffffff : tr.def.theme.road); if (im && !m.map) { const t = new THREE.Texture(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; m.map = t; m.needsUpdate = true; } relief(m, 'road' + tr.index, im, 3, .8);
+  const im = IMG.road[tr.index]; for (const m of [roadMesh.material, tr.humpMesh.material]) { m.color.set(im ? 0xffffff : tr.def.theme.road); if (im && !m.map) { const t = m === roadMesh.material ? new THREE.Texture(im) : roadMesh.material.map; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; m.map = t; m.needsUpdate = true; } relief(m, 'road' + tr.index, im, 3, .8); }
 }
 /* Bannières : au-dessus des arcades, sur les grandes portes. Elles ondulent. */
 function buildBanners(Y, G, whole, gates, PW) {

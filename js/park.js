@@ -263,8 +263,20 @@ function addModels(tr) {
   const M = PK.models, G = PK.group; while (G.children.length) G.remove(G.children[0]);
   if (tr.def.deco === 'park') { const F = tr.LY.fx; still('castle', F(5890), 118, 800, 340, .5); const b = still('bucket', F(6172), 90, 690, 210, .8); if (b) b.rotation.set(1.28, .6, 0); still('bucket', F(5745), 104, 1080, 220, 2.2); }
   const n = Math.max(1, birds.length || 20), flap = M.pigfly && M.pigfly.mat; if (M.pigeon && M.pigfly) {
-    if (!flap.userData.on) { flap.userData.on = true; flap.side = THREE.DoubleSide; flap.onBeforeCompile = sh => { sh.uniforms.uT = PK.uT; sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n transformed.y += pow(abs(position.x), 1.3) * sin(uT * 26.0 + instanceMatrix[0][0] * 9.0) * 0.75;\n#endif'); }; }
-    const mk = (g, m) => { const I = new THREE.InstancedMesh(g, m, 40); I.frustumCulled = false; m.color.setRGB(...BIRDS[tr.index].tint); G.add(I); return I; }; PK.stand = mk(M.pigeon.geo, M.pigeon.mat); PK.flyer = mk(M.pigfly.geo, M.pigfly.mat);
+    if (!flap.userData.on) {
+      flap.userData.on = true; flap.side = THREE.DoubleSide;
+      // en vol : les ailes battent (leur bout suit avec un peu de retard) et le corps monte et descend à contretemps ; aP.x = force du battement, aP.y = décalage propre à l'oiseau
+      flap.onBeforeCompile = sh => { sh.uniforms.uT = PK.uT; sh.vertexShader = 'uniform float uT;\n#ifdef USE_INSTANCING\nattribute vec3 aP;\n#endif\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n { float ax = abs(position.x), ph = uT * 27.0 + aP.y; transformed.y += pow(ax, 1.25) * (sin(ph - ax * 2.2) * 0.85 + 0.12) * aP.x + (1.0 - aP.x) * ax * 0.22 - 0.05 * sin(ph) * aP.x; }\n#endif'); };
+      // au sol : le cou se plie pour picorer (aP.x), la tête tourne (aP.y), les pattes marchent (aP.z)
+      M.pigeon.mat.onBeforeCompile = sh => { sh.vertexShader = '#ifdef USE_INSTANCING\nattribute vec3 aP;\n#endif\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+ { float y0 = position.y, neck = smoothstep(0.04, 0.24, y0 + (position.z - 0.2) * 0.35), hd = smoothstep(0.13, 0.24, y0);
+   float a = aP.y * hd, c = cos(a), s = sin(a); vec2 h = transformed.xz - vec2(0.0, 0.30); transformed.xz = vec2(c * h.x + s * h.y, -s * h.x + c * h.y) + vec2(0.0, 0.30);
+   a = aP.x * neck; c = cos(a); s = sin(a); h = transformed.yz - vec2(0.07, 0.21); transformed.yz = vec2(c * h.x - s * h.y, s * h.x + c * h.y) + vec2(0.07, 0.21);
+   float leg = smoothstep(-0.20, -0.31, y0) * step(0.03, position.z), sd = sign(position.x); transformed.z += leg * sd * aP.z * 0.075; transformed.y += leg * max(0.0, sd * aP.z) * 0.03; }
+#endif`); };
+    }
+    const mk = (g, m) => { const I = new THREE.InstancedMesh(g, m, 40); I.frustumCulled = false; I.geometry.setAttribute('aP', I.aP = new THREE.InstancedBufferAttribute(new Float32Array(120), 3)); m.color.setRGB(...BIRDS[tr.index].tint); G.add(I); return I; }; PK.stand = mk(M.pigeon.geo, M.pigeon.mat); PK.flyer = mk(M.pigfly.geo, M.pigfly.mat);
   }
 }
 /* Un passant : son fichier (js/gens/…) n'est lu que sur les circuits où il marche, puis gardé. */
@@ -273,8 +285,28 @@ function loadFolk(who, ok) {
   s.onload = () => { const bin = atob(FOLK_GLB[who]), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); delete FOLK_GLB[who]; s.remove();
     new THREE.GLTFLoader().parse(buf.buffer, '', g => { free(); let mesh = null; g.scene.traverse(o => { if (o.isMesh) mesh = o; }); const t = mesh.material.map; t.encoding = THREE.LinearEncoding; t.anisotropy = maxAniso; t.needsUpdate = true;
       R.mat = mesh.material = new THREE.MeshLambertMaterial({ map: t, skinning: true, side: THREE.DoubleSide }); mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false; g.scene.scale.setScalar(FOLK[who].k * 320);
-      R.mx = new THREE.AnimationMixer(g.scene); R.act = ['walk', 'stand'].map(n => { const a = R.mx.clipAction(g.animations.find(q => q.name === n)); a.play(); return a; }); R.len = R.act[0].getClip().duration; R.g = g; for (const f of R.wait) f(R); R.wait = []; }, fail); };
+      R.mx = new THREE.AnimationMixer(g.scene); R.act = ['walk', 'stand'].map(n => { const a = R.mx.clipAction(g.animations.find(q => q.name === n)); a.play(); return a; }); R.len = R.act[0].getClip().duration; R.root = g.scene; standPose(R, who); R.g = g; for (const f of R.wait) f(R); R.wait = []; }, fail); };
   s.onerror = fail; s.src = 'js/gens/' + who + '.js'; document.head.appendChild(s);
+}
+/* La pose debout, tirée de sa propre marche : chaque jambe est prise à l'instant où elle porte le corps, pied à plat sous la hanche ; le reste du corps est la moyenne de ces deux instants. */
+function standPose(R, who) {
+  const F = FOLK[who], [walk, stand] = R.act.map(a => a.getClip()), mid = T => { let b = 0, e = 1e9; T.forEach(([x, h], i) => { const q = Math.abs(x) + h * 40; if (q < e) { e = q; b = i; } }); return b / T.length * R.len; }, tL = mid(F.l), tR = mid(F.r), A = new THREE.Quaternion(), B = new THREE.Quaternion();
+  for (const S of stand.tracks) {
+    const W = walk.tracks.find(q => q.name === S.name); if (!W) continue; const n = S.getValueSize(), I = W.createInterpolant(new W.ValueBufferType(n)), a = Array.from(I.evaluate(tL)), b = Array.from(I.evaluate(tR)), leg = /(UpLeg|Leg|Foot|ToeBase)\./.exec(S.name) ? S.name[0] : ''; let v = leg === 'L' ? a : leg === 'R' ? b : a.map((q, i) => (q + b[i]) / 2);
+    if (n === 4 && !leg) { A.fromArray(a); B.fromArray(b); v = A.slerp(B, .5).toArray(); } for (let k = 0; k < S.times.length; k++) S.values.set(v, k * n);
+  }
+  // puis on écarte un peu les jambes et on rapproche les bras du corps (angle avec la verticale, vu de face), et on mesure la hauteur des semelles
+  const G = R.root, P = new THREE.Vector3(), Q = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), show = () => { R.act[0].setEffectiveWeight(0); R.act[1].setEffectiveWeight(1); R.mx.setTime(0); G.updateMatrixWorld(true); }, at = (n, v) => G.getObjectByName(n).getWorldPosition(v);
+  const spin = (n, a) => { const b = G.getObjectByName(n), S = stand.tracks.find(q => q.name === n + '.quaternion'); if (!S) return; b.parent.getWorldQuaternion(A); B.setFromAxisAngle(Z, a); const q = A.clone().invert().multiply(B).multiply(A).multiply(b.quaternion); for (let k = 0; k < S.times.length; k++) q.toArray(S.values, k * 4); };
+  for (const [s, sd] of [['Left', 1], ['Right', -1]]) for (const [top, end, fix, lo, hi] of [['UpLeg', 'Foot', 'Foot', .035, .09], ['Arm', 'Hand', null, .06, .2]]) { show(); at(s + top, P); at(s + end, Q); const a = Math.atan2((Q.x - P.x) * sd, P.y - Q.y), d = clamp(a, lo, hi) - a; if (Math.abs(d) < .005) continue; spin(s + top, d * sd); if (fix) { show(); spin(s + fix, -d * sd); } }
+  show(); R.low = soleY(G);
+}
+/* Le point le plus bas d'un personnage dans sa pose actuelle (calculé ici : three.js r128 ne sait pas le faire avec des sommets compressés). */
+function soleY(G) {
+  const v = new THREE.Vector3(), q = new THREE.Vector3(); let low = 1e9; G.traverse(o => {
+    if (!o.isSkinnedMesh) return; const { position: P, skinIndex: I, skinWeight: W } = o.geometry.attributes, K = o.skeleton, k = P.normalized ? 1 / 32767 : 1, M = K.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, K.boneInverses[i]).multiply(o.bindMatrix));
+    for (let i = 0; i < P.count; i += 2) { v.set(P.getX(i), P.getY(i), P.getZ(i)).multiplyScalar(k); let y = 0, w = 0; for (let j = 0; j < 4; j++) { const a = W.array[(W.data ? W.offset + i * W.data.stride : i * W.itemSize) + j] ; if (!a) continue; const n = I.array[(I.data ? I.offset + i * I.data.stride : i * I.itemSize) + j]; y += q.copy(v).applyMatrix4(M[n]).y * a; w += a; } if (w) low = Math.min(low, y / w); }
+  }); return low;
 }
 function addFolk(tr) {
   const G = PK.folkG = new THREE.Group(); worldGroup.add(G);
@@ -328,17 +360,37 @@ function syncPark(tr, dt) {
   for (const P of PK.people) {
     const W = walkerAt(P.w, lifeT);
     if (P.plain) { P.root.userData.feet.forEach((f, s) => { f.position.set(W.feet[s].x, W.feet[s].h, W.feet[s].z); f.rotation.y = -W.a; }); continue; }
-    const wet = tr.tide ? waterDepth(W.x, W.z, lifeT) : 0; P.root.position.set(W.x, -105 * wet, W.z); if (tr.tide) W.feet.forEach((f, s) => { const d = waterDepth(f.x, f.z, lifeT), up = f.h > 14; if (P.up && P.up[s] && !up && d > .02) for (let k = 0; k < 5; k++) puff(f.x + rnd(20), 4, f.z + rnd(20), 0xf2faff, 1, 90, 6, .45, 150, 600, .7); (P.up || (P.up = []))[s] = up; });      // dans la mer : il s'enfonce jusqu'au mollet et ses pas éclaboussent
-    P.root.rotation.y = Math.PI / 2 - W.a; P.R.act[0].setEffectiveWeight(Math.min(1, W.amp)); P.R.act[1].setEffectiveWeight(Math.max(0, 1 - W.amp)); P.R.mx.setTime(W.g * P.R.len * .9999);
+    const wet = tr.tide ? waterDepth(W.x, W.z, lifeT) : 0; P.root.position.set(W.x, -105 * wet - P.R.low * Math.max(0, 1 - W.amp * 1.4), W.z); if (tr.tide) W.feet.forEach((f, s) => { const d = waterDepth(f.x, f.z, lifeT), up = f.h > 14; if (P.up && P.up[s] && !up && d > .02) for (let k = 0; k < 5; k++) puff(f.x + rnd(20), 4, f.z + rnd(20), 0xf2faff, 1, 90, 6, .45, 150, 600, .7); (P.up || (P.up = []))[s] = up; });      // dans la mer : il s'enfonce jusqu'au mollet et ses pas éclaboussent
+    P.root.rotation.y = Math.PI / 2 - W.a; P.R.act[0].setEffectiveWeight(Math.min(1, W.amp)); P.R.act[1].setEffectiveWeight(Math.max(0, 1 - W.amp)); P.R.mx.setTime(W.g * P.R.len * .9999); watchCars(P, W);
   }
   if (PK.stand) {
     let a = 0, f = 0; const bs = BIRDS[tr.index].s; for (const b of birds) {
       if (!views.some(V => V.cam && (V.p < 0 || Math.hypot(V.cam.position.x - b.x, V.cam.position.z - b.z) < 1900))) continue;      // trop loin pour être vu
-      if (b.fly) PK.flyer.setMatrixAt(f++, _m.compose(_p.set(b.x, b.y + 22, b.z), _q.setFromEuler(_e.set(b.fly < 5 ? -.35 : -.1, Math.PI / 2 - b.a, 0, 'YXZ')), _s.setScalar(98 * b.s * bs)));
-      else { const t = (lifeT + b.ph) % 3.2, peck = t < .7 ? Math.sin(t / .7 * Math.PI) : 0; PK.stand.setMatrixAt(a++, _m.compose(_p.set(b.x, 26 * b.s * bs - peck * 3, b.z), _q.setFromEuler(_e.set(peck * .75, Math.PI / 2 - b.a, 0, 'YXZ')), _s.setScalar(76 * b.s * bs))); }
+      const S = b.s * bs, q = strut(b, b.fly > 0); b.ox = (b.ox || 0) + (q.x - (b.ox || 0)) * .12; b.oz = (b.oz || 0) + (q.z - (b.oz || 0)) * .12;
+      if (b.fly) { const w = b.fly < 5.2 ? 1 : b.y < 60 ? .9 : .35 + .65 * Math.max(0, Math.sin(lifeT * 1.7 + b.ph)); PK.flyer.aP.setXYZ(f, w, b.ph * 9, 0); PK.flyer.setMatrixAt(f++, _m.compose(_p.set(b.x + b.ox, b.y + 22, b.z + b.oz), _q.setFromEuler(_e.set(b.fly < 5 ? -.35 : -.1, Math.PI / 2 - b.a, 0, 'YXZ')), _s.setScalar(98 * S))); }
+      else { PK.stand.aP.setXYZ(a, q.peck * 1.75, q.look, q.step); PK.stand.setMatrixAt(a++, _m.compose(_p.set(b.x + b.ox, 26 * S - q.peck * 1.5, b.z + b.oz), _q.setFromEuler(_e.set(q.peck * .5, Math.PI / 2 - b.a - q.turn, 0, 'YXZ')), _s.setScalar(76 * S))); }
     }
+    PK.stand.aP.needsUpdate = PK.flyer.aP.needsUpdate = true;
     PK.stand.count = a; PK.flyer.count = f; PK.stand.instanceMatrix.needsUpdate = PK.flyer.instanceMatrix.needsUpdate = true;
   }
+}
+/* Un passant qui attend au bord : il se balance d'un pied sur l'autre et suit les voitures du regard. */
+const _hw = new THREE.Quaternion(), _hy = new THREE.Quaternion();
+function watchCars(P, W) {
+  const idle = 1 - Math.min(1, W.amp * 1.4), H = P.head || (P.head = { b: P.root.getObjectByName('Head'), a: 0, base: new THREE.Quaternion(), set: new THREE.Quaternion() }); P.root.rotation.z = Math.sin(lifeT * .9 + P.w.x) * .011 * idle; if (!H.b) return;
+  let d = 1400, to = 0; for (const c of cars) { if (c.dead > 0) continue; const q = Math.hypot(c.x - W.x, c.z - W.z); if (q < d) { d = q; to = clamp(wrapPi(Math.atan2(c.z - W.z, c.x - W.x) - W.a), -1, 1); } } H.a += (to * idle - H.a) * .06;
+  if (!H.b.quaternion.equals(H.set)) H.base.copy(H.b.quaternion);      // l'animation ne récrit la tête que si elle a changé : on repart toujours de sa vraie position
+  H.b.parent.getWorldQuaternion(_hw); _hy.setFromAxisAngle(_up, -H.a); H.b.quaternion.copy(_hw).invert().multiply(_hy).multiply(_hw).multiply(H.base); H.set.copy(H.b.quaternion);
+}
+/* Un oiseau au sol, à l'instant présent : il fait quelques pas en hochant la tête, picore, puis regarde autour de lui. Il se promène ainsi sur un petit cercle autour de sa place. */
+const STRUT = { x: 0, z: 0, turn: 0, peck: 0, look: 0, step: 0 };
+function strut(b, fly) {
+  const T = 5.2 + b.ph % 1.6, t = (lifeT + 40 + b.ph * 3) / T, n = Math.floor(t), u = (t - n) * T, w = 1.5, g = u < w ? u / w : 1, e = g * g * (3 - 2 * g), Q = STRUT, up = v => { const k = clamp(v, 0, 1); return Math.sin(k * Math.PI); }; Q.peck = Q.look = Q.step = 0;
+  Q.turn = (n + e) * 1.15 % TAU; if (fly) { Q.x = Q.z = 0; return Q; } const r = 17, a = b.a + Q.turn; Q.x = Math.sin(a) * r; Q.z = -Math.cos(a) * r;
+  if (u < w) { const p = u * 15, k = Math.min(1, u * 5, (w - u) * 5); Q.step = Math.sin(p) * k; Q.peck = .1 * k * Math.sin(p * 2); }
+  else if (u < w + 1.7) { const v = (u - w) % .56 / .56; Q.peck = up(v * 1.25); }
+  else { const v = u - w - 1.7, sd = n % 2 ? 1 : -1, s = x => clamp(x * 9, 0, 1); Q.look = sd * (.95 * s(v - .15) - 1.7 * s(v - .9) + .75 * s(v - 1.6)); }
+  return Q;
 }
 /* ---------- la main géante ----------
    Elle descend ouverte, referme le pouce, l'index et le majeur sur les flancs de la voiture, la porte, puis rouvre les doigts et repart vers le ciel.

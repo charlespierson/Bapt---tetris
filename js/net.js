@@ -5,7 +5,7 @@
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
   off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0, link: true, back: 0, openAt: 0, badV: false, cards: new Map(), cr: 1 };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 12;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 13;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 
@@ -264,7 +264,7 @@ function netProps(pp) {
     const p = props[i], q = pp[i]; if (!Array.isArray(q) || !p.alive) continue;
     if (!q[2]) { breakCrate(p); continue; }
     if (!fin(q[0]) || !fin(q[1]) || p.y > p.g + 1 || Math.hypot(p.vx, p.vz) > 30 || Math.hypot(q[0] - p.x, q[1] - p.z) < 24) continue;
-    p.x = q[0]; p.z = q[1]; p.vx = p.vz = 0; if (track.relief) { p.i = nearestOn(track, p.x, p.z, p.y).i; p.y = p.g = groundY(track, p.x, p.z, p.i); } p.vis.position.set(p.x, p.y + (p.kind === 'ball' ? p.r : 0), p.z);
+    p.x = q[0]; p.z = q[1]; p.vx = p.vz = 0; p.i = nearestOn(track, p.x, p.z, p.y).i; p.y = p.g = groundY(track, p.x, p.z, p.i); p.vis.position.set(p.x, p.y + (p.kind === 'ball' ? p.r : 0), p.z);
   }
 }
 
@@ -281,9 +281,9 @@ function stepRemote(c, dt) {
     // dans le looping, la voiture reste posée sur la bande : on prolonge son avancée au lieu de lisser sa position dans l'espace
     const l = c.loop, w = n.lw === undefined ? 430 / l.L.R : n.lw, want = Math.min(TAU + (CAR_HL + 1) / l.L.R, n.th + w * age); l.v = w * l.L.R; l.th += w * dt * live + (want - l.th) * k; loopPose(l.L, l.th, 0, LPO); c.x = LPO.x; c.y = LPO.y; c.z = LPO.z; c.a = l.L.a;
   } else c.loop = null;
-  if (track.relief) { groundUnder(c); c.gy = GND.y; c.pitchG = GND.pitch; c.rollG = GND.roll; c.slope = c.air ? 0 : Math.sin(GND.pitch); if (!c.air && live && Math.abs(c.y - c.gy) < 40) c.y += (c.gy - c.y) * Math.min(1, dt * 30); }
+  groundUnder(c); c.gy = GND.y; c.pitchG = GND.pitch; c.rollG = GND.roll; c.slope = c.air ? 0 : Math.sin(GND.pitch); if (!c.air && live && Math.abs(c.y - c.gy) < 40) c.y += (c.gy - c.y) * Math.min(1, dt * 30);
   c.held = !!(f & 128); if (c.held) c.hand = .001; else if (c.hand > 0 && (c.hand += dt) > .7) c.hand = 0;
-  const ramp = c.air ? null : onRamp(c); if (ramp) c.rampA = RMP.pitch; if (!track.relief) { c.onDeck = !c.air && deckUnder(c); c.gy = c.onDeck ? DCK.y : 0; if (c.onDeck) c.rampA = DCK.pitch; }
+  const ramp = c.air ? null : onRamp(c); if (ramp) c.rampA = RMP.pitch;
   c.ramp = ramp; if (c.dead > 0) return;
   const fx = Math.cos(c.a), fz = Math.sin(c.a);
   const vl = -c.vx * fz + c.vz * fx, soil = soilOf(c); c.slip = c.air || !live ? 0 : Math.abs(vl); c.slipS = clamp(vl / 260, -1, 1);

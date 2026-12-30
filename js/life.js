@@ -10,17 +10,25 @@ const WLOOP = 240, walkR = F => 58 * F.k;                  // walkR : rayon du d
 function walkLoop(w) {
   const F = FOLK[w.who], r = walkR(F), D = w.z1 - w.z0 - 2 * r, arc = Math.PI * r, tot = 2 * (D + arc), S = F.S * F.k, M = 1200, slow = s => { s = (s % (D + arc) + D + arc) % (D + arc); const e = 150, q = s < D ? Math.min(s, D - s) : -Math.min(s - D, D + arc - s), t = clamp((q + 30) / e, 0, 1); return .56 + .36 * t * t * (3 - 2 * t); };
   let n = 0; for (let i = 0; i < M; i++) n += tot / M / (slow((i + .5) * tot / M) * S); const N = Math.max(1, Math.round(n)), k = n / N, L = [];      // nombre entier de foulées par boucle : la longueur des pas s'ajuste un peu
-  let s = 0, p = 0, i = 0; const ds = tot / M, put = (s, q) => { const h = s >= D + arc, u = h ? s - D - arc : s, g = h ? -1 : 1, t = Math.max(0, u - D) / r; L.push({ x: w.x - g * r * Math.cos(t), z: h ? w.z1 - r - Math.min(u, D) - Math.sin(t) * r : w.z0 + r + Math.min(u, D) + Math.sin(t) * r, a: (h ? -Math.PI / 2 : Math.PI / 2) - t, amp: q }); };
+  let s = 0, p = 0, i = 0; const ds = tot / M, put = (s, q) => { const h = s >= D + arc, u = h ? s - D - arc : s, g = h ? -1 : 1, t = Math.max(0, u - D) / r; L.push({ s, h, x: w.x - g * r * Math.cos(t), z: h ? w.z1 - r - Math.min(u, D) - Math.sin(t) * r : w.z0 + r + Math.min(u, D) + Math.sin(t) * r, a: (h ? -Math.PI / 2 : Math.PI / 2) - t, amp: q }); };
   while (L.length < WLOOP) { const q = slow(s + ds / 2) * k, dp = ds / (q * S) / N; while (L.length < WLOOP && L.length / WLOOP <= p + dp) put(s + ds * (L.length / WLOOP - p) / dp, q); p += dp; s = Math.min(tot - 1e-6, s + ds); if (++i > M * 2) put(tot - 1e-6, q); }
-  return { L, N, per: N * (F.ad ? 1.5 : 1.3) };
+  // où il s'arrête, des deux côtés : hors de la piste, presque tourné vers elle, à l'instant de la foulée où ses pieds sont côte à côte
+  const n2 = F.l.length, gap = g => { const q = g % 1 * n2, a = Math.floor(q) % n2, b = (a + 1) % n2, m = q - Math.floor(q), f = T => T[a][0] + (T[b][0] - T[a][0]) * m; return Math.abs(f(F.l) - f(F.r)); };
+  const G = [0, .5].map(h => { let g0 = h, e = 1e9; for (let g = h; g < h + .5; g += 1 / 96) if (gap(g) < e) { e = gap(g); g0 = g; } return g0; });
+  const stop = h => { let u = 0, e = 1e9; for (let m = 0; m < N; m++) for (const g of G) { const v = (m + g) / N % 1, q = L[Math.floor(v * WLOOP) % WLOOP], d = Math.abs((q.s - (h ? D + arc : 0) - D) / arc - .6); if (q.h === h && d < e) { e = d; u = v; } } return u; };
+  return { L, N, per: N * (F.ad ? 1.5 : 1.3), uA: stop(false), uB: stop(true) };
 }
+/* Un passant traverse, puis attend longtemps au bord avant de revenir : une traversée toutes les CROSS secondes. Quand ils sont deux sur un circuit, c'est chacun son tour. */
+const CROSS = 34, CROSS0 = 15, EASE_W = .9;
 /* Place prise par un passant, bras compris : de chaque côté de son chemin, et au-delà des points de demi-tour. */
 function reachOf(w) { const F = FOLK[w.who]; return { x: walkR(F) + F.rx * F.k, z: Math.max(F.rz * F.k - walkR(F), F.rx * F.k * .8) }; }
 const WK = { x: 0, z: 0, a: 0, g: 0, amp: 1, feet: [{ x: 0, z: 0, h: 0 }, { x: 0, z: 0, h: 0 }] };
 /* Où est le passant w à l'instant t, et où sont ses pieds ? */
 function walkerAt(w, t) {
-  const F = FOLK[w.who], o = w.loop || (w.loop = walkLoop(w)), k = F.k, u = ((t / o.per + w.ph) % 1 + 1) % 1, e = u * WLOOP, i0 = Math.floor(e) % WLOOP, A = o.L[i0], B = o.L[(i0 + 1) % WLOOP], m = e - Math.floor(e);
-  WK.x = A.x + (B.x - A.x) * m; WK.z = A.z + (B.z - A.z) * m; WK.a = A.a + wrapPi(B.a - A.a) * m; WK.amp = A.amp + (B.amp - A.amp) * m; WK.g = u * o.N % 1;
+  const F = FOLK[w.who], o = w.loop || (w.loop = walkLoop(w)), k = F.k; let q0 = ((t - CROSS0 - CROSS * (w.k || 0) / 2) / CROSS % 2 + 2) % 2; const back = q0 >= 1, from = back ? o.uA : o.uB, len = (((back ? o.uB : o.uA) - from) % 1 + 1) % 1 * o.per, tm = (q0 % 1) * CROSS, end = len + EASE_W;
+  let rest = 0, d = len; if (tm < end) { d = tm < EASE_W ? tm * tm / 2 / EASE_W : tm < len ? tm - EASE_W / 2 : len - (end - tm) ** 2 / 2 / EASE_W; const v = clamp(Math.min(tm, end - tm) / EASE_W, 0, 1); rest = 1 - v * v * (3 - 2 * v); } else rest = 1;      // il démarre et s'arrête en douceur
+  const u = (from + d / o.per) % 1, e = u * WLOOP, i0 = Math.floor(e) % WLOOP, A = o.L[i0], B = o.L[(i0 + 1) % WLOOP], m = e - Math.floor(e);
+  WK.x = A.x + (B.x - A.x) * m; WK.z = A.z + (B.z - A.z) * m; WK.a = A.a + wrapPi(B.a - A.a) * m; WK.amp = (A.amp + (B.amp - A.amp) * m) * (1 - rest); WK.g = u * o.N % 1;
   const n = F.l.length, ca = Math.cos(WK.a), sa = Math.sin(WK.a), q = WK.g * n, i = Math.floor(q) % n, j = (i + 1) % n, f = q - Math.floor(q);
   for (let s = 0; s < 2; s++) { const T = s ? F.r : F.l, fo = (T[i][0] + (T[j][0] - T[i][0]) * f) * k * WK.amp, si = (s ? F.x : -F.x) * k, H = WK.feet[s]; H.x = WK.x + ca * fo - sa * si; H.z = WK.z + sa * fo + ca * si; H.h = (T[i][1] + (T[j][1] - T[i][1]) * f) * k * WK.amp; }
   return WK;
@@ -67,16 +75,15 @@ function stepLife(dt) {
     }
   }
 }
-/* Un joueur a foncé dans un pigeon : la volée donne du boost, puis se venge. Plus il en a dérangé, plus il prend de crottes sur l'écran. */
+/* Un joueur a foncé dans un pigeon : la volée donne du boost, puis se venge de temps en temps : une crotte sur l'écran, deux si on en a vraiment bousculé beaucoup. */
 function scareBirds(c) {
   if (gstate !== 'race' || c.finished) return; const fresh = !(lifeT - (c.birdT === undefined ? -9 : c.birdT) < 6); if (fresh) { c.birdT = lifeT; c.birdN = 0; c.gauge = Math.min(1, c.gauge + .2); say(c, BIRDS[track.index].say); }
-  if (fresh) { c.birdMad = !(lifeT - (c.poopT === undefined ? -99 : c.poopT) < 13); if (c.birdMad) c.poopT = lifeT; }      // les pigeons ne se vengent pas à chaque volée
-  const n = ++c.birdN; if (n > 5 || !c.birdMad) return; if (fresh) for (let k = 0; k < 2; k++) addPoop(c, .55 + k * .4); else addPoop(c, .5 + n * .3 + Math.random() * .2);
+  if (fresh) { c.birdMad = !(lifeT - (c.poopT === undefined ? -99 : c.poopT) < 28); if (c.birdMad) c.poopT = lifeT; }      // une vengeance toutes les 28 secondes au plus
+  const n = ++c.birdN; if (c.birdMad && (n === 1 || n === 5)) addPoop(c, n === 1 ? .6 : 1);
 }
-/* Une crotte sur l'écran : wait = délai avant l'impact, x et y = endroit (part de l'écran), s = taille, v = dessin, t = temps depuis l'impact. */
+/* Une crotte sur l'écran : wait = délai avant l'impact, x et y = endroit (part de l'écran), s = taille, v = image, t = temps depuis l'impact. Elle tombe sur un côté : la route reste visible au milieu. */
 function addPoop(c, wait) {
-  let x = .5, y = .4, far = -1; for (let k = 0; k < 6; k++) { const X = .14 + Math.random() * .72, Y = .16 + Math.random() * .42, q = Math.min(1, ...c.poops.map(p => Math.hypot(p.x - X, (p.y - Y) * 1.4))); if (q > far) { far = q; x = X; y = Y; } }      // elles ne tombent pas toutes au même endroit
-  c.poops.push({ wait, x, y, s: .8 + Math.random() * .45, v: Math.floor(Math.random() * 4), rot: rnd(1), t: 0, end: 2.9 + Math.random() * .6 });
+  const o = c.poops[c.poops.length - 1], left = o ? o.x > .5 : Math.random() < .5; c.poops.push({ wait, x: left ? .15 + Math.random() * .12 : .73 + Math.random() * .12, y: .2 + Math.random() * .26, s: .85 + Math.random() * .3, v: Math.floor(Math.random() * 4), rot: rnd(.35), t: 0, end: 2 + Math.random() * .4 });
 }
 function stepPoops(c, dt) {
   for (const p of c.poops) {
@@ -105,10 +112,13 @@ function lifeCar(c, dt) {
       const nx = -OV.nx, nz = -OV.nz, dd = OV.d, d = Math.min(dd, c.air ? 8 : 12), px = OV.px, pz = OV.pz; c.x += nx * d; c.z += nz * d; BA.x = c.x; BA.z = c.z; touched = true;
       if (c.wallCd > 0 || trackHit(tr, c.x, c.z, c.prog, c.gy).m > -52) { const g = (c.x - W.x) * tr.tx[c.prog] + (c.z - W.z) * tr.tz[c.prog] < 0 ? -1 : 1, q = 420 * dt * g; c.x += tr.tx[c.prog] * q; c.z += tr.tz[c.prog] * q; BA.x = c.x; BA.z = c.z;
         if (dd > 7 && !(N.kick > lifeT - 1 && N.kick <= lifeT)) { N.kick = lifeT; const v0 = (c.vx * tr.tx[c.prog] + c.vz * tr.tz[c.prog]) * g; toss(c, tr.tx[c.prog] * g, tr.tz[c.prog] * g, clamp(330 - v0, 0, 330), 210); puff(c.x, c.y + 14, c.z, 0xffffff, 6, 140, 4, .3, 120, 400); } }   // coincée entre un pied et le bord : un petit coup de pied la fait sauter plus loin
-      const v = bounceOff(c, nx, nz, px, pz);
-      if (v > 120 && N.hit <= 0) { puff(px, 20, pz, 0xffffff, 5, 130, 3, .3, 110, 500); c.cleanT = 0; if (v > 230) { say(c, 'ouch'); damageCar(c, 2 + v * .012, px, pz); } if (c.human) { sfx.ouch(!!sh.ad); shake = Math.max(shake, .14); } N.hit = 1.2; }
+      // la voiture ne rebondit pas en arrière : un petit bond de côté, dans le dos du passant s'il y a la place, puis elle repart avec presque tout son élan
+      const v = Math.max(0, -(c.vx * nx + c.vz * nz)), tx = tr.tx[c.prog], tz = tr.tz[c.prog]; if (N.hit <= 0) { const g = -Math.cos(W.a) * tz + Math.sin(W.a) * tx > 0 ? -1 : 1, free = k => trackHit(tr, F.x - tz * k * 110, F.z + tx * k * 110, c.prog, c.gy).m < -34; N.go = free(g) || !free(-g) ? g : -g; N.v = clamp(Math.hypot(c.vx, c.vz), 120, 620); if (v > 90 && !c.air) { c.vy = Math.max(c.vy, 170); c.y += 1; c.air = c.jumped = true; c.airT = 0; } }
+      c.vx += nx * v; c.vz += nz * v; N.slide = .16; { const l = -c.vx * tz + c.vz * tx, q = N.go * Math.max(N.go * l, 340) - l; c.vx -= tz * q; c.vz += tx * q; }
+      if (v > 120 && N.hit <= 0) { puff(px, 20, pz, 0xffffff, 5, 130, 3, .3, 110, 500); c.cleanT = 0; if (v > 230) { say(c, 'ouch'); damageCar(c, 1.5 + v * .008, px, pz); } if (c.human) { sfx.ouch(!!sh.ad); shake = Math.max(shake, .14); } N.hit = 1.2; }
     }
     if (touched) N.hit = Math.max(N.hit, 1.2);
+    if (!touched && N.slide > 0 && (N.slide -= dt) <= 0 && N.hit > 0) { const tx = tr.tx[c.prog], tz = tr.tz[c.prog], f = Math.cos(c.a) * tx + Math.sin(c.a) * tz < 0 ? -1 : 1, l = (-c.vx * tz + c.vz * tx) * .25, u = f * Math.max(f * (c.vx * tx + c.vz * tz), N.v * .8); c.vx = tx * u - tz * l; c.vz = tz * u + tx * l; }      // la voie est libre : elle retrouve son élan
     // frôler un passant sans le toucher remplit la jauge ; passer entre ses jambes déclenche un turbo
     const A = W.feet[0], B = W.feet[1], ex = B.x - A.x, ez = B.z - A.z, el = Math.hypot(ex, ez), side = Math.sign((c.x - A.x) * ez - (c.z - A.z) * ex), al = ((c.x - A.x) * ex + (c.z - A.z) * ez) / (el || 1), close = Math.hypot(c.x - W.x, c.z - W.z) < 150;
     if (close && N.side && side !== N.side && al > 0 && al < el && el > 90) N.between = true; N.side = side;
@@ -147,11 +157,11 @@ function walkerNear(x, z) {
   return track.walkers.some(w => { const R = reachOf(w); if (Math.abs(x - w.x) > R.x + HAND_R) return false; for (let t = 0; t <= 2.1; t += .35) if (Math.abs(walkerAt(w, lifeT + t).z - z) < R.z + HAND_R) return true; return false; });
 }
 /* À cheval sur un tremplin, ou si près que le pouce de la main le toucherait ? */
-function rampNear(tr, x, z) { return tr.ramps.some(r => { const dx = x - r.x, dz = z - r.z, u = dx * r.ca + dz * r.sa; return u > -70 && u < r.len + 70 && Math.abs(-dx * r.sa + dz * r.ca) < r.w / 2 + 78; }); }
+function rampNear(tr, x, z) { return tr.humps.some(b => Math.hypot(x - b.x, z - b.z) < b.R + 40) || tr.ramps.some(r => { const dx = x - r.x, dz = z - r.z, u = dx * r.ca + dz * r.sa; return u > -70 && u < r.len + 70 && Math.abs(-dx * r.sa + dz * r.ca) < r.w / 2 + 78; }); }
 function respawnSpot(c, far) {
   const tr = track, N = tr.N; let j = c.prog, x = c.x, z = c.z, base = far || 0;
   if (tr.arena) {                                // dans l'arène : l'endroit le plus éloigné des autres
-    const Y = tr.LY; let best = -1; for (let k = 0; k < 18; k++) { const t = Math.random() * TAU, f = .35 + Math.random() * .5, X = Y.cx + Math.cos(t) * Y.rx * f, Z = Y.cz + Math.sin(t) * Y.rz * f, d = Math.min(700, ...cars.map(o => o === c || o.dead > 0 && !o.carry ? 1e4 : Math.hypot((o.carry ? o.carry.p1.x : o.x) - X, (o.carry ? o.carry.p1.z : o.z) - Z)), ...tr.bumpers.map(b => (Math.hypot(b.x - X, b.z - Z) - b.r) * 3), ...tr.ramps.map(b => Math.hypot(b.x - X, b.z - Z) * 1.6)) + Math.random(); if (d > best) { best = d; x = X; z = Z; } }
+    const Y = tr.LY; let best = -1; for (let k = 0; k < 18; k++) { const t = Math.random() * TAU, f = .35 + Math.random() * .5, X = Y.cx + Math.cos(t) * Y.rx * f, Z = Y.cz + Math.sin(t) * Y.rz * f, d = Math.min(700, ...cars.map(o => o === c || o.dead > 0 && !o.carry ? 1e4 : Math.hypot((o.carry ? o.carry.p1.x : o.x) - X, (o.carry ? o.carry.p1.z : o.z) - Z)), ...tr.bumpers.map(b => (Math.hypot(b.x - X, b.z - Z) - b.r) * 3), ...tr.humps.map(b => (Math.hypot(b.x - X, b.z - Z) - b.R) * 3)) + Math.random(); if (d > best) { best = d; x = X; z = Z; } }
     j = nearestOn(tr, x, z).i; return { j, x, z, y: 0, a: Math.atan2(Y.cz - z, Y.cx - x) };
   } while (tr.noSpawn && tr.noSpawn[(c.prog - base + N) % N] && base < 400 + (far || 0)) base++;
   // la première place libre : au milieu, sur les côtés, sinon un peu plus en arrière

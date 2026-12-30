@@ -67,7 +67,7 @@ const _pq = new THREE.Quaternion(), _pp = new THREE.Vector3(), _pm = new THREE.M
 function powCamera(V, dt) {
   const K = V.pow; if (!K) return; const cam = V.cam, ez = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
   if (K.cine) {
-    const t = K.t, a = powAngle(K, t), room = powRoom(K, a, K.want * (1 - .1 * t)); K.r += (room - K.r) * (1 - Math.exp(-dt * 9)); const tall = V.w / V.h < 1.2, gx = K.x + Math.cos(a) * K.r, gz = K.z + Math.sin(a) * K.r, fl = track.relief ? floorY(track, gx, gz, K.i, K.gy) : 0, h = Math.max(K.gy, fl) + 44 + 16 * t + Math.max(0, 215 - K.r) * .7;
+    const t = K.t, a = powAngle(K, t), room = powRoom(K, a, K.want * (1 - .1 * t)); K.r += (room - K.r) * (1 - Math.exp(-dt * 9)); const tall = V.w / V.h < 1.2, gx = K.x + Math.cos(a) * K.r, gz = K.z + Math.sin(a) * K.r, fl = floorY(track, gx, gz, K.i, K.gy), h = Math.max(K.gy, fl) + 44 + 16 * t + Math.max(0, 215 - K.r) * .7;
     _pp.set(gx, h, gz); _pt.set(K.x, K.gy + (tall ? 92 : 62), K.z); _pm.lookAt(_pp, _pt, _pu); _pq.setFromRotationMatrix(_pm); if (!calm()) _pq.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -.07 * K.dir));
     const fov = tall ? 62 : 46, b = POW_T - POW_BACK, k = t < b ? ez(t / .2) : 1 - ez((t - b) / (POW_BACK * .8)); K.k = k;
     if (t < b) { K.from.p.lerp(_pp, 0); cam.position.copy(K.from.p).lerp(_pp, k); cam.quaternion.copy(K.from.q).slerp(_pq, k); cam.fov = K.from.f + (fov - K.from.f) * k; }
@@ -84,7 +84,7 @@ function powLetters(V, K, dt) {
     const D = 230, H = Math.tan(cam.fov * Math.PI / 360) * D * 2, W = H * V.w / V.h, s = Math.min(W * .74 / K.wide, H * (tall ? .13 : .2)) * (1 + out * 1.4); cam.updateMatrixWorld(); g.position.set(0, H * (tall ? .13 : .1), -D).applyMatrix4(cam.matrixWorld); g.quaternion.copy(cam.quaternion); g.rotateZ(.06); g.rotateX(-.06); g.scale.setScalar(s); K.size = s;
   } else {
     const aim = powAngle(K, 1.25), back = 105, D = K.want * .86 + back, H = Math.tan((tall ? 62 : 46) * Math.PI / 360) * D * 2, W = H * V.w / V.h, s = Math.min(W * .86 / K.wide, H * .34) * (1 + out * .8); K.size = s;
-    const x = K.x - Math.cos(aim) * back, z = K.z - Math.sin(aim) * back; if (K.y0 === undefined) K.y0 = track.relief ? Math.max(K.gy, groundY(track, x, z, K.i)) : 0; g.position.set(x, K.y0 + (tall ? 112 : 0), z); g.rotation.set(0, Math.PI / 2 - aim, 0); g.scale.setScalar(s);
+    const x = K.x - Math.cos(aim) * back, z = K.z - Math.sin(aim) * back; if (K.y0 === undefined) K.y0 = Math.max(K.gy, groundY(track, x, z, K.i)); g.position.set(x, K.y0 + (tall ? 112 : 0), z); g.rotation.set(0, Math.PI / 2 - aim, 0); g.scale.setScalar(s);
   }
   for (const m of POW.mats) { m.transparent = false; }
   K.L.forEach((q, i) => {

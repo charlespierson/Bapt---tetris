@@ -82,13 +82,13 @@ function resizeWorld(CW, CH, dpr) { renderer.setPixelRatio(dpr); renderer.setSiz
 /* Une trace de pneu : une tache allongée dans le sens de la marche (ang), longue de 2 × len. */
 function skidMark(x, z, r, hex, ang, len, y, pitch, roll) { const i = skidN++ % MAXSKID; _e.set(roll || 0, -(ang || 0), pitch || 0, 'YZX'); skidMesh.setMatrixAt(i, _m.makeRotationFromEuler(_e).scale(_s.set(len || r, 1, r)).setPosition(x, (y || 0) + 1.1, z)); skidMesh.setColorAt(i, _c.set(hex || 0x1e1610)); skidMesh.instanceMatrix.needsUpdate = true; skidMesh.instanceColor.needsUpdate = true; }
 function scorchMark(x, z, r, hex, y, near) {
-  const i = scorchN++ % MAXSCORCH; _q.set(0, 0, 0, 1); if (track.relief && y > 1) { y = groundY(track, x, z, near === undefined ? 0 : near); slopeQuat(track, x, z, GP.i, _q); }
+  const i = scorchN++ % MAXSCORCH; _q.set(0, 0, 0, 1); if (y > 1) { y = groundY(track, x, z, near === undefined ? 0 : near); slopeQuat(track, x, z, GP.i, _q); }
   scorchMesh.setMatrixAt(i, _m.compose(_p.set(x, (y || 0) + 1.3, z), _q, _s.set(r, 1, r))); scorchMesh.setColorAt(i, _c.set(hex || 0x0f0c0a)); scorchMesh.instanceMatrix.needsUpdate = true; scorchMesh.instanceColor.needsUpdate = true;
 }
 /* Orientation d'un objet posé sur une pente (circuits en relief). */
 const _up = new THREE.Vector3(0, 1, 0), _nv = new THREE.Vector3();
 function slopeQuat(tr, x, z, i, q) { const d = 14, a = groundY(tr, x + d, z, i) - groundY(tr, x - d, z, i), b = groundY(tr, x, z + d, i) - groundY(tr, x, z - d, i); return q.setFromUnitVectors(_up, _nv.set(-a / (2 * d), 1, -b / (2 * d)).normalize()); }
-function layOn(o, tr, x, z, i) { if (tr.relief) o.quaternion.premultiply(slopeQuat(tr, x, z, i, _q)); return o; }
+function layOn(o, tr, x, z, i) { o.quaternion.premultiply(slopeQuat(tr, x, z, i, _q)); return o; }
 
 /* ---------- sillons ----------
    Une carte en relief de la piste, déroulée : en largeur l'écart au milieu, en longueur l'avancée. Chaque roue qui passe creuse un peu le sol et rejette la terre sur les côtés ;
@@ -240,13 +240,14 @@ const PAINT_GLSL = `float film = 0.0, painted = 0.0, glazed = 0.0; vec3 pc = uPa
   if (uSpringK > 0.5) { float yel = (min(tc.r, tc.g) - tc.b) / max(tc.r, 0.001); texelColor.rgb = mix(texelColor.rgb, uSpring * (0.35 + 0.8 * tc.g), smoothstep(0.35, 0.6, yel) * step(tc.r * 0.55, tc.g) * smoothstep(0.1, 0.2, tc.r)); }
   #endif
   // chocs : autour de chaque bosse la peinture est arrachée ; usure : des rayures un peu partout ; boue : elle monte depuis le bas
-  float streak = min(0.999, max(0.0, (grain3(vLp * vec3(0.17, 2.9, 2.9) + 7.3) * 0.62 + grain3(vLp * vec3(0.55, 1.25, 1.25) + 31.7) * 0.38 - 0.5) * 2.2 + 0.5)), hurt = 0.0;
+  // (leur finesse suit la distance : jamais plus fines que deux ou trois pixels, sinon la voiture se couvre de points blancs qui scintillent)
+  float pxl = max(length(dFdx(vLp)), length(dFdy(vLp))), fq = exp2(floor(log2(clamp(0.16 / max(pxl, 0.001), 0.13, 1.0)) + 0.5)), raw = (grain3(vLp * vec3(0.17, 2.9, 2.9) * fq + 7.3) * 0.62 + grain3(vLp * vec3(0.55, 1.25, 1.25) * fq + 31.7) * 0.38 - 0.5) * 2.2 + 0.5, streak = clamp(raw, 0.0, 0.999), hurt = 0.0;
   #ifndef NODENT
   for (int i = 0; i < 7; i++) { if (i >= uN) break; if (uD[i].w > 0.0) hurt = max(hurt, smoothstep(DENT_R * 1.05, DENT_R * 0.2, distance(vLp, uD[i].xyz) + (streak - 0.5) * 9.0) * min(1.0, 0.35 + uD[i].w / 7.0)); }
 #endif
-  hurt = max(hurt, step(1.0 - uWear.x * 0.2, streak) * 0.75);
+  float lim = 1.2 - uWear.x * 0.42; hurt = max(hurt, smoothstep(lim - 0.05, lim + 0.05, raw) * step(0.004, uWear.x) * 0.75 * smoothstep(4.0, 1.4, pxl));
   texelColor.rgb = mix(texelColor.rgb, vec3(0.13, 0.12, 0.12), smoothstep(0.2, 0.75, hurt) * 0.6);
-  texelColor.rgb = mix(texelColor.rgb, vec3(0.62, 0.62, 0.64) * (0.7 + 0.4 * streak), step(0.62, hurt * (0.5 + 0.75 * streak)) * 0.9);
+  texelColor.rgb = mix(texelColor.rgb, vec3(0.62, 0.62, 0.64) * (0.7 + 0.4 * streak), smoothstep(0.56, 0.68, hurt * (0.5 + 0.75 * streak)) * 0.9);
   // poussière du terrain : un voile qui ternit la peinture, plus épais vers le bas et dans les creux
   float gr = grain3(vLp * 0.16) * 0.6 + grain3(vLp * 0.71) * 0.4; film = uDust.a * (0.22 + 1.0 * smoothstep(32.0, 5.0, vLp.y)) * smoothstep(0.22, 0.8, gr);
   texelColor.rgb = mix(texelColor.rgb, uDust.rgb, film);
@@ -336,11 +337,11 @@ function syncCar(c, dt, time) {
   v.root.position.set(c.x, c.y + c.sus, c.z); v.ring.position.set(c.x, c.gy + 1.6, c.z); v.ring.scale.setScalar(c.human ? 1.12 : .92); v.ring.visible = !dead && !v.model;
   const sp = Math.hypot(c.vx, c.vz); let pitch = 0, roll = 0, lean = 0, squat = 0;
   if (c.air) pitch = Math.max(-.6, Math.min(.6, Math.atan2(c.vy, sp + 140) * .9));
-  else if (c.ramp || (c.onDeck && !track.relief)) pitch = c.rampA;
-  else if (track.relief && !dead) { pitch = c.pitchG || 0; roll = c.rollG || 0; squat = c.boost > 0 ? .05 : 0; lean = -c.steerV * Math.min(1, sp / 380) * .11 - clamp(c.slipS || 0, -1, 1) * -.1; }
+  else if (c.ramp) pitch = c.rampA;
+  else if (!dead) { pitch = c.pitchG || 0; roll = c.rollG || 0; squat = c.boost > 0 ? .05 : 0; lean = -c.steerV * Math.min(1, sp / 380) * .11 - clamp(c.slipS || 0, -1, 1) * -.1; }
   else { squat = c.boost > 0 ? .05 : 0; lean = -c.steerV * Math.min(1, sp / 380) * .11 - clamp(c.slipS || 0, -1, 1) * -.1; }
   if (c.wheelOff >= 0 && !c.air && !c.loop) { roll += c.wheelOff % 2 ? .09 : -.09; pitch += c.wheelOff < 2 ? -.07 : .07; }   // il manque une roue : la voiture s'affaisse de ce côté
-  const fit = c.ramp || c.onDeck || (track.relief && !c.air) ? 45 : track.relief ? 5 : 12; c.pitchV += (pitch - c.pitchV) * Math.min(1, dt * fit); c.rollV += (roll - c.rollV) * Math.min(1, dt * (track.relief && !c.air ? 45 : 10));
+  const fit = c.ramp || c.onDeck || !c.air ? 45 : 5; c.pitchV += (pitch - c.pitchV) * Math.min(1, dt * fit); c.rollV += (roll - c.rollV) * Math.min(1, dt * (!c.air ? 45 : 10));
   if (c.loop) {                                   // dans le looping : les quatre roues sont posées sur la bande
     const l = c.loop; loopPose(l.L, l.th, (l.w0 || 0) * Math.max(0, 1 - Math.max(0, l.th) / 1.2), _lp); v.root.position.set(_lp.x, _lp.y, _lp.z);
     _s.set(_lp.fx, _lp.fy, _lp.fz); _p.set(_lp.ux, _lp.uy, _lp.uz); _m.makeBasis(_s, _p, new THREE.Vector3().crossVectors(_s, _p)); v.root.quaternion.setFromRotationMatrix(_m);
@@ -691,7 +692,7 @@ function updateWorldFx(dt, time, tr) {
   for (const d of debris) {
     const o = d.o; d.age += dt;
     // une voiture qui passe pousse les débris au lieu de les traverser (sauf ceux qu'elle vient juste de perdre)
-    const hs = o.position.y; let g0 = 0; if (tr.relief) { if (d.near < 0) d.near = nearestOn(tr, o.position.x, o.position.z, o.position.y).i; g0 = floorY(tr, o.position.x, o.position.z, d.near, o.position.y); d.near = GP.i; } else if (tr.decks.length) g0 = deckY(tr, o.position.x, o.position.z, o.position.y);
+    const hs = o.position.y; if (d.near < 0) d.near = nearestOn(tr, o.position.x, o.position.z, o.position.y).i; const g0 = floorY(tr, o.position.x, o.position.z, d.near, o.position.y); if (tr.relief) d.near = GP.i;
     if (d.age > .7 && hs - g0 < 30) for (const c of cars) {
       if (c.dead > 0 || c.loop || Math.abs(c.y - o.position.y) > 34 || Math.abs(o.position.x - c.x) + Math.abs(o.position.z - c.z) > 140 || carDist(c, o.position.x, o.position.z) > d.rad * .8) continue;
       const s = Math.hypot(c.vx, c.vz); o.position.x = OV.px + OV.nx * d.rad * .82; o.position.z = OV.pz + OV.nz * d.rad * .82;
@@ -755,7 +756,10 @@ function placeCamera(V, c, mode, dt, snap) {
       const s = st.p < 0 ? st.p * .95 : st.p * .55; let px = st.x - ca * dist, pz = st.z - sa * dist, py = st.y + h - s * dist;
       const fl = floorY(track, px, pz, c.prog, c.y); st.f = snap || !(st.f > fl) ? fl : fl + (st.f - fl) * Math.exp(-dt * 5); py = Math.max(py, st.f + 52);     // jamais sous le tablier, même quand la voiture en tombe
       cam.position.set(px, py, pz); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead);
-    } else { cam.position.set(st.x - ca * dist, h + cy, st.z - sa * dist); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + cy, st.z + sa * ahead); }
+    } else {
+      // une colonne passe entre la caméra et la voiture : la caméra se rapproche vite, puis reprend doucement sa distance
+      let D = dist; for (const b of track.bumpers) { const bx = st.x - b.x, bz = st.z - b.z, u = bx * ca + bz * sa, l = Math.abs(bz * ca - bx * sa); if (u > 0 && u < dist + b.r + 20 && l < b.r + 24) D = Math.min(D, u - b.r - 22); }
+      D = Math.max(D, 112); st.d = snap || st.d === undefined ? D : st.d + (D - st.d) * (1 - Math.exp(-dt * (D < st.d ? 13 : 2.6))); const back = Math.min(dist, st.d), px = st.x - ca * back, pz = st.z - sa * back, fl = groundY(track, px, pz, c.prog); st.f = snap || st.f === undefined ? fl : st.f + (fl - st.f) * (1 - Math.exp(-dt * 6)); cam.position.set(px, Math.max(h + cy, st.f + 62), pz); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + cy, st.z + sa * ahead); }
   }
   if (mode !== 'top' && c.dead <= 0 && !c.air) { const j = (c.boost > 0 ? .0016 : 0) + .0022 * c.off * Math.min(1, sp / 300) + .0009 * (st.k || 0); if (j > 0) { cam.rotateX(j * Math.sin(simTime * 71)); cam.rotateZ(j * Math.sin(simTime * 53 + 1)); } }
   if (V.flip) cam.rotateZ(Math.PI);
