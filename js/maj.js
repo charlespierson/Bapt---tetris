@@ -2,7 +2,7 @@
 /* Les mises à jour de l'appli Android : au lancement, pendant l'animation d'attente, le jeu regarde sur GitHub s'il existe une version plus récente.
    Si oui, l'appli ne télécharge que les fichiers qui ont changé, puis repart toute seule avec la nouvelle version (le travail est fait par MajPlugin.java et MiseAJour.java).
    Pas de réseau, réponse trop lente, téléchargement raté : on joue tout de suite avec la version qu'on a. Sur le web, rien à faire : la page est toujours à jour. */
-const MAJ = { P: null, v: 0, apk: 0, at: 0, state: '', k: 0, mo: 0, free: null, patience: 5000, ticks: 0 };      // state : '' | cherche | charge | prete | appli | ok | rate
+const MAJ = { P: null, v: 0, apk: 0, at: 0, state: '', k: 0, mo: 0, free: null, late: 0, up: false, skip: false, ticks: 0 };      // state : '' | cherche | charge | prete | appli | ok | rate
 const MAJ_TXT = {
   fr: { load: 'Mise à jour du jeu…', end: 'C\'est prêt, on repart !', skip: 'Jouer sans attendre', version: 'Version', ask: 'Chercher une mise à jour', cherche: 'Je regarde…', ok: 'Le jeu est à jour', rate: 'Pas de réponse. Réessayer', prete: 'Relancer avec la nouvelle version', appli: 'Installer la nouvelle appli', mo: 'Mo', b1: 'Nouvelle version prête', s1: 'Touche ici pour relancer le jeu', b2: 'Nouvelle appli à installer', s2: 'Touche ici pour la télécharger', done: 'Le jeu a été mis à jour' },
   en: { load: 'Updating the game…', end: 'Ready, here we go!', skip: 'Play without waiting', version: 'Version', ask: 'Check for updates', cherche: 'Checking…', ok: 'The game is up to date', rate: 'No answer. Try again', prete: 'Restart with the new version', appli: 'Install the new app', mo: 'MB', b1: 'New version ready', s1: 'Tap here to restart the game', b2: 'New app to install', s2: 'Tap here to download it', done: 'The game has been updated' },
@@ -28,19 +28,20 @@ async function majCheck(asked) {
   M.at = Date.now(); say('cherche');
   try {
     const r = await M.P.verifier({ force: !!asked }); if (!r.nouvelle) return say(asked ? 'ok' : ''); if (r.appli) return say('appli');
-    M.k = M.mo = 0; if (M.free) { clearTimeout(M.late); majCurtain(true); } say('charge');
-    M.mo = (await M.P.preparer()).octets / 1048576; majPaint(); await M.P.telecharger(); M.k = 1; say('prete'); if (M.free && WAIT.maj) { await M.P.appliquer(); setTimeout(majFree, 8000); }      // la page se recharge : la suite se passe dans la nouvelle version
+    M.k = M.mo = 0; if (M.free) { clearInterval(M.late); majCurtain(true); } say('charge');
+    M.mo = (await M.P.preparer()).octets / 1048576; majPaint(); await M.P.telecharger(); M.k = 1; say('prete'); if (WAIT.on && !M.up && !M.skip) { await M.P.appliquer(); setTimeout(majFree, 8000); }      // au lancement : la page se recharge, la suite se passe dans la nouvelle version. Sinon, une plaque le propose à l'accueil
   } catch (e) { say(asked || M.state === 'prete' ? 'rate' : ''); majFree(); }
 }
 function majStart() {
   const M = MAJ, C = window.Capacitor; if (!C || !C.Plugins || !C.Plugins.Maj || !C.isNativePlatform()) return; const P = M.P = C.Plugins.Maj;
-  M.free = hold(); M.late = setTimeout(majFree, M.patience); document.getElementById('w-skip').onclick = majFree;
+  let n = 0; M.free = hold(); document.getElementById('w-skip').onclick = () => { M.skip = true; majFree(); };
+  M.late = setInterval(() => { if (++n > 50) { clearInterval(M.late); majFree(); } }, 100);      // cinq secondes de patience, sans compter les moments où le téléphone est trop occupé pour lire la réponse
   P.addListener('progres', e => { if (M.state !== 'charge') return; M.k = Math.min(1, e.fait / Math.max(1, e.total)); majPaint(); });
-  P.etat().then(e => { M.v = e.version; M.apk = e.apk; majPaint(); return majCheck(false); }).catch(() => {}).then(() => { if (!WAIT.maj) { clearTimeout(M.late); majFree(); } });
+  P.etat().then(e => { M.v = e.version; M.apk = e.apk; majPaint(); return majCheck(false); }).catch(() => {}).then(() => { if (!WAIT.maj) { clearInterval(M.late); majFree(); } });
   /* Une seconde après le lever du rideau, on confirme à l'appli que cette version démarre bien. Si le rideau ne se lève jamais, retour à la version d'origine. */
   const T0 = setInterval(() => {
     if (document.hidden || M.free) return;
-    if (!WAIT.on) { clearInterval(T0); if (typeof webglOk !== 'undefined' && webglOk) P.confirmer().catch(() => {}); try { const old = +localStorage.getItem('mb-maj'); if (old && M.v > old) toast(majT('done')); if (M.v) localStorage.setItem('mb-maj', M.v); } catch (e) {} }
+    if (!WAIT.on) { M.up = true; clearInterval(T0); if (typeof webglOk !== 'undefined' && webglOk) P.confirmer().catch(() => {}); try { const old = +localStorage.getItem('mb-maj'); if (old && M.v > old) toast(majT('done')); if (M.v) localStorage.setItem('mb-maj', M.v); } catch (e) {} }
     else if (++M.ticks > 75 && M.v > M.apk) { clearInterval(T0); P.abandonner().catch(() => {}); }
   }, 1000);
   /* L'appli est souvent laissée ouverte : on regarde aussi quand on y revient, depuis le menu. */
