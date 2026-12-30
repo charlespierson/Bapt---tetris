@@ -1,0 +1,12 @@
+{
+	"appId": "com.minibolides.app.guimauve",
+	"appName": "Guimauve",
+	"webDir": "www",
+	"backgroundColor": "#ffb3cb",
+	"plugins": {
+		"SystemBars": {
+			"hidden": true,
+			"initialViewportFitValueHint": "cover"
+		}
+	}
+}

@@ -1,0 +1,6 @@
+Police embarquée avec le jeu, pour que le titre s'affiche pareil sans réseau.
+Fichier repris tel quel de Google Fonts (sous-ensemble « latin »).
+
+cherrybombone-latin.woff2 — Cherry Bomb One
+  Copyright 2019 The Cherry Bomb Project Authors (https://github.com/satsuyako/CherryBomb)
+  Licence : SIL Open Font License, version 1.1 — https://scripts.sil.org/OFL

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rose guimauve : fond de la fenêtre, de l'écran de démarrage et secours de l'icône. -->
+    <color name="game_background">#FFB3CB</color>
+    <color name="ic_launcher_background">#FFB3CB</color>
+</resources>

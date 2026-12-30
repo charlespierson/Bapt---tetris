@@ -2,8 +2,9 @@
 // le dossier que Capacitor embarque dans l'application Android.
 // Aucune dépendance : uniquement les modules intégrés de Node.
 //
-// Sans argument : Mini Bolides. Avec « tissou » (node scripts/build-web.mjs tissou) :
-// le dossier tissou/ tout entier, pour l'application « Tissou la petite araignée ».
+// Sans argument : Mini Bolides. Avec le nom d'un des petits jeux (node scripts/build-web.mjs tissou,
+// ou guimauve) : son dossier tout entier, pour l'application « Tissou la petite araignée »
+// ou « Le Pays de Guimauve ».
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,15 +12,20 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'www');
 
-if (process.argv[2] === 'tissou') {
-  const src = join(root, 'tissou');
+const game = process.argv[2];
+if (game) {
+  if (!['tissou', 'guimauve'].includes(game)) {
+    console.error(`build:web — jeu inconnu : ${game} (attendu : tissou ou guimauve).`);
+    process.exit(1);
+  }
+  const src = join(root, game);
   if (!existsSync(join(src, 'index.html'))) {
-    console.error('build:web — tissou/index.html introuvable.');
+    console.error(`build:web — ${game}/index.html introuvable.`);
     process.exit(1);
   }
   rmSync(out, { recursive: true, force: true });
   cpSync(src, out, { recursive: true });
-  console.log('build:web — tissou/ copié dans www/');
+  console.log(`build:web — ${game}/ copié dans www/`);
   process.exit(0);
 }
 

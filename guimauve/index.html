@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Le Pays de Guimauve</title>
+<meta name="claude:search" content="Le Pays de Guimauve est un jeu tout doux pour les petits à partir de 4 ans, à jouer au doigt, par exemple en voiture. Avec Praline la petite licorne, on visite un pays imaginaire : on retrouve les cadeaux du Père Noël dans la neige, les bijoux de la reine Rose dans les fleurs, on donne le goûter aux animaux, on joue à cache-cache et on réveille les étoiles de la reine Lune, puis on fait la fête au château. Rien à lire, rien à rater : des dessins de doudous cousus aux couleurs pastel, une voix qui raconte et une main qui montre où toucher.">
+<style>
+/* Police du titre embarquée (voir fonts/LISEZMOI.txt) : le jeu s'affiche pareil sans réseau, en voiture comme à la maison. */
+@font-face{font-family:"Cherry Bomb One";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/cherrybombone-latin.woff2) format("woff2")}
+:root{
+  /* Un monde de doudous cousus : pastels de guimauve, contour prune, points de couture clairs. Tout le jeu est dessiné sur le canevas, plein écran. */
+  --plum:#5a2d5c; --cream:#fff6ea; --berry:#ff7fa8; --rose:#ffb3cb; --mint:#9fe3c4; --lilac:#c7a9f5;
+  --display:"Cherry Bomb One","Baloo 2","Trebuchet MS",system-ui,sans-serif;
+  color-scheme:light;
+}
+html,body{height:100%;margin:0}
+body{background:var(--rose);color:var(--plum);font-family:var(--display);overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#probe{position:fixed;inset:0;visibility:hidden;pointer-events:none;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+</style>
+</head>
+<body>
+<h1 class="sr">Le Pays de Guimauve</h1>
+<p class="sr">Jeu pour les petits. On touche l'écran pour aider le Père Noël, les reines et les animaux. Au clavier : les flèches choisissent, Entrée touche, Échap revient à la carte.</p>
+<canvas id="game" tabindex="0" role="application" aria-label="Le Pays de Guimauve, jeu à toucher"></canvas>
+<div id="probe"></div>
+<script src="js/audio.js"></script>
+<script src="js/art.js"></script>
+<script src="js/scenes.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
