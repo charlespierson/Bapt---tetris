@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - ccr-0fd87fdf-dkck3h
       - claude/blissful-cannon-p9ukx4
     paths:
       - 'monde/**'
