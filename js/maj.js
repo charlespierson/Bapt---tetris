@@ -38,10 +38,10 @@ function majStart() {
   M.late = setInterval(() => { if (++n > 50) { clearInterval(M.late); majFree(); } }, 100);      // cinq secondes de patience, sans compter les moments où le téléphone est trop occupé pour lire la réponse
   P.addListener('progres', e => { if (M.state !== 'charge') return; M.k = Math.min(1, e.fait / Math.max(1, e.total)); majPaint(); });
   P.etat().then(e => { M.v = e.version; M.apk = e.apk; majPaint(); return majCheck(false); }).catch(() => {}).then(() => { if (!WAIT.maj) { clearInterval(M.late); majFree(); } });
-  /* Une seconde après le lever du rideau, on confirme à l'appli que cette version démarre bien. Si le rideau ne se lève jamais, retour à la version d'origine. */
+  /* Une seconde après le lever du rideau, on confirme à l'appli que cette version démarre bien (un téléphone sans 3D n'y est pour rien). Si le rideau ne se lève jamais, retour à la version d'origine. */
   const T0 = setInterval(() => {
     if (document.hidden || M.free) return;
-    if (!WAIT.on) { M.up = true; clearInterval(T0); if (typeof webglOk !== 'undefined' && webglOk) P.confirmer().catch(() => {}); try { const old = +localStorage.getItem('mb-maj'); if (old && M.v > old) toast(majT('done')); if (M.v) localStorage.setItem('mb-maj', M.v); } catch (e) {} }
+    if (!WAIT.on) { M.up = true; clearInterval(T0); if (webglOk || !document.createElement('canvas').getContext('webgl')) P.confirmer().catch(() => {}); try { const old = +localStorage.getItem('mb-maj'); if (old && M.v > old) toast(majT('done')); if (M.v) localStorage.setItem('mb-maj', M.v); } catch (e) {} }
     else if (++M.ticks > 75 && M.v > M.apk) { clearInterval(T0); P.abandonner().catch(() => {}); }
   }, 1000);
   /* L'appli est souvent laissée ouverte : on regarde aussi quand on y revient, depuis le menu. */
