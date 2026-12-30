@@ -12,15 +12,16 @@ function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.ra
 const CALM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 /* ---------- sauvegarde (sur cet appareil seulement) ---------- */
-const save = { stars: {}, open: false, music: true, voice: true, at: 0, met: false };
+const save = { stars: {}, open: false, music: true, voice: true, at: 0, met: false, track: [] };
 try { Object.assign(save, JSON.parse(localStorage.getItem('guimauve.v1') || '{}')); } catch (e) {}
 if (!save.stars || typeof save.stars !== 'object') save.stars = {};
+if (!Array.isArray(save.track)) save.track = [];
 function persist() { try { localStorage.setItem('guimauve.v1', JSON.stringify(save)); } catch (e) {} }
 snd.music = save.music !== false; snd.voice = save.voice !== false;
 
 /* ---------- état ---------- */
 const view = { W: 0, H: 0, dpr: 1, U: 20, bar: 60, wide: true, safe: { t: 0, r: 0, b: 0, l: 0 } };
-const G = { t: 0, gen: 0, name: '', scene: null, idle: 0, trans: null, parts: [], tweens: [], timers: [], focus: -1, prize: null };
+const G = { t: 0, gen: 0, name: '', scene: null, idle: 0, trans: null, parts: [], tweens: [], timers: [], focus: -1, prize: null, owed: null };
 
 /* ---------- animations : minuteries et interpolations, toutes oubliées quand on change de scène ---------- */
 const lin = k => k, easeOut = k => 1 - (1 - k) * (1 - k), easeIO = k => k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
@@ -110,7 +111,7 @@ function hudTargets() {
     if (canSpeak()) a.push({ id: 'voice', x: v.W - v.safe.r - v.bar * 1.38, y, r, tap: () => toggle('voice') });
   } else {
     const hx = v.safe.l + v.bar * .5;
-    a.push({ id: 'home', x: hx, y, r, tap: () => { sfx.tap(); hush(); go('carte', { x: hx, y }); } });
+    a.push({ id: 'home', x: hx, y, r, tap: () => { sfx.tap(); hush(); go('carte', { x: hx, y, data: G.owed ? { won: G.owed } : {} }); } });
     a.push({ id: 'guide', x: v.W - v.safe.r - v.bar * .5, y, r, tap: help });
   }
   return a;
@@ -130,12 +131,33 @@ function tapAt(x, y) {
   if (G.trans || !G.scene) return;
   let best = null, bd = 1;
   for (const T of targets()) {
-    const d = Math.hypot((x - T.x) / ((T.rx || T.r) * 1.1), (y - T.y) / ((T.ry || T.r) * 1.1)) - (T.id ? .5 : 0);   // les boutons de la barre passent devant
+    const d = Math.hypot((x - T.x) / ((T.rx || T.r) * 1.1), (y - T.y) / ((T.ry || T.r) * 1.1)) - (T.id ? .5 : T.pri || 0);   // les boutons de la barre passent devant, et ce qu'une scène met en avant (pri)
     if (d < bd) { bd = d; best = T; }
   }
   if (best) best.tap(); else if (G.scene.tapEmpty) G.scene.tapEmpty(x, y); else { fx.sparkle(x, y, 4); sfx.tap(); }
 }
-canvas.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); if (G.name !== 'titre') startMusic(); tapAt(e.clientX, e.clientY); }, { passive: false });
+/* Toucher, puis glisser : une scène qui le veut (ranger un objet, tracer une route) suit le doigt après le toucher,
+   avec press() avant le toucher, dragMove(x, y) pendant et dragEnd(x, y) quand le doigt se lève. */
+let drag = null;
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault(); initAudio(); if (G.name !== 'titre') startMusic();
+  if (G.scene && G.scene.press) G.scene.press();
+  tapAt(e.clientX, e.clientY);
+  drag = G.scene && G.scene.dragMove && !G.trans && !G.prize ? { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, gen: G.gen } : null;
+  if (drag) try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+}, { passive: false });
+canvas.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (drag.gen !== G.gen || G.trans || G.prize) { drag = null; return; }
+  if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > view.U * .6) drag.on = true;
+  if (drag.on) { G.idle = 0; G.scene.dragMove(e.clientX, e.clientY); }
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  if (d.on && d.gen === G.gen && !G.trans && G.scene.dragEnd) G.scene.dragEnd(e.clientX, e.clientY);
+}
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 /* Au clavier : les flèches ou Tab passent d'une chose à toucher à la suivante, Entrée ou Espace la touche, Échap revient à la carte. */
@@ -149,7 +171,7 @@ addEventListener('keydown', e => {
     e.preventDefault(); G.idle = 0; if (!list.length) return;
     const prev = e.shiftKey || e.key === 'ArrowLeft' || e.key === 'ArrowUp';
     G.focus = G.focus < 0 ? (prev ? list.length - 1 : 0) : mod(G.focus + (prev ? -1 : 1), list.length);
-  } else if (e.key === 'Escape' && G.name !== 'titre' && G.name !== 'carte' && !G.prize) go('carte');
+  } else if (e.key === 'Escape' && G.name !== 'titre' && G.name !== 'carte' && !G.prize) go('carte', { data: G.owed ? { won: G.owed } : {} });
 });
 
 /* ---------- passage d'une scène à l'autre : un rond qui se referme puis se rouvre ---------- */
@@ -159,7 +181,7 @@ function go(name, o) {
   sfx.whoosh();
 }
 function swap(name, data) {
-  G.gen++; G.timers = []; G.tweens = []; G.parts = []; G.prize = null; G.idle = 0; G.focus = -1;
+  G.gen++; G.timers = []; G.tweens = []; G.parts = []; G.prize = null; G.owed = null; G.idle = 0; G.focus = -1;
   G.name = name; G.scene = SCENES[name](data || {}); G.scene.layout(); if (G.scene.start) G.scene.start();
 }
 function stepTrans(dt) {
@@ -176,16 +198,20 @@ function drawTrans(c) {
   if (r > .5) { c.beginPath(); c.arc(T.x, T.y, r, 0, TAU); c.lineWidth = 5; c.strokeStyle = INK; c.stroke(); c.beginPath(); c.arc(T.x, T.y, r + 11, 0, TAU); seam(c, '#fff', 2.6, [8, 9]); }
 }
 
-/* ---------- l'étoile gagnée à la fin d'une aventure ---------- */
-function win(key) {
+/* ---------- l'étoile gagnée à la fin d'une aventure ----------
+   stay : on reste ensuite dans la scène pour continuer à jouer ; l'étoile rejoindra la carte quand on y retournera. */
+function win(key, stay) {
   if (G.prize) return;
   save.stars[key] = true; persist();
-  G.prize = { key, t: 0, s: 0, gone: false };
+  G.prize = { key, stay: !!stay, t: 0, s: 0, gone: false };
   sfx.star(); tw(G.prize, { s: 1 }, .7, back);
   for (let i = 0; i < 3; i++) after(i * .5, () => fx.confetti(22));
   after(4.2, leavePrize);
 }
-function leavePrize() { const P = G.prize; if (!P || P.gone || P.t < .9) return; P.gone = true; go('carte', { data: { won: P.key } }); }
+function leavePrize() {
+  const P = G.prize; if (!P || P.gone || P.t < .9) return; P.gone = true;
+  if (P.stay) { G.prize = null; G.owed = P.key; G.idle = 0; } else go('carte', { data: { won: P.key } });
+}
 function drawPrize(c) {
   const P = G.prize, v = view, R = Math.min(v.W, v.H) * .2;
   c.save(); c.globalAlpha = Math.min(.45, P.t * 1.2); c.fillStyle = '#3b2a6b'; c.fillRect(0, 0, v.W, v.H); c.restore();

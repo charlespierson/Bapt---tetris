@@ -480,6 +480,8 @@ function drawToken(c, kind, i) {
   else if (kind === 'heart') { heartPath(c, 8.5); paint(c, K.berry, 2.4); }
   else if (kind === 'house') { shape(c, [[-10, -1], [0, -10], [10, -1]], '#9a6fd0', 2.4); box(c, -7.5, -1, 15, 10, 2, K.sun, 2.4); }
   else if (kind === 'paw') { oval(c, 0, 3, 6.5, 5.5, '#c48f63', 2.2); for (const p of [[-7, -3], [0, -6.5], [7, -3]]) oval(c, p[0], p[1], 2.8, 3.2, '#c48f63', 2.2); }
+  else if (kind === 'ball') { oval(c, 0, 0, 9, 9, '#ff8fb5', 2.4); starPath(c, 4.6, 2.2, -PI / 2); c.fillStyle = '#fff'; c.fill(); }
+  else if (kind === 'wood') { box(c, -11, -6.5, 22, 13, 4, '#e7b27c', 2.4); c.beginPath(); c.moveTo(-6, 0); c.lineTo(6, 0); seam(c, '#fff', 2, [3, 3.5]); }
   else { starPath(c, 10, 5, -PI / 2); c.lineJoin = 'round'; paint(c, K.sun, 2.4); }
 }
 /* La main qui montre où toucher : le bout du doigt est en (0, 0). k : 0 = levée, 1 = posée. */
@@ -488,4 +490,101 @@ function drawHand(c, k) {
   box(c, -14, 24, 30, 27, 10, '#fff', 3); oval(c, -16, 32, 6, 9.5, '#fff', 3, -.5); box(c, -6.5, 0, 13, 32, 6.5, '#fff', 3);
   box(c, -11, 27, 24, 12, 4, '#fff', 0); box(c, -12, 46, 26, 9, 4, K.berry, 3);
   c.restore();
+}
+
+/* ---------- la chambre à ranger ---------- */
+/* Ce qui traîne par terre, et le meuble où chaque chose se range. */
+const STUFF = { ballon: 'coffre', cube: 'coffre', canard: 'coffre', livre0: 'etagere', livre1: 'etagere', livre2: 'etagere', chaussette: 'panier', tshirt: 'panier', pantalon: 'panier' };
+const STUFF_NAME = { ballon: 'le ballon', cube: 'le cube', canard: 'le petit canard', livre0: 'le livre rose', livre1: 'le livre bleu', livre2: 'le livre vert', chaussette: 'la chaussette', tshirt: 'le tee-shirt', pantalon: 'le pantalon' };
+const BOOK_COLS = ['#ff8fb5', '#7fc4f5', '#8fd9a0'];
+/* Un objet, dessiné autour de (0, 0), une cinquantaine d'unités de large. */
+function drawStuff(c, kind) {
+  if (kind === 'ballon') {
+    oval(c, 0, 0, 22, 22, '#ff8fb5', 3);
+    c.save(); c.beginPath(); c.arc(0, 0, 20.5, 0, TAU); c.clip(); oval(c, -25, 0, 15, 30, K.sun, 0); oval(c, 25, 0, 15, 30, '#8fd0ff', 0); c.restore();
+    oval(c, 0, 0, 22, 22, null, 3);
+    starPath(c, 7.5, 3.6, -PI / 2); c.lineJoin = 'round'; paint(c, '#fff', 2);
+  } else if (kind === 'cube') {
+    box(c, -20, -20, 40, 40, 7, '#8fd0ff', 3); rrPath(c, -14.5, -14.5, 29, 29, 4); seam(c, 'rgba(255,255,255,.9)', 1.8);
+    heartPath(c, 8); paint(c, K.berry, 2.2);
+  } else if (kind === 'canard') {
+    shape(c, [[-18, 6], [-30, -6], [-14, -2]], K.sun, 3);
+    shape(c, [[19, -14], [32, -9], [19, -4]], '#ff9f4a', 2.6);
+    oval(c, -2, 8, 21, 14, K.sun, 3); oval(c, 10, -10, 12.5, 12, K.sun, 3); oval(c, 2, 1, 9, 6, K.sun, 0);
+    c.beginPath(); c.arc(-5, 6, 9, PI * .1, PI * .9); c.lineWidth = 2; c.strokeStyle = 'rgba(90,45,92,.4)'; c.lineCap = 'round'; c.stroke();
+    oval(c, 13, -13, 2.3, 2.8, INK, 0); c.save(); c.globalAlpha = .5; oval(c, 8, -5, 3.5, 2.4, '#ff8fb0', 0); c.restore();
+  } else if (kind.slice(0, 5) === 'livre') {
+    const i = +kind[5];
+    c.save(); c.rotate(-.1);
+    box(c, -14, -19, 33, 41, 4, '#fff', 3); box(c, -19, -23, 34, 42, 4, BOOK_COLS[i], 3);
+    c.beginPath(); c.moveTo(-12, -22); c.lineTo(-12, 18); c.lineWidth = 2; c.strokeStyle = 'rgba(90,45,92,.35)'; c.stroke();
+    c.translate(2, -2);
+    if (i === 0) { heartPath(c, 7.5); paint(c, '#fff', 2); } else if (i === 1) { starPath(c, 8.5, 4, -PI / 2); c.lineJoin = 'round'; paint(c, '#fff', 2); } else { moonPath(c, 9); paint(c, '#fff', 2); }
+    c.restore();
+  } else if (kind === 'chaussette') {
+    const sock = () => { c.beginPath(); c.moveTo(-9, -22); c.lineTo(9, -22); c.lineTo(9, 2); c.quadraticCurveTo(27, 6, 25, 16); c.quadraticCurveTo(22, 25, 8, 23); c.lineTo(-3, 21); c.quadraticCurveTo(-11, 18, -9, 6); c.closePath(); };
+    sock(); paint(c, '#fff', 3);
+    c.save(); sock(); c.clip(); c.fillStyle = '#8fd0ff'; c.fillRect(-12, -12, 24, 5); c.fillRect(-12, -2, 24, 5); oval(c, 22, 18, 9, 9, K.berry, 0); c.restore();
+    sock(); paint(c, null, 3); box(c, -11, -27, 22, 9, 4, K.berry, 3);
+  } else if (kind === 'tshirt') {
+    c.beginPath(); c.moveTo(-8, -20); c.quadraticCurveTo(0, -12, 8, -20); c.lineTo(25, -12); c.lineTo(19, 1); c.lineTo(13, -2); c.lineTo(13, 22); c.lineTo(-13, 22); c.lineTo(-13, -2); c.lineTo(-19, 1); c.lineTo(-25, -12); c.closePath(); paint(c, K.mint, 3);
+    c.beginPath(); c.moveTo(-9, 17); c.lineTo(9, 17); seam(c, 'rgba(255,255,255,.9)', 1.6);
+    c.save(); c.translate(0, 5); starPath(c, 7, 3.4, -PI / 2); c.lineJoin = 'round'; paint(c, '#fff', 2); c.restore();
+  } else {
+    shape(c, [[-15, -20], [15, -20], [19, 22], [4, 22], [0, -2], [-4, 22], [-19, 22]], '#8fb4f0', 3);
+    box(c, -16, -25, 32, 8, 3.5, '#7b9fe0', 3);
+    for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * 9, -15); c.quadraticCurveTo(sx * 13, -9, sx * 15, -8); seam(c, 'rgba(255,255,255,.9)', 1.6, [3, 3]); c.beginPath(); c.moveTo(sx * 6, 17); c.lineTo(sx * 17, 17); seam(c, 'rgba(255,255,255,.9)', 1.6, [3, 3]); }
+  }
+}
+/* Les trois meubles où l'on range, dessinés pieds en (0, 0). inside : ce qu'on y a déjà rangé. */
+const FURN_NAME = { coffre: 'le coffre à jouets', etagere: 'l\'étagère des livres', panier: 'le panier à linge' };
+const FURN_TOP = { coffre: 66, etagere: 76, panier: 66 };   // hauteur de l'endroit où les choses atterrissent
+function drawFurniture(c, kind, t, inside) {
+  if (kind === 'coffre') {
+    shape(c, [[-50, -52], [50, -52], [44, -98], [-44, -98]], '#c9925e', 3);     // le couvercle, ouvert
+    c.beginPath(); c.moveTo(-40, -60); c.lineTo(-36, -90); c.lineTo(36, -90); c.lineTo(40, -60); seam(c, 'rgba(255,255,255,.6)');
+    inside.forEach((k, i) => { c.save(); c.translate(-30 + i * 30, -68); c.rotate((i - 1) * .2); c.scale(.82, .82); drawStuff(c, k); c.restore(); });
+    box(c, -56, -56, 112, 56, 10, '#e7b27c', 3); rrPath(c, -49, -49, 98, 42, 6); seam(c, 'rgba(255,255,255,.85)');
+    c.save(); c.translate(0, -28); starPath(c, 13, 6.5, -PI / 2); c.lineJoin = 'round'; paint(c, K.sun, 2.5); c.restore();
+  } else if (kind === 'etagere') {
+    box(c, -48, -106, 96, 106, 9, '#e7b27c', 3);
+    box(c, -39, -97, 78, 40, 4, '#b9825a', 2.5); box(c, -39, -50, 78, 42, 4, '#b9825a', 2.5);
+    [[-34, 10, 30, '#c7a9f5'], [-23, 10, 34, '#ffc27a'], [-12, 9, 26, '#fff6ea']].forEach(b => box(c, b[0], -8 - b[2], b[1], b[2], 2, b[3], 2.2));   // les livres déjà en place, en bas
+    box(c, 8, -27, 24, 19, 4, K.mint, 2.2); c.save(); c.translate(20, -17); heartPath(c, 5); paint(c, '#fff', 1.6); c.restore();
+    inside.forEach((k, i) => { const x = -33 + i * 18; box(c, x, -91, 15, 34, 2.5, BOOK_COLS[+k[5]], 2.5); box(c, x + 3.5, -84, 8, 5, 1.5, '#fff', 0); });  // ceux qu'on range, en haut
+    c.beginPath(); c.moveTo(-38, -101.5); c.lineTo(38, -101.5); seam(c, 'rgba(255,255,255,.8)');
+  } else {
+    inside.forEach((k, i) => { c.save(); c.translate(-22 + i * 22, -66); c.rotate((i - 1) * .3); c.scale(.8, .8); drawStuff(c, k); c.restore(); });
+    const body = [[-42, -56], [42, -56], [33, 0], [-33, 0]];
+    shape(c, body, '#f3cf8f', 3);
+    c.save(); c.beginPath(); body.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.clip();   // le tressage
+    c.strokeStyle = 'rgba(176,122,60,.5)'; c.lineWidth = 2;
+    for (let x = -90; x < 70; x += 14) { c.beginPath(); c.moveTo(x, -56); c.lineTo(x + 40, 0); c.stroke(); c.beginPath(); c.moveTo(x + 40, -56); c.lineTo(x, 0); c.stroke(); }
+    c.restore(); shape(c, body, null, 3);
+    box(c, -46, -64, 92, 13, 6.5, '#e3b267', 3); c.beginPath(); c.moveTo(-36, -57.5); c.lineTo(36, -57.5); seam(c, 'rgba(255,255,255,.8)');
+  }
+}
+/* Le lit, vu de côté, pieds en (0, 0) : la tête de lit est à gauche. */
+function drawBed(c) {
+  box(c, -96, -96, 20, 96, 9, '#e7b27c', 3); box(c, 76, -60, 18, 60, 8, '#e7b27c', 3);
+  box(c, -82, -30, 164, 16, 6, '#d49a63', 3); box(c, -80, -50, 160, 24, 9, '#fff', 3);
+  oval(c, -52, -56, 24, 12, '#fff', 3, -.08); seamOval(c, -52, -56, 18, 7.5, 'rgba(90,45,92,.25)', 1.5);
+  rrPath(c, -24, -58, 104, 40, 11); paint(c, K.rose, 3);
+  c.save(); rrPath(c, -24, -58, 104, 40, 11); c.clip(); c.fillStyle = '#ffd0e0';
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2) c.fillRect(-24 + i * 21, -58 + j * 20, 21, 20);
+  c.restore(); rrPath(c, -24, -58, 104, 40, 11); paint(c, null, 3); rrPath(c, -19, -53, 94, 30, 8); seam(c, '#fff', 1.8);
+}
+
+/* ---------- le circuit en bois ---------- */
+const CAR_COLS = ['#f0566e', '#5fb0f5', '#ffc93c'];
+const BOLT = [[4, -12], [-7, 2], [-1, 2], [-4, 12], [7, -2], [1, -2]];
+/* Une petite voiture électrique vue de dessus, l'avant vers la droite, 46 unités de long. */
+function drawCar(c, col) {
+  for (const p of [[-12, -13.5], [12, -13.5], [-12, 13.5], [12, 13.5]]) box(c, p[0] - 6.5, p[1] - 4, 13, 8, 3.5, INK, 0);
+  box(c, -23, -13, 46, 26, 11, col, 3);
+  box(c, -10, -9.5, 23, 19, 6.5, '#d9f1ff', 2.4); box(c, -6.5, -8, 12, 16, 4.5, K.cream, 2.2);
+  c.save(); c.translate(-.5, 0); c.scale(.46, .46); shape(c, BOLT, K.gold, 2.6); c.restore();           // l'éclair sur le toit : elle est électrique
+  oval(c, 20.6, -7.5, 2.4, 3.4, '#fffbd0', 1.6); oval(c, 20.6, 7.5, 2.4, 3.4, '#fffbd0', 1.6);
+  oval(c, -21.6, -7.5, 1.6, 2.8, '#ffb3cb', 1.4); oval(c, -21.6, 7.5, 1.6, 2.8, '#ffb3cb', 1.4);
+  c.beginPath(); c.moveTo(16, -6); c.lineTo(16, 6); seam(c, 'rgba(255,255,255,.8)', 1.5, [3, 3]);
 }

@@ -59,6 +59,9 @@ const sfx = {
     [261.63, 329.63, 392].forEach(f => tone(f, f, 1.2, 'triangle', .07, 1.0));
   },
   boom: i => { noise(.5, 2400, 300, .14, 'lowpass'); bell(PENTA[i % PENTA.length], .12, .9, .02); },
+  toc: n => { const f = [330, 392, 440, 494, 587][(n || 0) % 5]; tone(f * 2, f, .06, 'triangle', .25); noise(.05, 2400, 900, .12, 'bandpass'); },   // un morceau de bois qu'on pose
+  zoom: () => { tone(160, 520, .45, 'sawtooth', .04); tone(320, 1040, .45, 'sine', .05); },                                                  // le petit moteur électrique qui démarre
+  honk: i => { const f = [392, 466, 523][(i || 0) % 3]; tone(f, f, .11, 'triangle', .2); tone(f, f, .2, 'triangle', .2, .15); },
 };
 
 /* Berceuse de fond : une petite valse originale, toute douce. 0 = silence. Six croches par mesure. */

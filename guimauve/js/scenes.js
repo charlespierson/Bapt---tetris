@@ -64,10 +64,12 @@ const PLACES = [
   { key: 'rose', go: 'Allons chez la reine Rose !' },
   { key: 'gouter', go: 'C\'est l\'heure du goûter des animaux !' },
   { key: 'cache', go: 'On joue à cache-cache !' },
+  { key: 'chambre', go: 'On range la chambre !' },
+  { key: 'circuit', go: 'On construit un circuit pour les petites voitures !' },
   { key: 'lune', go: 'Allons voir la reine Lune !' },
   { key: 'fete', go: 'Vive la fête au château !' },
 ];
-const NODE_BG = { noel: '#5b4b9a', rose: '#ffd0e0', gouter: '#c9f0b8', cache: '#bfe6ff', lune: '#3b2a6b', fete: '#ffd9a8' };
+const NODE_BG = { noel: '#5b4b9a', rose: '#ffd0e0', gouter: '#c9f0b8', cache: '#bfe6ff', chambre: '#e3d4ff', circuit: '#bfe8c9', lune: '#3b2a6b', fete: '#ffd9a8' };
 /* La vignette ronde d'un lieu, dessinée pour un rayon de 60 puis mise à l'échelle. */
 function drawNode(c, key, r, t, o) {
   oval(c, 0, r * .13, r, r, INK, 0);
@@ -77,6 +79,13 @@ function drawNode(c, key, r, t, o) {
   else if (key === 'rose') { oval(c, 0, 72, 90, 34, '#b5ecb0', 0); put(c, 0, 76, 1, () => drawQueen(c, t, ROSE)); }
   else if (key === 'gouter') { oval(c, 0, 68, 90, 30, '#9fe3a8', 0); put(c, -13, 58, .95, () => drawAnimal(c, 'lapin', t, { ph: 1 })); c.save(); c.translate(34, 22); c.scale(1.35, 1.35); drawFood(c, 'carotte'); c.restore(); }
   else if (key === 'cache') { oval(c, 0, 68, 90, 30, '#b5ecb0', 0); put(c, 2, 36, .8, () => drawAnimal(c, 'ourson', t, { ph: 2 })); put(c, 0, 54, .85, () => drawHide(c, 'buisson', t)); }
+  else if (key === 'chambre') { oval(c, 0, 72, 90, 34, '#f6d9b4', 0); put(c, 0, 56, .8, () => drawFurniture(c, 'coffre', t, ['ballon', 'canard', 'cube'])); }
+  else if (key === 'circuit') {
+    c.lineCap = 'round';
+    for (const q of [[25, INK], [20, '#d49a63'], [15, '#efc390']]) { c.beginPath(); c.ellipse(0, 6, 33, 25, 0, 0, TAU); c.lineWidth = q[0]; c.strokeStyle = q[1]; c.stroke(); }
+    c.beginPath(); c.ellipse(0, 6, 33, 25, 0, 0, TAU); seam(c, '#fff', 2.2, [6, 7]);
+    const a = CALM ? -.9 : t * .9; c.save(); c.translate(Math.cos(a) * 33, 6 + Math.sin(a) * 25); c.rotate(Math.atan2(Math.cos(a) * 25, -Math.sin(a) * 33)); c.scale(.62, .62); drawCar(c, CAR_COLS[0]); c.restore();
+  }
   else if (key === 'lune') { c.translate(-60, -60); twinkles(c, 120, 120, t, 9, 6); c.translate(60, 60); c.save(); c.translate(-6, 0); drawMoon(c, 36, t); c.restore(); c.save(); c.translate(32, -26); drawStar(c, 13, true, t, 2, 1); c.restore(); }
   else { oval(c, 0, 70, 90, 30, o.asleep ? '#d5cde6' : '#ffc7d9', 0); put(c, 0, 56, .58, () => drawCastle(c, t, { sleep: o.asleep })); }
   c.restore();
@@ -85,36 +94,39 @@ function drawNode(c, key, r, t, o) {
 }
 
 SCENES.carte = data => {
-  const S = { nodes: [], r: 40, uni: { at: clamp(save.at | 0, 0, 5), from: 0, k: 1, busy: false, jump: 0 }, star: null, hide: null, wake: save.open ? 1 : 0, patience: 6 };
+  const S = { nodes: [], r: 40, uni: { at: clamp(save.at | 0, 0, PLACES.length - 1), from: 0, k: 1, busy: false, jump: 0 }, star: null, hide: null, wake: save.open ? 1 : 0, patience: 6 };
   S.uni.from = S.uni.at;
+  const LAST = PLACES.length - 1;   // le château, au bout du chemin : il faut une étoile par aventure pour le réveiller
   const count = () => PLACES.filter(p => p.key !== 'fete' && save.stars[p.key]).length;
   const R0 = () => Math.min(view.W, view.H) * .2;
   S.layout = () => {
-    const g = grid(6, areaRect(), 1.12);
+    const g = grid(PLACES.length, areaRect(), 1.12);
     S.r = Math.min(g.cw, g.ch) * .36;
     // le chemin serpente : une ligne sur deux se lit de droite à gauche
     S.nodes = PLACES.map((p, i) => {
-      const row = i / g.cols | 0, col = i % g.cols, inRow = Math.min(g.cols, 6 - row * g.cols), cl = g.cells[row * g.cols + (row % 2 ? inRow - 1 - col : col)], old = S.nodes[i] || {};
+      const row = i / g.cols | 0, col = i % g.cols, inRow = Math.min(g.cols, PLACES.length - row * g.cols), cl = g.cells[row * g.cols + (row % 2 ? inRow - 1 - col : col)], old = S.nodes[i] || {};
       return { i, key: p.key, x: cl.x - S.r * .12, y: cl.y - S.r * .12, shake: old.shake || 0, bump: old.bump || 0 };
     });
   };
   const spot = i => ({ x: S.nodes[i].x + S.r * .82, y: S.nodes[i].y + S.r * 1.04 });
   function openCastle() {
-    const n = S.nodes[5]; save.open = true; persist(); sfx.fanfare(); G.idle = 0;
+    const n = S.nodes[LAST]; save.open = true; persist(); sfx.fanfare(); G.idle = 0;
     tw(S, { wake: 1 }, 1.2, easeOut); fx.sparkle(n.x, n.y, 24); fx.confetti(40);
-    say('Tu as gagné les cinq étoiles ! Le château se réveille. Viens vite faire la fête !', true);
+    say('Tu as gagné toutes les étoiles ! Le château se réveille. Viens vite faire la fête !', true);
   }
   S.start = () => {
     const n = data.won && S.nodes.find(q => q.key === data.won);
+    const wake = () => { if (count() < LAST || save.open) return false; after(.6, openCastle); return true; };
     if (n) {
       const tx = n.x + S.r * .72, ty = n.y - S.r * .72;
       S.hide = n.key; S.star = { x: view.W / 2, y: view.H / 2, s: 1 };
       anim(.8, e => { if (S.star) S.star.s = lerp(1, S.r * .36 / R0(), e); }, null, easeIO);
       fly(S.star, tx, ty, .8, view.U * 3, () => {
         S.star = null; S.hide = null; sfx.pop(4); fx.sparkle(tx, ty, 12); n.bump = 1; tw(n, { bump: 0 }, .5);
-        if (count() === 5 && !save.open) after(.6, openCastle); else say(pick(['Bravo ! Une étoile de plus !', 'Bravo ! Tu as gagné une étoile !', 'Super ! Encore une étoile !']));
+        if (!wake()) say(pick(['Bravo ! Une étoile de plus !', 'Bravo ! Tu as gagné une étoile !', 'Super ! Encore une étoile !']));
       });
-    } else if (data.hello || !save.met) {
+    } else if (wake()) { save.met = true; persist(); }
+    else if (data.hello || !save.met) {
       say(save.met ? 'Coucou ! Où veux-tu aller ?' : 'Bienvenue au Pays de Guimauve ! Je suis Praline, la petite licorne. Touche un endroit pour partir à l\'aventure !');
       save.met = true; persist();
     }
@@ -123,7 +135,7 @@ SCENES.carte = data => {
     const u = S.uni, P = PLACES[n.i]; if (u.busy || S.star) return;
     if (P.key === 'fete' && !save.open) {
       n.shake = 1; tw(n, { shake: 0 }, .6, lin); sfx.nope();
-      say('Le château dort encore. Aide d\'abord tous nos amis pour gagner les cinq étoiles !', true); return;
+      say('Le château dort encore. Aide d\'abord tous nos amis pour gagner toutes les étoiles !', true); return;
     }
     u.busy = true; sfx.tap(); say(P.go, true); n.bump = 1; tw(n, { bump: 0 }, .4);
     u.from = u.at; u.at = n.i; u.k = 0; save.at = n.i; persist();
@@ -136,7 +148,7 @@ SCENES.carte = data => {
     const p = uniPos(), u = S.uni;
     return S.nodes.map(n => ({ x: n.x, y: n.y, r: S.r, tap: () => visit(n) })).concat([{ x: p.x, y: p.y - S.r * .6, r: S.r * .5, tap: () => { if (u.busy) return; sfx.giggle(); hopIt(u, 1); say('Hi hi ! Ça chatouille !', true); } }]);
   };
-  S.hint = () => { if (S.uni.busy || S.star) return null; const n = S.nodes.find(q => q.key !== 'fete' && !save.stars[q.key]) || S.nodes[5]; return { x: n.x, y: n.y + S.r * .25 }; };
+  S.hint = () => { if (S.uni.busy || S.star) return null; const n = S.nodes.find(q => q.key !== 'fete' && !save.stars[q.key]) || S.nodes[LAST]; return { x: n.x, y: n.y + S.r * .25 }; };
   S.draw = c => {
     const v = view, t = G.t, U = v.U, r = S.r;
     bgMap(c, t);
@@ -149,7 +161,7 @@ SCENES.carte = data => {
     drawTitle(c, ['Le Pays de Guimauve'], v.safe.l + U * .5 + room / 2, v.safe.t + v.bar * .52, size, t, true);
     // l'arc-en-ciel du château réveillé
     if (S.wake > 0) {
-      const n = S.nodes[5]; c.save(); c.globalAlpha = S.wake * .9; c.lineWidth = r * .09; c.lineCap = 'round';
+      const n = S.nodes[LAST]; c.save(); c.globalAlpha = S.wake * .9; c.lineWidth = r * .09; c.lineCap = 'round';
       ['#ff7fa8', '#ffc27a', '#ffe27a', '#9fe3c4', '#8fd0ff', '#c7a9f5'].forEach((col, i) => { c.beginPath(); c.arc(n.x, n.y + r * .1, r * (1.62 - i * .09), PI * 1.12, PI * (1.12 + .76 * S.wake)); c.strokeStyle = col; c.stroke(); });
       c.restore();
     }
@@ -157,9 +169,9 @@ SCENES.carte = data => {
       const fete = n.key === 'fete', z = 1 + n.bump * .1;
       c.save(); c.translate(n.x + Math.sin(t * 40) * n.shake * r * .08, n.y); c.scale(z, z);
       drawNode(c, n.key, r, t, { done: !fete && save.stars[n.key] && S.hide !== n.key, asleep: fete && S.wake < .5 });
-      if (fete && S.wake < .5) for (let i = 0; i < 5; i++) {   // les cinq étoiles à gagner pour réveiller le château
-        const a = PI * (.2 + i * .15), got = i < count() - (S.hide ? 1 : 0);
-        c.save(); c.translate(Math.cos(a) * r * 1.16, Math.sin(a) * r * 1.16); starPath(c, r * .15, r * .075, -PI / 2); c.lineJoin = 'round'; paint(c, got ? K.sun : '#fff', 2.4); c.restore();
+      if (fete && S.wake < .5) for (let i = 0; i < LAST; i++) {   // les étoiles à gagner pour réveiller le château
+        const a = PI * (.5 - (i - (LAST - 1) / 2) * .115), got = i < count() - (S.hide ? 1 : 0);
+        c.save(); c.translate(Math.cos(a) * r * 1.16, Math.sin(a) * r * 1.16); starPath(c, r * .13, r * .065, -PI / 2); c.lineJoin = 'round'; paint(c, got ? K.sun : '#fff', 2.2); c.restore();
       }
       c.restore();
     }
@@ -544,6 +556,275 @@ SCENES.lune = () => {
       c.lineCap = 'round'; c.lineWidth = R * .5; c.strokeStyle = 'rgba(255,236,150,.2)'; c.stroke(); seam(c, '#fff6d6', Math.max(2.5, R * .1), [R * .22, R * .26]);
     });
     for (const st of S.st) { c.save(); c.translate(st.x, st.y - st.jump * R * .3); drawStar(c, R, st.on, t, st.ph, st.k); c.restore(); }
+  };
+  return S;
+};
+
+/* Un parquet, de la hauteur y0 jusqu'en bas de l'écran : le sol de la chambre et de la salle de jeux. */
+function woodFloor(c, y0) {
+  const v = view, U = v.U, h = U * 2.6;
+  c.fillStyle = '#f6d9b4'; c.fillRect(0, y0, v.W, v.H - y0);
+  c.strokeStyle = 'rgba(176,122,60,.26)'; c.lineWidth = 2;
+  for (let y = y0, r = 0; y < v.H; y += h, r++) {
+    c.beginPath(); c.moveTo(0, y); c.lineTo(v.W, y); c.stroke();
+    for (let x = (r % 2 ? 3.5 : 0) * U + hash(r) * U * 3; x < v.W; x += U * 7) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + h); c.stroke(); }
+  }
+}
+
+/* ---------- 6. La chambre : ranger chaque chose à sa place (on touche l'objet puis le meuble, ou on le fait glisser) ---------- */
+SCENES.chambre = () => {
+  const who = pick(ANIMAL_KEYS);
+  const TELL = 'Oh là là, quel désordre ! Aide ' + ANIMAL_NAME[who] + ' à ranger sa chambre. Touche un objet, puis l\'endroit où il se range.';
+  const IN = { coffre: 'Dans le coffre à jouets !', etagere: 'Sur l\'étagère !', panier: 'Dans le panier à linge !' };
+  const S = { held: null, grab: false, misses: 0, done: 0, hy: 0, rug: null, bed: { x: 0, y: 0, s: 1 }, pal: { mood: 'no', jump: 0, ph: 1 }, tok: { n: 9, got: 0, kind: 'ball' } };
+  S.furn = ['etagere', 'coffre', 'panier'].map(kind => ({ kind, inside: [], shake: 0, jump: 0 }));
+  S.items = shuffle(Object.keys(STUFF)).map((kind, i) => ({ i, kind, to: STUFF[kind], done: false, fly: false, drag: false, lift: 0, rot: (hash(i + 3) - .5) * .8, x: 0, y: 0, hx: 0, hy: 0, s: 1, k: 1 }));
+  S.layout = () => {
+    const v = view, A = areaRect(), z = split(A, .27, .2), Wz = z.who, P = z.play;
+    S.hy = A.y + A.h * (v.wide ? .3 : .11);
+    S.bed.s = v.wide ? Math.min(Wz.w / 200, A.h * .6 / 138) : Math.min(Wz.w * .6 / 200, Wz.h / 138);
+    S.bed.x = Wz.x + Wz.w * (v.wide ? .5 : .4); S.bed.y = v.wide ? A.y + A.h * .72 : Wz.y + Wz.h * .98;
+    const R1 = v.wide ? { x: P.x, y: A.y + A.h * .03, w: P.w, h: A.h * .43 } : { x: P.x, y: P.y + P.h * .04, w: P.w, h: P.h * .27 };
+    const g1 = grid(3, R1, 1.05, 3);
+    S.furn.forEach((f, i) => { f.s = Math.min(g1.cw / 124, g1.ch / 112); f.x = g1.cells[i].x; f.y = R1.y + R1.h; });
+    const R2 = v.wide ? { x: P.x, y: A.y + A.h * .52, w: P.w, h: A.h * .48 } : { x: P.x, y: P.y + P.h * .37, w: P.w, h: P.h * .63 };
+    S.rug = R2;
+    const g2 = grid(9, { x: R2.x + R2.w * .05, y: R2.y + R2.h * .06, w: R2.w * .9, h: R2.h * .88 }, 1);
+    S.items.forEach((it, i) => {
+      const cl = g2.cells[i]; it.s = Math.min(g2.cw / 68, g2.ch / 56);
+      it.hx = cl.x + (hash(i + 11) - .5) * g2.cw * .16; it.hy = cl.y + (hash(i + 5) - .5) * g2.ch * .08;
+      if (!it.fly && !it.drag) { it.x = it.hx; it.y = it.hy; }
+    });
+  };
+  const rest = it => { it.drag = false; tw(it, { x: it.hx, y: it.hy, lift: S.held === it ? 1 : 0 }, .25, easeOut); };
+  function take(it) {
+    if (it.done || it.fly) return;
+    S.grab = true; if (S.held === it) return;
+    if (S.held) { const old = S.held; S.held = null; rest(old); }
+    S.held = it; S.misses = 0; sfx.hop(); tw(it, { lift: 1 }, .2, back);
+    say('Où va ' + STUFF_NAME[it.kind] + ' ?', true);
+  }
+  function store(f) {
+    const it = S.held;
+    if (!it || it.fly) { hopIt(f, .6); sfx.tap(); say('C\'est ' + FURN_NAME[f.kind] + '.', true); return; }
+    if (it.to !== f.kind) {   // pas le bon meuble : il fait non, et au deuxième essai la main montre le bon
+      f.shake = 1; tw(f, { shake: 0 }, .5, lin); sfx.nope(); if (++S.misses >= 2) G.idle = 99;
+      return;
+    }
+    S.held = null; it.fly = true; it.drag = false;
+    const tx = f.x, ty = f.y - FURN_TOP[f.kind] * f.s;
+    tw(it, { k: .75, lift: 0 }, .4, lin);
+    fly(it, tx, ty, .4, view.U * 3, () => {
+      it.done = true; it.fly = false; f.inside.push(it.kind); hopIt(f, .6); gain(S.tok); S.done++; sfx.pop(S.done); fx.sparkle(tx, ty, 8);
+      if (S.done === 9) finish(); else say(IN[f.kind]);
+    });
+  }
+  function finish() {
+    S.pal.mood = 'happy'; hopIt(S.pal, 1); sfx.fanfare(); say('Bravo ! La chambre est toute rangée ! Merci beaucoup !', true);
+    S.furn.forEach(f => { fx.sparkle(f.x, f.y - 50 * f.s, 8); hopIt(f, .6); }); fx.hearts(S.bed.x + 26 * S.bed.s, S.bed.y - 130 * S.bed.s, 6);
+    after(2.2, () => win('chambre'));
+  }
+  S.start = () => { say(TELL); after(1.8, () => { if (S.pal.mood === 'no') S.pal.mood = ''; }); };
+  S.help = () => say(S.held ? 'Où va ' + STUFF_NAME[S.held.kind] + ' ? Dans le coffre à jouets, sur l\'étagère, ou dans le panier à linge ?' : TELL, true);
+  // au doigt, on peut aussi faire glisser l'objet jusqu'à son meuble
+  S.press = () => { S.grab = false; };
+  S.dragMove = (x, y) => { const it = S.held; if (!it || !S.grab || it.fly) return; it.drag = true; it.x = x; it.y = y - view.U * 1.2; };
+  S.dragEnd = () => {
+    const it = S.held; if (!it || !it.drag) return;
+    const f = S.furn.find(q => Math.abs(it.x - q.x) < 68 * q.s && it.y > q.y - 128 * q.s && it.y < q.y + 34 * q.s);
+    if (f) store(f);
+    if (S.held === it) rest(it);
+  };
+  S.targets = () => S.items.filter(it => !it.done && !it.fly).map(it => ({ x: it.x, y: it.y, r: 31 * it.s, tap: () => take(it) }))
+    .concat(S.furn.map(f => ({ x: f.x, y: f.y - 52 * f.s, r: 55 * f.s, rx: 58 * f.s, ry: 56 * f.s, tap: () => store(f) })))
+    .concat([{ x: S.bed.x + 26 * S.bed.s, y: S.bed.y - 92 * S.bed.s, r: 40 * S.bed.s, tap: () => { hopIt(S.pal, 1); sfx.giggle(); } }]);
+  S.hint = () => {
+    const it = S.held;
+    if (it) { if (it.fly || it.drag) return null; const f = S.furn.find(q => q.kind === it.to); return { x: f.x, y: f.y - 40 * f.s }; }
+    const n = S.items.find(q => !q.done && !q.fly); return n ? { x: n.x, y: n.y + 6 * n.s } : null;
+  };
+  S.draw = c => {
+    const v = view, W = v.W, U = v.U, t = G.t, b = S.bed, r = S.rug;
+    // le mur et son papier peint, le parquet, la plinthe
+    c.fillStyle = '#e3d4ff'; c.fillRect(0, 0, W, S.hy); c.fillStyle = 'rgba(255,255,255,.7)';
+    for (let j = 0; j * U * 2.2 < S.hy; j++) for (let i = 0; i * U * 2.6 < W + U * 2; i++) { c.save(); c.translate(i * U * 2.6 + (j % 2) * U * 1.3, j * U * 2.2 + U * .9); sparklePath(c, U * .3); c.fill(); c.restore(); }
+    woodFloor(c, S.hy); box(c, -10, S.hy - U * .35, W + 20, U * .7, 0, K.cream, 3);
+    // le tapis où tout traîne
+    box(c, r.x + U * .2, r.y, r.w - U * .4, r.h, U * 1.6, '#ffd0e0', 3); rrPath(c, r.x + U * .8, r.y + U * .6, r.w - U * 1.6, r.h - U * 1.2, U * 1.1); seam(c, '#fff', 2.4, [8, 9]);
+    // le lit, et l'ami qui regarde
+    shadow(c, b.x, b.y, 98 * b.s); put(c, b.x, b.y, b.s, () => drawBed(c));
+    put(c, b.x + 26 * b.s, b.y - (52 + S.pal.jump * 12) * b.s, b.s * .78, () => drawAnimal(c, who, t, S.pal));
+    // les trois meubles
+    for (const f of S.furn) {
+      shadow(c, f.x, f.y, 58 * f.s);
+      c.save(); c.translate(f.x + Math.sin(t * 40) * f.shake * 5 * f.s, f.y - f.jump * 10 * f.s); c.scale(f.s, f.s); drawFurniture(c, f.kind, t, f.inside); c.restore();
+    }
+    // ce qui traîne ; l'objet choisi est soulevé, entouré, et dessiné par-dessus les autres
+    const one = it => {
+      const held = it === S.held, up = it.drag || it.fly ? 0 : it.lift * 13 * it.s, z = it.s * it.k * (1 + it.lift * .18 + (held && !CALM ? Math.sin(t * 6) * .04 : 0));
+      if (!it.fly) shadow(c, it.x, it.y + 23 * it.s, 22 * it.s);
+      if (held) { c.beginPath(); c.arc(it.x, it.y - up, 35 * it.s, 0, TAU); c.fillStyle = 'rgba(255,255,255,.6)'; c.fill(); seam(c, K.berry, 2.6, [7, 8]); }
+      c.save(); c.translate(it.x, it.y - up); c.rotate(it.rot * (1 - it.lift)); c.scale(z, z); drawStuff(c, it.kind); c.restore();
+    };
+    for (const it of S.items) if (!it.done && !it.fly && it !== S.held) one(it);
+    for (const it of S.items) if (!it.done && (it.fly || it === S.held)) one(it);
+  };
+  return S;
+};
+
+/* ---------- 7. Le circuit en bois : on pose des morceaux de route sur le tapis, puis les petites voitures électriques roulent dessus ----------
+   Le tapis est une grille de 7 cases sur 4 (écran debout : 4 sur 7). Deux morceaux voisins s'emboîtent tout seuls :
+   ligne droite, virage, croisement. Une voiture suit la route, choisit au hasard aux croisements et fait demi-tour au bout.
+   Le circuit est gardé d'une fois sur l'autre. */
+const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // les quatre côtés d'une case : haut, droite, bas, gauche
+SCENES.circuit = () => {
+  const C = 7, R = 4, N = C * R, NEED = 8;
+  const TELL = 'Construis un circuit en bois pour les petites voitures ! Touche le tapis, ou glisse ton doigt, pour poser des morceaux de route.';
+  const TELL2 = 'Maintenant, touche une petite voiture électrique pour la faire rouler !';
+  const LOOP = [[2, 0], [3, 0], [4, 0], [4, 1], [4, 2], [3, 2], [2, 2], [2, 1]].map(p => p[1] * C + p[0]);   // la boucle que la main propose de construire
+  const S = { on: [], cs: 40, x0: 0, y0: 0, gar: null, bays: [], bayA: 0, paint: false, last: -1, told: false, drive: 0, won: !!save.stars.circuit, pops: [], patience: 6, tok: null };
+  for (let i = 0; i < N; i++) S.on.push(false);
+  save.track.forEach(i => { if (i >= 0 && i < N) S.on[i | 0] = true; });
+  const count = () => S.on.filter(Boolean).length;
+  if (!S.won) S.tok = { n: NEED, got: Math.min(NEED, count()), kind: 'wood' };
+  S.cars = CAR_COLS.map((col, i) => ({ i, col, st: 'park', cell: 0, in: 3, out: 1, k: 0, x: 0, y: 0, a: 0, jump: 0, boost: 0, sp: 1.5 + i * .22 }));
+  const ctr = i => { const cc = i % C, rr = i / C | 0; return view.wide ? { x: S.x0 + (cc + .5) * S.cs, y: S.y0 + (rr + .5) * S.cs } : { x: S.x0 + (rr + .5) * S.cs, y: S.y0 + (cc + .5) * S.cs }; };
+  const vec = s => view.wide ? SIDES[s] : [SIDES[s][1], SIDES[s][0]];   // le même côté, vu à l'écran
+  const nb = (i, s) => { const cc = i % C + SIDES[s][0], rr = (i / C | 0) + SIDES[s][1]; return cc < 0 || cc >= C || rr < 0 || rr >= R ? -1 : rr * C + cc; };
+  const mask = i => { const m = []; for (let s = 0; s < 4; s++) { const j = nb(i, s); if (j >= 0 && S.on[j]) m.push(s); } return m; };
+  const cellAt = (x, y) => { const u = Math.floor((x - S.x0) / S.cs), w = Math.floor((y - S.y0) / S.cs), cc = view.wide ? u : w, rr = view.wide ? w : u; return cc < 0 || cc >= C || rr < 0 || rr >= R ? -1 : rr * C + cc; };
+  S.layout = () => {
+    const v = view, A = areaRect(), U = v.U, pad = U * .5, gap = U * .8, nc = v.wide ? C : R, nr = v.wide ? R : C;
+    S.cs = v.wide ? Math.min((A.w - 2 * pad - gap) / (nc + 1.5), (A.h - 2 * pad) / nr) : Math.min((A.w - 2 * pad) / nc, (A.h - 2 * pad - gap) / (nr + 1.25));
+    const cs = S.cs, gw = v.wide ? cs * 1.5 : nc * cs, gh = v.wide ? Math.min(A.h - 2 * pad, cs * 3.3) : cs * 1.25;
+    if (v.wide) { const tot = gw + gap + nc * cs; S.gar = { x: A.x + (A.w - tot) / 2, y: A.y + (A.h - gh) / 2, w: gw, h: gh }; S.x0 = S.gar.x + gw + gap; S.y0 = A.y + (A.h - nr * cs) / 2; }
+    else { const tot = nr * cs + gap + gh; S.x0 = A.x + (A.w - nc * cs) / 2; S.y0 = A.y + (A.h - tot) / 2; S.gar = { x: S.x0, y: S.y0 + nr * cs + gap, w: gw, h: gh }; }
+    S.bayA = v.wide ? 0 : -PI / 2;
+    S.bays = S.cars.map((car, i) => v.wide ? { x: S.gar.x + gw / 2, y: S.gar.y + gh * (i + .5) / 3 } : { x: S.gar.x + gw * (i + .5) / 3, y: S.gar.y + gh / 2 });
+    for (const car of S.cars) if (car.st === 'park') { car.x = S.bays[car.i].x; car.y = S.bays[car.i].y; car.a = S.bayA; }
+  };
+  /* Où est la voiture dans sa case : entrée par le côté a, sortie par le côté b, k de 0 à 1. */
+  function along(i, a, b, k) {
+    const p = ctr(i), h = S.cs / 2, va = vec(a), vb = vec(b);
+    if (a === b) { const q = Math.abs(1 - 2 * k) * h; return { x: p.x + va[0] * q, y: p.y + va[1] * q }; }          // demi-tour : jusqu'au milieu, et retour
+    if ((a + 2) % 4 === b) { const q = (1 - 2 * k) * h; return { x: p.x + va[0] * q, y: p.y + va[1] * q }; }        // tout droit
+    const a0 = Math.atan2(-vb[1], -vb[0]); let d = Math.atan2(-va[1], -va[0]) - a0;                                 // virage : un quart de cercle autour du coin de la case
+    while (d > PI) d -= TAU; while (d < -PI) d += TAU;
+    return { x: p.x + (va[0] + vb[0]) * h + Math.cos(a0 + d * k) * h, y: p.y + (va[1] + vb[1]) * h + Math.sin(a0 + d * k) * h };
+  }
+  const span = (a, b) => a !== b && (a + 2) % 4 !== b ? PI / 4 : 1;   // longueur du trajet, en cases
+  function exitFor(i, a) { const m = mask(i); if (!m.length) return (a + 2) % 4; const o = m.filter(s => s !== a); return o.length ? pick(o) : a; }
+  /* Quand la route change sous ses roues, la voiture repart du milieu de sa case vers une sortie qui existe. */
+  function replan() {
+    for (const car of S.cars) {
+      if (car.st !== 'run' || !S.on[car.cell]) continue;
+      const m = mask(car.cell), hasIn = m.indexOf(car.in) >= 0, hasOut = m.indexOf(car.out) >= 0;
+      if (!m.length) { if (car.in % 2 === 0 || (car.in + 2) % 4 !== car.out) { car.in = 3; car.out = 1; car.k = .5; } }
+      else if (!(hasOut && (hasIn || car.k >= .5))) { car.in = car.out = hasOut ? car.out : hasIn ? car.in : pick(m); car.k = .5; }
+    }
+  }
+  const keep = () => { save.track = []; S.on.forEach((v, i) => { if (v) save.track.push(i); }); persist(); };
+  function home(car) { car.st = 'back'; car.boost = 0; sfx.hop(); const b = S.bays[car.i]; fly(car, b.x, b.y, .5, view.U * 3, () => { car.st = 'park'; car.a = S.bayA; car.x = S.bays[car.i].x; car.y = S.bays[car.i].y; }); }
+  function launch(car) {
+    const cells = []; S.on.forEach((v, i) => { if (v) cells.push(i); });
+    if (!cells.length) { sfx.nope(); hopIt(car, 1); say('Pose d\'abord un morceau de route sur le tapis !', true); return; }
+    const i = S.last >= 0 && S.on[S.last] ? S.last : pick(cells), m = mask(i), p = ctr(i);
+    car.st = 'out'; car.cell = i; car.k = .5; if (m.length) car.in = car.out = pick(m); else { car.in = 3; car.out = 1; }
+    sfx.zoom(); if (!S.cars.some(q => q.st === 'run')) say(pick(['Vroum ! C\'est parti !', 'En route !', 'Attention, ça roule !']));
+    fly(car, p.x, p.y, .5, view.U * 3, () => { car.st = 'run'; });
+  }
+  function poke(car) {
+    S.paint = false;
+    if (car.st === 'park') launch(car);
+    else if (car.st === 'run') { sfx.honk(car.i); hopIt(car, 1); car.boost = 1.6; }
+  }
+  function add(i) {
+    if (S.on[i]) return;
+    S.on[i] = true; S.last = i; keep(); replan(); sfx.toc(count()); S.pops.push({ i, t: G.t });
+    if (S.tok && S.tok.got < Math.min(NEED, count())) gain(S.tok);
+    if (!S.told && count() >= NEED && S.cars.every(q => q.st === 'park')) { S.told = true; G.idle = 0; say(TELL2, true); }
+  }
+  function remove(i) {
+    S.on[i] = false; if (S.last === i) S.last = -1; keep(); replan(); sfx.plop(); const p = ctr(i); fx.sparkle(p.x, p.y, 5);
+    for (const car of S.cars) if (car.st === 'run' && car.cell === i) home(car);
+  }
+  function touch(i) { if (S.on[i]) { S.paint = false; remove(i); } else { S.paint = true; add(i); } }
+  S.start = () => say(count() ? 'Voici ton circuit ! Tu peux l\'agrandir, puis toucher une petite voiture pour la faire rouler.' : TELL);
+  S.help = () => say(count() >= NEED ? TELL2 + ' Pour enlever un morceau de route, touche-le.' : TELL, true);
+  S.press = () => { S.paint = false; };
+  S.dragMove = (x, y) => { if (!S.paint) return; const i = cellAt(x, y); if (i >= 0 && !S.on[i]) add(i); };
+  S.tapEmpty = (x, y) => { const i = cellAt(x, y); if (i >= 0) touch(i); else { fx.sparkle(x, y, 4); sfx.tap(); } };
+  S.update = dt => {
+    let running = 0;
+    for (const car of S.cars) {
+      if (car.st !== 'run') continue;
+      if (!S.on[car.cell]) { home(car); continue; }
+      running++; car.boost = Math.max(0, car.boost - dt);
+      car.k += dt * car.sp * (car.boost > 0 ? 1.9 : 1) / span(car.in, car.out);
+      while (car.k >= 1) {
+        car.k -= 1; const j = nb(car.cell, car.out);
+        if (j >= 0 && S.on[j]) { car.cell = j; car.in = (car.out + 2) % 4; } else car.in = car.out;   // au bout de la route : demi-tour
+        car.out = exitFor(car.cell, car.in);
+      }
+      const p = along(car.cell, car.in, car.out, car.k), q = along(car.cell, car.in, car.out, Math.min(1, car.k + .04)), f = Math.min(1, dt * 14);
+      car.x += (p.x - car.x) * f; car.y += (p.y - car.y) * f;
+      if (Math.hypot(q.x - p.x, q.y - p.y) > .01) { let d = Math.atan2(q.y - p.y, q.x - p.x) - car.a; while (d > PI) d -= TAU; while (d < -PI) d += TAU; car.a += d * Math.min(1, dt * 12); }
+    }
+    if (!S.won && running && count() >= NEED) {
+      S.drive += dt;
+      if (S.drive > 5) { S.won = true; say('Bravo ! Quel beau circuit ! Les petites voitures l\'adorent !', true); after(1.6, () => win('circuit', true)); }
+    }
+  };
+  S.targets = () => {
+    const a = [], cs = S.cs;
+    for (const car of S.cars) if (car.st === 'park' || car.st === 'run') a.push({ x: car.x, y: car.y, r: cs * .42, pri: .45, tap: () => poke(car) });
+    S.cars.forEach((car, i) => { if (car.st === 'run') a.push({ x: S.bays[i].x, y: S.bays[i].y, r: cs * .5, tap: () => { S.paint = false; home(car); } }); });
+    for (let i = 0; i < N; i++) { const p = ctr(i); a.push({ x: p.x, y: p.y, r: cs * .5, tap: () => touch(i) }); }
+    return a;
+  };
+  S.hint = () => {
+    if (S.cars.some(q => q.st !== 'park')) return null;
+    if (count() < NEED) { const i = LOOP.find(j => !S.on[j]); if (i !== undefined) return ctr(i); }
+    return { x: S.cars[0].x, y: S.cars[0].y };
+  };
+  S.draw = c => {
+    const v = view, U = v.U, t = G.t, cs = S.cs, g = S.gar, h = cs / 2;
+    const mw = (v.wide ? C : R) * cs, mh = (v.wide ? R : C) * cs, pad = cs * .13;
+    woodFloor(c, 0);
+    // le tapis de jeu, avec un point là où l'on peut poser un morceau
+    box(c, S.x0 - pad, S.y0 - pad + 5, mw + 2 * pad, mh + 2 * pad, cs * .3, INK, 0);
+    box(c, S.x0 - pad, S.y0 - pad, mw + 2 * pad, mh + 2 * pad, cs * .3, '#bfe8c9', 3);
+    rrPath(c, S.x0 - pad * .2, S.y0 - pad * .2, mw + pad * .4, mh + pad * .4, cs * .22); seam(c, '#fff', 2.2, [8, 9]);
+    for (let i = 0; i < N; i++) if (!S.on[i]) { const p = ctr(i); oval(c, p.x, p.y, cs * .055, cs * .055, 'rgba(255,255,255,.8)', 0); }
+    // la route en bois : chaque morceau prend la forme que demandent ses voisins
+    const trace = i => {
+      const p = ctr(i), m = mask(i), E = s => { const d = vec(s); return [p.x + d[0] * h, p.y + d[1] * h]; };
+      c.beginPath();
+      if (!m.length) { const d = vec(1); c.moveTo(p.x - d[0] * h * .45, p.y - d[1] * h * .45); c.lineTo(p.x + d[0] * h * .45, p.y + d[1] * h * .45); }
+      else if (m.length === 1) { const e = E(m[0]), d = vec(m[0]); c.moveTo(e[0], e[1]); c.lineTo(p.x - d[0] * h * .2, p.y - d[1] * h * .2); }
+      else if (m.length === 2 && (m[0] + 2) % 4 !== m[1]) { const a = E(m[0]), b = E(m[1]); c.moveTo(a[0], a[1]); c.arcTo(p.x, p.y, b[0], b[1], h); c.lineTo(b[0], b[1]); }
+      else for (const s of m) { const e = E(s); c.moveTo(p.x, p.y); c.lineTo(e[0], e[1]); }
+    };
+    const w = cs * .52; c.lineCap = c.lineJoin = 'round';
+    for (const q of [[w + 6, INK], [w, '#d49a63'], [w - cs * .13, '#efc390']]) { c.lineWidth = q[0]; c.strokeStyle = q[1]; for (let i = 0; i < N; i++) if (S.on[i]) { trace(i); c.stroke(); } }
+    for (let i = 0; i < N; i++) if (S.on[i]) { trace(i); seam(c, 'rgba(255,255,255,.95)', Math.max(2, cs * .035), [cs * .09, cs * .12]); }
+    S.pops = S.pops.filter(q => t - q.t < .4);
+    for (const q of S.pops) { const p = ctr(q.i), k = (t - q.t) / .4; c.beginPath(); c.arc(p.x, p.y, cs * (.3 + k * .45), 0, TAU); c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,255,255,' + (1 - k) + ')'; c.stroke(); }
+    // le garage : trois places où les voitures se rechargent
+    box(c, g.x, g.y + 5, g.w, g.h, U * .9, INK, 0); box(c, g.x, g.y, g.w, g.h, U * .9, '#e7b27c', 3);
+    rrPath(c, g.x + 6, g.y + 6, g.w - 12, g.h - 12, U * .6); seam(c, 'rgba(255,255,255,.85)', 2);
+    for (const b of S.bays) {
+      c.save(); c.translate(b.x, b.y); c.rotate(S.bayA); box(c, -cs * .52, -cs * .35, cs * 1.04, cs * .7, cs * .14, K.cream, 2.4);
+      c.rotate(-S.bayA); c.scale(cs / 62, cs / 62); shape(c, BOLT, K.sun, 2.4); c.restore();
+    }
+    // les voitures : celles qui roulent, puis celles qui sautent par-dessus
+    const one = car => {
+      const air = car.st === 'out' || car.st === 'back', z = cs / 95 * (air ? 1.2 : 1);
+      shadow(c, car.x, car.y + cs * .1, cs * .22);
+      c.save(); c.translate(car.x, car.y - car.jump * cs * .16); c.rotate(car.a + (air && !CALM ? Math.sin(t * 20) * .2 : 0)); c.scale(z, z); drawCar(c, car.col); c.restore();
+    };
+    for (const car of S.cars) if (car.st === 'park' || car.st === 'run') one(car);
+    for (const car of S.cars) if (car.st === 'out' || car.st === 'back') one(car);
   };
   return S;
 };
