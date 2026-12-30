@@ -64,6 +64,14 @@ android {
             applicationIdSuffix = '.guimauve'
             matchingFallbacks = ['debug']
         }
+        // Quatrième jeu : « Mon Petit Monde » (com.minibolides.app.monde), réglé dans src/monde/, qui contient
+        // lui aussi le module natif « Voix » (le même que celui de Guimauve : un type de construction ne compile
+        // que son propre dossier, d'où la copie). Avant « assembleMonde » : npm run sync:android:monde.
+        monde {
+            initWith(buildTypes.debug)
+            applicationIdSuffix = '.monde'
+            matchingFallbacks = ['debug']
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

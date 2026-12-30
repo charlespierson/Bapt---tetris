@@ -3,8 +3,8 @@
 // Aucune dépendance : uniquement les modules intégrés de Node.
 //
 // Sans argument : Mini Bolides. Avec le nom d'un des petits jeux (node scripts/build-web.mjs tissou,
-// ou guimauve) : son dossier tout entier, pour l'application « Tissou la petite araignée »
-// ou « Le Pays de Guimauve ».
+// guimauve ou monde) : son dossier tout entier, pour l'application « Tissou la petite araignée »,
+// « Le Pays de Guimauve » ou « Mon Petit Monde ».
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +14,8 @@ const out = join(root, 'www');
 
 const game = process.argv[2];
 if (game) {
-  if (!['tissou', 'guimauve'].includes(game)) {
-    console.error(`build:web — jeu inconnu : ${game} (attendu : tissou ou guimauve).`);
+  if (!['tissou', 'guimauve', 'monde'].includes(game)) {
+    console.error(`build:web — jeu inconnu : ${game} (attendu : tissou, guimauve ou monde).`);
     process.exit(1);
   }
   const src = join(root, game);

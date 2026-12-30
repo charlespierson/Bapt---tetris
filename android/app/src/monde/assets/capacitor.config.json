@@ -1,0 +1,12 @@
+{
+	"appId": "com.minibolides.app.monde",
+	"appName": "Mon Petit Monde",
+	"webDir": "www",
+	"backgroundColor": "#9fe3c4",
+	"plugins": {
+		"SystemBars": {
+			"hidden": true,
+			"initialViewportFitValueHint": "cover"
+		}
+	}
+}

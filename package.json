@@ -9,7 +9,9 @@
     "build:web:tissou": "node scripts/build-web.mjs tissou",
     "sync:android:tissou": "npm run build:web:tissou && cap sync android",
     "build:web:guimauve": "node scripts/build-web.mjs guimauve",
-    "sync:android:guimauve": "npm run build:web:guimauve && cap sync android"
+    "sync:android:guimauve": "npm run build:web:guimauve && cap sync android",
+    "build:web:monde": "node scripts/build-web.mjs monde",
+    "sync:android:monde": "npm run build:web:monde && cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
