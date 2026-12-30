@@ -297,11 +297,23 @@ function drawIcon(c, kind, r, off) {
   if (kind === 'back') { shape(c, [[-r * .56, 0], [-r * .02, -r * .5], [-r * .02, -r * .2], [r * .52, -r * .2], [r * .52, r * .2], [-r * .02, r * .2], [-r * .02, r * .5]], K.berry, 2.6); }
   else if (kind === 'music') { c.beginPath(); c.moveTo(-r * .2, r * .3); c.lineTo(-r * .2, -r * .42); c.lineTo(r * .36, -r * .54); c.lineTo(r * .36, r * .18); c.lineWidth = r * .13; c.strokeStyle = INK; c.lineJoin = c.lineCap = 'round'; c.stroke(); oval(c, -r * .36, r * .32, r * .2, r * .15, K.berry, 2.4, -.3); oval(c, r * .2, r * .2, r * .2, r * .15, K.berry, 2.4, -.3); }
   else if (kind === 'voice') { box(c, -r * .52, -r * .46, r * 1.04, r * .72, r * .26, K.mint, 2.6); shape(c, [[-r * .2, r * .22], [-r * .28, r * .54], [r * .06, r * .24]], K.mint, 2.6); box(c, -r * .26, r * .12, r * .36, r * .12, 0, K.mint, 0); for (const dx of [-.24, 0, .24]) oval(c, r * dx, -r * .1, r * .07, r * .07, INK, 0); }
+  else if (kind === 'redo') {   // la flèche qui tourne : tout recommencer
+    const R = r * .4, a0 = PI * .2, a1 = PI * 1.68, px = Math.cos(a1) * R, py = Math.sin(a1) * R, tx = -Math.sin(a1), ty = Math.cos(a1), h = r * .4, w = r * .3;
+    c.lineCap = 'round'; c.beginPath(); c.arc(0, 0, R, a0, a1); c.lineWidth = r * .32; c.strokeStyle = INK; c.stroke(); c.lineWidth = r * .15; c.strokeStyle = K.apricot; c.stroke();
+    shape(c, [[px + tx * h, py + ty * h], [px + Math.cos(a1) * w, py + Math.sin(a1) * w], [px - Math.cos(a1) * w, py - Math.sin(a1) * w]], K.apricot, 2.6);
+  }
+  else if (kind === 'yes' || kind === 'no') {   // oui : une coche ; non : une croix
+    c.lineCap = c.lineJoin = 'round'; c.beginPath();
+    if (kind === 'yes') { c.moveTo(-r * .4, r * .04); c.lineTo(-r * .12, r * .32); c.lineTo(r * .42, -r * .28); }
+    else { c.moveTo(-r * .3, -r * .3); c.lineTo(r * .3, r * .3); c.moveTo(r * .3, -r * .3); c.lineTo(-r * .3, r * .3); }
+    c.lineWidth = r * .36; c.strokeStyle = INK; c.stroke(); c.lineWidth = r * .2; c.strokeStyle = '#fff'; c.stroke();
+  }
   if (off) { c.beginPath(); c.moveTo(-r * .58, r * .58); c.lineTo(r * .58, -r * .58); c.lineCap = 'round'; c.lineWidth = r * .3; c.strokeStyle = K.cream; c.stroke(); c.lineWidth = r * .14; c.strokeStyle = K.red; c.stroke(); }
 }
 function drawToken(c, kind, i) {
   if (kind === 'heart') { heartPath(c, 8.5); paint(c, K.berry, 2.4); }
   else if (kind === 'ball') { oval(c, 0, 0, 9, 9, '#ff8fb5', 2.4); starPath(c, 4.6, 2.2, -PI / 2); c.fillStyle = '#fff'; c.fill(); }
+  else if (kind === 'tooth') { box(c, -7.5, -1, 6.5, 11, 3, '#fff', 2.4); box(c, 1, -1, 6.5, 11, 3, '#fff', 2.4); box(c, -9, -10, 18, 14, 6, '#fff', 2.4); box(c, -6, -2, 12, 5, 0, '#fff', 0); }
   else if (kind === 'wood') { box(c, -11, -6.5, 22, 13, 4, '#e7b27c', 2.4); c.beginPath(); c.moveTo(-6, 0); c.lineTo(6, 0); seam(c, '#fff', 2, [3, 3.5]); }
   else { starPath(c, 10, 5, -PI / 2); c.lineJoin = 'round'; paint(c, K.sun, 2.4); }
 }
@@ -413,35 +425,61 @@ function drawCar(c, col) {
 /* ---------- la cabane en rondins, dehors ---------- */
 function mixCol(a, b, k) { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), f = s => Math.round(lerp((pa >> s) & 255, (pb >> s) & 255, k)); return 'rgb(' + f(16) + ',' + f(8) + ',' + f(0) + ')'; }
 const CABIN_PART = ['Le plancher !', 'Les murs !', 'Le toit !', 'La porte !', 'Les fenêtres !', 'La cheminée !'];
-/* Pieds en (0, 0), 230 de large, 185 de haut. n : nombre de morceaux déjà posés (0 à 6). lit : les fenêtres sont éclairées. */
+/* Pieds en (0, 0), 240 de large, 190 de haut (sans la fumée). n : nombre de morceaux déjà posés (0 à 6) :
+   le plancher, les murs en rondins, le toit de bardeaux, la porte, les fenêtres et leurs volets, la cheminée. lit : les fenêtres sont éclairées. */
 function drawCabin(c, t, n, lit) {
-  const glass = lit ? '#ffe9a8' : '#bfe6ff';
+  const glass = lit ? '#ffe9a8' : '#bfe6ff', calm = typeof CALM !== 'undefined' && CALM;
   if (n < 3) {   // ce qu'il reste à construire, en pointillés
-    c.beginPath(); c.moveTo(-88, -2); c.lineTo(-88, -98); c.lineTo(-110, -98); c.lineTo(0, -182); c.lineTo(110, -98); c.lineTo(88, -98); c.lineTo(88, -2); c.closePath();
+    c.beginPath(); c.moveTo(-90, -2); c.lineTo(-90, -100); c.lineTo(-116, -100); c.lineTo(0, -188); c.lineTo(116, -100); c.lineTo(90, -100); c.lineTo(90, -2); c.closePath();
     c.fillStyle = 'rgba(255,255,255,.4)'; c.fill(); seam(c, 'rgba(90,45,92,.55)', 3, [9, 9]);
   }
-  if (n >= 6) { box(c, 44, -176, 26, 60, 5, '#d98a7a', 3); box(c, 40, -183, 34, 11, 5, '#eaa091', 3); }
-  if (n >= 1) box(c, -96, -14, 192, 14, 6, '#c9925e', 3);
-  if (n >= 2) {
-    for (let i = 0; i < 5; i++) box(c, -90, -32 - i * 17.5, 180, 18, 9, i % 2 ? '#e7b27c' : '#dba46c', 3);
-    for (let i = 0; i < 5; i++) { const x = -76 + hash(i + 2) * 96; c.beginPath(); c.moveTo(x, -23 - i * 17.5); c.lineTo(x + 26 + hash(i) * 22, -23 - i * 17.5); seam(c, 'rgba(255,255,255,.55)', 1.6); }
+  if (n >= 6) {   // la cheminée en pierres, et sa fumée
+    for (let i = 0; i < 3; i++) {
+      const k = calm ? i / 3 + .12 : mod(t * .22 + i / 3, 1);
+      c.save(); c.globalAlpha = Math.min(1, (1 - k) * 1.6) * .95; oval(c, 60 + Math.sin(k * 5 + i * 2) * 5 + k * 22, -195 - k * 26, 5 + k * 6, 4.5 + k * 4.5, '#fff', 2.2); c.restore();
+    }
+    box(c, 46, -180, 28, 66, 5, '#e6d3cf', 3);
+    for (const q of [[50, -166, 11], [63, -166, 8], [49, -152, 7], [58, -152, 13], [51, -138, 12]]) box(c, q[0], q[1], q[2], 9, 3.5, '#cfb5b3', 0);
+    box(c, 42, -188, 36, 12, 5, '#b99aa6', 3);
   }
-  if (n >= 3) {
-    shape(c, [[-112, -96], [0, -184], [112, -96]], '#f0788f', 3);
-    c.beginPath(); c.moveTo(-84, -105); c.lineTo(0, -170); c.lineTo(84, -105); seam(c, 'rgba(255,255,255,.85)', 2);
-    box(c, -116, -103, 232, 12, 6, '#f7a8b8', 3);
-    oval(c, 0, -130, 12, 12, glass, 3); c.beginPath(); c.moveTo(0, -142); c.lineTo(0, -118); c.moveTo(-12, -130); c.lineTo(12, -130); c.lineWidth = 2; c.strokeStyle = INK; c.stroke();
+  if (n >= 1) {   // le plancher
+    box(c, -102, -15, 204, 15, 6, '#c9925e', 3); c.beginPath(); c.moveTo(-90, -8.5); c.lineTo(90, -8.5); seam(c, 'rgba(255,255,255,.6)', 1.6, [14, 8]);
   }
-  if (n >= 4) {
-    box(c, -24, -84, 48, 72, 12, '#b9825a', 3); rrPath(c, -18, -78, 36, 60, 8); seam(c, 'rgba(255,255,255,.6)', 1.6);
-    c.save(); c.translate(0, -58); heartPath(c, 7); paint(c, lit ? '#ffe9a8' : '#ffd0e0', 2); c.restore();
-    oval(c, 14, -42, 3.4, 3.4, K.gold, 2);
+  if (n >= 2) {   // les murs : des rondins empilés, dont on voit les bouts ronds aux coins
+    for (let i = 0; i < 5; i++) {
+      const y = -32 - i * 17.5, col = i % 2 ? '#e7b27c' : '#dba46c';
+      if (i % 2) box(c, -96, y, 192, 18, 9, col, 3);
+      else { box(c, -86, y, 172, 18, 9, col, 3); for (const s of [-1, 1]) { oval(c, s * 89, y + 9, 10, 9.5, '#c9925e', 3); oval(c, s * 89, y + 9, 5.6, 5.2, '#f2d3ae', 0); } }
+      const x = -70 + hash(i + 2) * 90; c.beginPath(); c.moveTo(x, y + 9); c.lineTo(x + 24 + hash(i) * 22, y + 9); seam(c, 'rgba(255,255,255,.55)', 1.6);
+    }
   }
-  if (n >= 5) for (const x of [-76, 42]) {
-    box(c, x, -80, 34, 32, 6, '#fff', 3); box(c, x + 4, -76, 26, 24, 3, glass, 2);
-    c.beginPath(); c.moveTo(x + 17, -76); c.lineTo(x + 17, -52); c.moveTo(x + 4, -64); c.lineTo(x + 30, -64); c.lineWidth = 2; c.strokeStyle = INK; c.stroke();
-    box(c, x - 2, -48, 38, 8, 3, '#f0788f', 2.5);
-    for (let j = 0; j < 3; j++) oval(c, x + 6 + j * 11, -51, 3.6, 3.6, [K.sun, '#fff', K.lilac][j], 1.8);
+  if (n >= 3) {   // le toit : des bardeaux en écailles, une frise sous la gouttière, un œil-de-bœuf
+    const roof = () => { c.beginPath(); c.moveTo(-116, -98); c.lineTo(0, -188); c.lineTo(116, -98); c.closePath(); };
+    c.save(); roof(); c.fillStyle = '#ee6f88'; c.fill(); c.clip(); c.lineWidth = 1.8; c.strokeStyle = 'rgba(90,45,92,.5)';
+    for (let r = 0; r < 6; r++) for (let x = -121 + (r % 2) * 11; x <= 121; x += 22) { c.beginPath(); c.arc(x, -102 - r * 15, 12.5, 0, TAU); c.fillStyle = r % 2 ? '#f58da2' : '#ee6f88'; c.fill(); c.stroke(); }
+    c.restore();
+    roof(); c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
+    c.beginPath(); c.moveTo(-90, -106); c.lineTo(0, -175); c.lineTo(90, -106); seam(c, 'rgba(255,255,255,.9)', 2);
+    for (let x = -105; x <= 105; x += 15) oval(c, x, -92, 7.5, 7, K.cream, 2.4);
+    box(c, -121, -105, 242, 13, 6.5, '#ffd0dc', 3);
+    oval(c, 0, -137, 13.5, 13.5, '#fff', 3); oval(c, 0, -137, 9.5, 9.5, glass, 2); c.beginPath(); c.moveTo(0, -146.5); c.lineTo(0, -127.5); c.moveTo(-9.5, -137); c.lineTo(9.5, -137); c.lineWidth = 2; c.strokeStyle = INK; c.stroke();
+  }
+  if (n >= 4) {   // la porte arrondie, sa marche et son petit cœur
+    const arch = (w, top) => { c.beginPath(); c.moveTo(-w, -13); c.lineTo(-w, top); c.arc(0, top, w, PI, 0); c.lineTo(w, -13); c.closePath(); };
+    box(c, -33, -13, 66, 10, 4.5, '#dba46c', 3);
+    arch(27, -62); paint(c, '#b9825a', 3); arch(21, -62); paint(c, '#7fcdb5', 2.6);
+    c.lineWidth = 1.6; c.strokeStyle = 'rgba(90,45,92,.3)'; for (const x of [-7, 7]) { c.beginPath(); c.moveTo(x, -15); c.lineTo(x, -80); c.stroke(); }
+    arch(16.5, -62); seam(c, 'rgba(255,255,255,.8)', 1.6);
+    c.save(); c.translate(0, -62); heartPath(c, 8); paint(c, lit ? '#ffe9a8' : '#fff', 2.2); c.restore();
+    oval(c, 13, -38, 3.4, 3.4, K.gold, 2);
+  }
+  if (n >= 5) for (const x of [-75, 45]) {   // les fenêtres, leurs volets et leurs jardinières
+    for (const sx of [x - 9, x + 30]) { box(c, sx, -87, 9, 37, 3.5, '#7fcdb5', 2.6); c.beginPath(); c.moveTo(sx + 4.5, -82); c.lineTo(sx + 4.5, -55); seam(c, 'rgba(255,255,255,.75)', 1.4, [3, 4]); }
+    box(c, x, -87, 30, 36, 6, '#fff', 3); box(c, x + 4, -83, 22, 27, 3, glass, 2);
+    c.beginPath(); c.moveTo(x + 15, -83); c.lineTo(x + 15, -56); c.moveTo(x + 4, -70); c.lineTo(x + 26, -70); c.lineWidth = 2; c.strokeStyle = INK; c.stroke();
+    for (let j = 0; j < 2; j++) oval(c, x + 9.5 + j * 11, -55, 4.5, 2.6, K.leaf, 0);
+    box(c, x - 4, -52, 38, 9, 3.5, '#f0788f', 2.6);
+    for (let j = 0; j < 3; j++) oval(c, x + 4 + j * 11, -56, 3.8, 3.8, [K.sun, '#fff', K.lilac][j], 1.8);
   }
 }
 /* Le tas de rondins (vus par le bout) : il en reste n. */
@@ -490,7 +528,7 @@ function drawBag(c) {   // le sachet de guimauves, pieds en (0, 0)
 function drawDoor(c, kind) {
   const arch = (w, h) => { c.beginPath(); c.moveTo(-w, 0); c.lineTo(-w, -h + w); c.arc(0, -h + w, w, PI, 0); c.lineTo(w, 0); c.closePath(); };
   arch(38, 118); paint(c, '#b9825a', 3);
-  arch(30, 110); paint(c, kind === 'cuisine' ? '#ffb3cb' : kind === 'biblio' ? '#a8dcff' : '#9fe3c4', 3);
+  arch(30, 110); paint(c, kind === 'cuisine' ? '#ffb3cb' : kind === 'biblio' ? '#a8dcff' : kind === 'veto' ? '#c7a9f5' : '#9fe3c4', 3);
   arch(24, 104); seam(c, 'rgba(255,255,255,.85)', 1.8);
   oval(c, 21, -44, 3.6, 3.6, K.gold, 2);
   oval(c, 0, -76, 20, 20, K.cream, 3);
@@ -501,7 +539,8 @@ function drawDoor(c, kind) {
   } else if (kind === 'biblio') {    // un livre ouvert
     shape(c, [[0, -7], [-13, -10], [-13, 7], [0, 10]], '#fff', 2.2); shape(c, [[0, -7], [13, -10], [13, 7], [0, 10]], '#fff', 2.2);
     c.lineWidth = 1.5; c.strokeStyle = K.berry; for (const s of [-1, 1]) for (const y of [-3, 2]) { c.beginPath(); c.moveTo(s * 3, y); c.lineTo(s * 10, y - 1.5); c.stroke(); }
-  } else { c.translate(0, 13); c.scale(.3, .3); drawPine(c, false); }   // un sapin : c'est la porte pour sortir
+  } else if (kind === 'veto') drawPaw(c, 13, K.berry);   // une patte : c'est le cabinet du vétérinaire
+  else { c.translate(0, 13); c.scale(.3, .3); drawPine(c, false); }   // un sapin : c'est la porte pour sortir
   c.restore();
 }
 function miniCar(c, col) {   // une petite voiture vue de côté, les roues en y = 0
@@ -533,12 +572,13 @@ function drawWindow(c) {
 }
 
 /* ---------- la cuisine ---------- */
-const INGR = ['farine', 'oeuf', 'lait', 'sucre'];
-const INGR_NAME = { farine: 'La farine !', oeuf: 'Un œuf !', lait: 'Le lait !', sucre: 'Le sucre !' };
+const INGR = ['farine', 'oeuf', 'lait', 'beurre', 'sucre'];
+const INGR_NAME = { farine: 'La farine !', oeuf: 'Un œuf !', lait: 'Le lait !', beurre: 'Le beurre !', sucre: 'Le sucre !' };
 function drawIngredient(c, kind) {   // autour de (0, 0), une cinquantaine d'unités de haut
   if (kind === 'farine') { box(c, -18, -18, 36, 42, 6, K.cream, 3); box(c, -18, -27, 36, 13, 5, '#f2e3c8', 3); box(c, -18, -4, 36, 15, 0, '#8fd0ff', 2.2); oval(c, -5, 3.5, 3, 4.5, K.sun, 1.6, -.4); oval(c, 5, 3.5, 3, 4.5, K.sun, 1.6, .4); }
   else if (kind === 'oeuf') { oval(c, 0, 2, 16, 20, '#fff0dc', 3); c.beginPath(); c.arc(-2, 0, 11, PI * 1.1, PI * 1.5); seam(c, 'rgba(255,255,255,.95)', 2); }
   else if (kind === 'lait') { box(c, -7, -27, 14, 16, 4, '#fff', 3); box(c, -14, -14, 28, 38, 8, '#fff', 3); box(c, -8.5, -31, 17, 8, 3, '#7fc4f5', 2.5); box(c, -14, -3, 28, 15, 0, '#bfe6ff', 2.2); oval(c, 0, 4.5, 3.4, 4.4, '#fff', 1.6); }
+  else if (kind === 'beurre') { oval(c, 0, 19, 27, 6.5, '#fff', 2.6); box(c, -19, -9, 38, 26, 6, '#ffe58a', 3); box(c, -19, -9, 17, 26, 6, '#fff6d6', 3); c.beginPath(); c.moveTo(3, -2); c.lineTo(14, -2); seam(c, 'rgba(255,255,255,.95)', 2); }
   else { box(c, -17, -14, 34, 38, 7, '#ffd0e0', 3); box(c, -19, -22, 38, 11, 5, K.berry, 3); for (const p of [[-6, 3], [5, 1], [0, 12]]) box(c, p[0] - 4, p[1] - 4, 8, 8, 2, '#fff', 1.8); }
 }
 /* Le saladier, pieds en (0, 0). fill : ce qu'on y a versé (0 à 1) ; mix : mélangé (0 à 1) ; spoon : angle de la cuillère, ou null. */
@@ -591,15 +631,16 @@ function drawCake(c, t, tops, eaten) {
 }
 
 /* ---------- la bibliothèque ---------- */
-const BOOK_WHO = ['lapin', 'ecureuil', 'souris'];
+const BOOK_WHO = ['lapin', 'ecureuil', 'souris', 'trex'];
+const BOOK_COVER = BOOK_COLS.concat(['#ffc27a']);
 /* Un grand livre vu de face, centré en (0, 0), 80 de large et 106 de haut. */
 function drawBook(c, i, t) {
-  box(c, -34, -47, 74, 100, 8, '#fff', 3); box(c, -40, -52, 76, 102, 8, BOOK_COLS[i % 3], 3);
+  box(c, -34, -47, 74, 100, 8, '#fff', 3); box(c, -40, -52, 76, 102, 8, BOOK_COVER[i % 4], 3);
   c.beginPath(); c.moveTo(-30, -51); c.lineTo(-30, 49); c.lineWidth = 2.2; c.strokeStyle = 'rgba(90,45,92,.35)'; c.stroke();
-  c.save(); rrPath(c, -24, -42, 54, 62, 8); c.clip(); c.fillStyle = K.cream; c.fillRect(-24, -42, 54, 62); c.translate(3, 32); c.scale(.55, .55); drawAnimal(c, BOOK_WHO[i % 3], t, { ph: i }); c.restore();
+  c.save(); rrPath(c, -24, -42, 54, 62, 8); c.clip(); c.fillStyle = K.cream; c.fillRect(-24, -42, 54, 62); c.translate(i % 4 === 3 ? -10 : 3, 32); c.scale(.55, .55); drawPal(c, BOOK_WHO[i % 4], t, { ph: i }); c.restore();
   rrPath(c, -24, -42, 54, 62, 8); paint(c, null, 2.4);
   c.save(); c.translate(3, 35);
-  if (i % 3 === 0) { heartPath(c, 7); paint(c, '#fff', 2); } else if (i % 3 === 1) drawNut(c, .55); else { c.rotate(-.3); moonPath(c, 8); paint(c, K.sun, 2); }
+  if (i % 4 === 0) { heartPath(c, 7); paint(c, '#fff', 2); } else if (i % 4 === 1) drawNut(c, .55); else if (i % 4 === 3) { c.scale(.8, .8); drawToken(c, 'tooth', 0); } else { c.rotate(-.3); moonPath(c, 8); paint(c, K.sun, 2); }
   c.restore();
 }
 function drawNut(c, s) {   // une noisette, centrée en (0, 0)
@@ -619,13 +660,14 @@ function drawPic(c, pic, t, w, h) {
   for (const q of pic.items) {
     const s = (q[3] || 1) * u;
     c.save(); c.translate(q[1] * w, q[2] * h); c.scale(s, s);
-    if (q[0] === 'a') drawAnimal(c, q[4], t, { mood: q[5] || '', ph: q[1] * 7 });
+    if (q[0] === 'a') drawPal(c, q[4], t, { mood: q[5] || '', ph: q[1] * 7, flip: q[6] });
     else if (q[0] === 'pine') drawPine(c, false);
     else if (q[0] === 'hide') drawHide(c, q[4], t);
     else if (q[0] === 'moon') { c.rotate(-.3); drawMoon(c, 40, t); }
     else if (q[0] === 'star') drawStar(c, 16, true, t, q[1] * 9, 1);
     else if (q[0] === 'doudou') drawStar(c, 15, false, t, 0, 1);
     else if (q[0] === 'nut') drawNut(c, 1);
+    else if (q[0] === 'brush') { c.rotate(-.5); drawBrush(c, true); }
     else if (q[0] === 'cabin') drawCabin(c, t, 6, night || dusk);
     else if (q[0] === 'heart') { heartPath(c, 12); paint(c, K.berry, 3); }
     else if (q[0] === 'pond') {
@@ -635,3 +677,173 @@ function drawPic(c, pic, t, w, h) {
     c.restore();
   }
 }
+
+/* ---------- les dinosaures ----------
+   Cinq doudous vus de profil, la tête à droite, les pieds en (0, 0) : deux qui marchent debout (le tyrannosaure et le
+   vélociraptor, qui mangent de la viande) et trois à quatre pattes (le tricératops, le stégosaure et le diplodocus,
+   qui mangent des plantes). */
+const DINOS = {
+  trex: { fur: '#8fd9a0', belly: '#eaffd9', dark: '#6cc487', extra: '#5fb586' },
+  raptor: { fur: '#84d3e0', belly: '#e6fbff', dark: '#62bccb', extra: '#ff7fa8' },
+  tricera: { fur: '#bcaaf3', belly: '#efe8ff', dark: '#a391e2', extra: '#ffb3cb' },
+  stego: { fur: '#ffc27a', belly: '#fff0dc', dark: '#f0a85e', extra: '#f0788f' },
+  diplo: { fur: '#8fd0ff', belly: '#e6f5ff', dark: '#72bdf0', extra: '#5fb0f5' },
+};
+const DINO_KEYS = Object.keys(DINOS);
+const DINO_NAME = { trex: 'le tyrannosaure', raptor: 'le vélociraptor', tricera: 'le tricératops', stego: 'le stégosaure', diplo: 'le diplodocus' };
+const DINO_TOP = { trex: 118, raptor: 104, tricera: 98, stego: 90, diplo: 136 };          // hauteur
+const DINO_MOUTH = { trex: [52, -84], raptor: [46, -80], tricera: [68, -40], stego: [60, -27], diplo: [76, -108] };   // où va ce qu'on lui donne à manger
+function drawDino(c, kind, t, o) {
+  o = o || {}; const D = DINOS[kind], ph = o.ph || 0, mood = o.mood || '', happy = mood === 'happy', eat = mood === 'eat';
+  const wag = Math.sin(t * 2.6 + ph) * 3, br = Math.sin(t * 2 + ph), em = happy || eat ? 'happy' : blinks(t, ph) ? 'blink' : '';
+  const nod = () => { if (mood === 'no') c.rotate(Math.sin(t * 16) * .14); else if (happy) c.rotate(Math.sin(t * 7 + ph) * .05); };
+  const cheek = (x, y, r) => { c.save(); c.globalAlpha *= .55; oval(c, x, y, r, r * .7, '#ff8fb0', 0); c.restore(); };
+  const mouth = (x, y, w) => {
+    if (eat) oval(c, x, y, w * .7, 1.5 + Math.abs(Math.sin(t * 13)) * w * .7, '#e2506e', 2);
+    else if (happy) smile(c, x, y, w, 'open'); else if (mood === 'no') smile(c, x, y + 1, w * .8, 'o'); else smile(c, x, y, w);
+  };
+  const tri3 = (x, y, w, h, rot, col, lw) => { c.save(); c.translate(x, y); c.rotate(rot); c.lineJoin = 'round'; shape(c, [[-w, 0], [0, -h], [w, 0]], col, lw); c.restore(); };
+  c.save(); if (o.flip) c.scale(-1, 1);
+  if (kind === 'trex' || kind === 'raptor') {
+    const rex = kind === 'trex', open = eat ? Math.abs(Math.sin(t * 13)) : happy ? .75 : mood === 'no' ? .25 : 0;
+    // la queue, et ce qui dépasse du dos
+    c.beginPath(); c.moveTo(-6, -60); c.quadraticCurveTo(-48, -54, -68, -24 + wag); c.quadraticCurveTo(-40, -18, -4, -20); c.closePath(); paint(c, D.fur, 3);
+    if (rex) for (const q of [[-30, -44, .5], [-42, -35, .7], [-53, -27, .85]]) { c.beginPath(); c.moveTo(q[0] - 3, q[1] - 4); c.lineTo(q[0] + 3, q[1] + 5); c.lineCap = 'round'; c.lineWidth = 3.4; c.strokeStyle = D.extra; c.stroke(); }
+    else for (let i = 0; i < 3; i++) oval(c, -66 + i * 3, -27 + wag + i * 3, 10, 4, D.extra, 2.2, -.9 + i * .45);
+    oval(c, -13, -5, 13, 6, D.dark, 3); oval(c, 10, -70, rex ? 14 : 11, 18, D.fur, 3);
+    // le corps et son ventre cousu
+    c.save(); c.translate(0, -44); c.rotate(.12); oval(c, 0, 0, rex ? 27 : 23, rex ? 33 : 30, D.fur, 3); oval(c, 9, 5, 14, 22, D.belly, 0); seamOval(c, 9, 5, 11, 18, 'rgba(90,45,92,.28)', 1.5); c.restore();
+    oval(c, 0, -19, 15, 17, D.fur, 3); oval(c, 9, -5, 15, 6.5, D.fur, 3); for (const dx of [14, 19]) oval(c, dx, -3.5, 1.8, 2.2, '#fff', 0);
+    c.save(); c.translate(21, -52); c.rotate(happy ? -1.1 + Math.sin(t * 12 + ph) * .3 : .55); oval(c, rex ? 6 : 8, 0, rex ? 8 : 11, 4.5, D.fur, 3); c.restore();
+    // la tête : une grande gueule, et des dents pour le tyrannosaure
+    c.save(); c.translate(12, -80 + br); nod(); if (!rex) c.scale(.84, .84);
+    if (rex) oval(c, 12, -33, 10, 6, D.fur, 3);
+    else for (let i = 0; i < 3; i++) oval(c, -6 + i * 7, -37, 4.5, 11, D.extra, 2.2, -.5 + i * .3);
+    if (open > .05) shape(c, [[6, -8], [48, -8], [46, 4 + open * 10], [6, 0]], '#c2415d', 0);
+    c.save(); c.translate(-2, -5); c.rotate(open * .3); box(c, 0, 0, 46, 12, 6, D.fur, 3); c.restore();
+    box(c, -18, -35, 68, 34, 16, D.fur, 3);
+    if (rex) for (const x of [22, 31, 40]) { c.lineJoin = 'round'; shape(c, [[x - 4, -2], [x + 4, -2], [x, 5.5]], '#fff', 1.8); }
+    eyes(c, 12, -20, 0, 5, em); oval(c, 43, -27, 1.7, 2.3, INK, 0); cheek(27, -10, 6.5);
+    c.restore();
+  } else {
+    const dip = kind === 'diplo', stg = kind === 'stego';
+    if (dip) { c.beginPath(); c.moveTo(-30, -38); c.quadraticCurveTo(-66, -44, -86, -13 + wag); rope(c, D.fur, 10); }
+    else { c.beginPath(); c.moveTo(-34, -54); c.quadraticCurveTo(-66, -46, -80, -20 + wag); c.quadraticCurveTo(-56, -17, -32, -19); c.closePath(); paint(c, D.fur, 3); }
+    if (stg) { tri3(-74, -25 + wag, 4, 13, -1.0, K.cream, 2.2); tri3(-67, -31 + wag, 4, 13, -.5, K.cream, 2.2); }
+    for (const x of [-30, 14]) box(c, x - 8, -23, 16, 22, 7, D.dark, 3);
+    if (stg) for (const q of [[-33, -52, .75, -.5], [-17, -60, .95, -.25], [0, -63, 1.15, 0], [17, -60, .95, .25], [31, -52, .75, .5]]) tri3(q[0], q[1], 10 * q[2], 19 * q[2], q[3], D.extra, 3);
+    if (dip) { c.beginPath(); c.moveTo(22, -42); c.quadraticCurveTo(54, -56, 57, -106 + br); rope(c, D.fur, 15); }
+    // le corps
+    oval(c, -4, -38, 40, 25, D.fur, 3);
+    c.save(); c.beginPath(); c.ellipse(-4, -38, 38.5, 23.5, 0, 0, TAU); c.clip(); oval(c, -4, -17, 32, 13, D.belly, 0); c.restore();
+    c.beginPath(); c.moveTo(-30, -27); c.quadraticCurveTo(-4, -34, 22, -27); seam(c, 'rgba(90,45,92,.28)', 1.5);
+    if (dip) for (const q of [[-20, -48, 5], [-6, -53, 4], [8, -47, 4.5]]) oval(c, q[0], q[1], q[2], q[2] * .8, D.dark, 0);
+    for (const x of [-20, 24]) { box(c, x - 9, -25, 18, 25, 8, D.fur, 3); for (const dx of [-5, 0, 5]) oval(c, x + dx, -3, 1.9, 2.3, '#fff', 0); }
+    // la tête
+    if (dip) {
+      c.save(); c.translate(57, -108 + br); nod(); oval(c, 8, -2, 18, 12.5, D.fur, 3);
+      eyes(c, 8, -5, 0, 4.2, em); oval(c, 21, -6, 1.5, 2, INK, 0); cheek(13, 3, 5); mouth(19, 3, 3.4); c.restore();
+    } else if (stg) {
+      c.save(); c.translate(38, -33 + br); nod(); oval(c, 11, 2, 18, 14, D.fur, 3);
+      eyes(c, 12, -2, 0, 4.4, em); oval(c, 25, -1, 1.5, 2, INK, 0); cheek(16, 8, 5.5); mouth(22, 7, 3.6); c.restore();
+    } else {   // le tricératops : sa collerette, ses trois cornes, son bec
+      c.save(); c.translate(34, -50 + br); nod();
+      for (let i = 0; i < 6; i++) { const a = PI * .62 + i * PI * .2; oval(c, -3 + Math.cos(a) * 23, -9 + Math.sin(a) * 27, 6, 6, D.extra, 3); }
+      oval(c, -3, -9, 23, 27, D.extra, 3); oval(c, -3, -9, 15, 19, '#ffd0e0', 0); seamOval(c, -3, -9, 15, 19, 'rgba(255,255,255,.9)', 1.6);
+      c.lineJoin = 'round'; shape(c, [[-1, -12], [10, -15], [12, -42]], '#f2e3c8', 3);
+      shape(c, [[35, -4], [48, 5], [34, 11]], K.cream, 3);
+      oval(c, 17, 2, 23, 19, D.fur, 3);
+      shape(c, [[9, -12], [21, -15], [29, -44]], K.cream, 3); shape(c, [[29, -9], [39, -7], [38, -22]], K.cream, 3);
+      eyes(c, 20, -1, 0, 4.8, em); cheek(26, 9, 6); mouth(33, 12, 3.6); c.restore();
+    }
+  }
+  c.restore();
+}
+/* Animal de la forêt ou dinosaure : le même geste pour les dessiner, les nommer, leur donner à manger. */
+const PAL_NAME = Object.assign({}, ANIMAL_NAME, DINO_NAME);
+function drawPal(c, kind, t, o) { if (DINOS[kind]) drawDino(c, kind, t, o); else drawAnimal(c, kind, t, o); }
+const palTop = kind => DINOS[kind] ? DINO_TOP[kind] : ANIMAL_TOP[kind];
+const palMouth = kind => DINOS[kind] ? DINO_MOUTH[kind] : [0, -50];
+
+/* ---------- chez le vétérinaire ---------- */
+/* Ce que chacun mange : de la viande, ou des plantes. */
+const DIET = { trex: 'viande', raptor: 'viande', chaton: 'viande', tricera: 'plantes', stego: 'plantes', diplo: 'plantes', lapin: 'plantes' };
+const DIET_NAME = { viande: 'de la viande', plantes: 'des plantes' };
+/* Une assiette et ce qu'il y a dedans, centrée en (0, 0), 120 de large. */
+function drawMeal(c, kind) {
+  oval(c, 0, 12, 60, 20, '#fff', 3); seamOval(c, 0, 12, 46, 13, 'rgba(90,45,92,.25)', 1.6);
+  if (kind === 'viande') {   // un gros morceau de viande autour de son os
+    c.save(); c.translate(0, -8); c.rotate(-.32);
+    box(c, -46, -5, 92, 10, 5, '#fff', 3); for (const s of [-1, 1]) for (const dy of [-5.5, 5.5]) oval(c, s * 46, dy, 7, 6.5, '#fff', 3);
+    box(c, -42, -3.5, 84, 7, 3, '#fff', 0);
+    oval(c, 0, 0, 30, 22, '#ea7b8e', 3); c.beginPath(); c.ellipse(0, 0, 21, 14, 0, PI * 1.05, PI * 1.6); seam(c, 'rgba(255,255,255,.9)', 2);
+    oval(c, 9, 7, 7, 4, '#f6a3b0', 0, -.3);
+    c.restore();
+  } else {   // un bouquet de feuilles bien vertes
+    [[-1.15, 30, '#62b991'], [1.15, 30, '#62b991'], [-.6, 40, '#8fd9a0'], [.6, 40, '#8fd9a0'], [0, 46, K.leaf]].forEach(q => {
+      c.save(); c.translate(0, 12); c.rotate(q[0]);
+      c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-13, -q[1] * .55, 0, -q[1]); c.quadraticCurveTo(13, -q[1] * .55, 0, 0); c.closePath(); c.lineJoin = 'round'; paint(c, q[2], 3);
+      c.beginPath(); c.moveTo(0, -5); c.lineTo(0, -q[1] + 8); seam(c, 'rgba(255,255,255,.85)', 1.6, [4, 4]); c.restore();
+    });
+  }
+}
+/* La tête d'un dinosaure vue de face, la gueule grande ouverte, centrée en (0, 0), 230 de large. Huit dents : quatre en haut,
+   quatre en bas, pointues pour ceux qui mangent de la viande, plates pour ceux qui mangent des plantes.
+   o.teeth : la saleté de chaque dent (1 à 0) ; o.foam : la mousse du dentifrice (0 à 1). */
+const JAW_TEETH = [[-48, -16, 1], [-16, -16, 1], [16, -16, 1], [48, -16, 1], [-48, 88, -1], [-16, 88, -1], [16, 88, -1], [48, 88, -1]];   // x, y de la racine, sens
+const jawTooth = i => ({ x: JAW_TEETH[i][0], y: JAW_TEETH[i][1] + JAW_TEETH[i][2] * 20 });   // le milieu de la dent
+function drawJaw(c, kind, t, o) {
+  o = o || {}; const D = DINOS[kind], sharp = DIET[kind] === 'viande', happy = o.mood === 'happy';
+  const tri3 = (x, y, w, h, rot, col) => { c.save(); c.translate(x, y); c.rotate(rot); c.lineJoin = 'round'; shape(c, [[-w, 0], [0, -h], [w, 0]], col, 3.5); c.restore(); };
+  // ce qui dépasse derrière la tête
+  if (kind === 'tricera') {
+    for (let i = 0; i < 9; i++) { const a = PI * 1.02 + i * PI * .12; oval(c, Math.cos(a) * 124, -52 + Math.sin(a) * 96, 15, 15, D.extra, 3.5); }
+    oval(c, 0, -52, 124, 96, D.extra, 3.5); oval(c, 0, -56, 98, 74, '#ffd0e0', 0); seamOval(c, 0, -56, 98, 74, 'rgba(255,255,255,.9)', 2);
+    tri3(-58, -88, 15, 62, -.28, K.cream); tri3(58, -88, 15, 62, .28, K.cream);
+  } else if (kind === 'stego') for (const q of [[-62, -84, -.5, .85], [0, -98, 0, 1.1], [62, -84, .5, .85]]) tri3(q[0], q[1], 30 * q[3], 50 * q[3], q[2], D.extra);
+  else if (kind === 'raptor') for (let i = 0; i < 5; i++) oval(c, -36 + i * 18, -108 - (2 - Math.abs(i - 2)) * 7, 9, 24, D.extra, 3, -.5 + i * .25);
+  else if (kind === 'trex') for (const s of [-1, 1]) oval(c, s * 48, -92, 28, 18, D.fur, 3.5);
+  // la tête
+  box(c, -112, -104, 224, 212, 86, D.fur, 3.5);
+  if (kind === 'diplo') for (const q of [[-70, -70, 12], [-40, -86, 8], [66, -78, 11], [84, -48, 7]]) oval(c, q[0], q[1], q[2], q[2] * .85, D.dark, 0);
+  if (kind === 'tricera') tri3(0, -50, 13, 36, 0, K.cream); else for (const s of [-1, 1]) oval(c, s * 11, -44, 3, 4.5, 'rgba(90,45,92,.7)', 0);
+  eyes(c, 0, -66, 48, 9.5, happy ? 'happy' : blinks(t, 1) ? 'blink' : ''); cheeks(c, 0, -34, 86, 13);
+  // la gueule, la langue, puis les dents qui sortent des gencives
+  const lips = () => rrPath(c, -80, -22, 160, 116, 34);
+  lips(); paint(c, '#c2415d', 0);
+  c.save(); lips(); c.clip();
+  oval(c, 0, 92, 54, 30, '#ff8fb0', 0); c.beginPath(); c.moveTo(0, 70); c.lineTo(0, 94); seam(c, 'rgba(194,65,93,.6)', 2);
+  JAW_TEETH.forEach((q, i) => {
+    const d = o.teeth ? o.teeth[i] : 0, f = o.foam ? o.foam[i] : 0;
+    c.save(); c.translate(q[0], q[1]); c.scale(1, q[2]);
+    if (sharp) { c.beginPath(); c.moveTo(-14, -6); c.lineTo(14, -6); c.lineTo(14, 8); c.lineTo(3, 34); c.quadraticCurveTo(0, 38, -3, 34); c.lineTo(-14, 8); c.closePath(); c.lineJoin = 'round'; paint(c, mixCol('#ffffff', '#f1dc86', d), 3); }
+    else box(c, -14, -8, 28, 42, 10, mixCol('#ffffff', '#f1dc86', d), 3);
+    if (d > 0) { c.globalAlpha = Math.min(1, d * 1.3); oval(c, -5, 10, 4.5, 3.2, '#a9b86a', 0); oval(c, 5, 19, 3.4, 2.6, '#b98f5a', 0); oval(c, 2, 5, 2.2, 1.8, '#b98f5a', 0); c.globalAlpha = 1; }
+    if (f > 0) { c.globalAlpha = Math.min(1, f * 1.4); for (const b of [[-7, 12, 6], [4, 6, 7.5], [6, 20, 5.5], [-3, 24, 5]]) oval(c, b[0], b[1], b[2], b[2], '#fff', 1.5); c.globalAlpha = 1; }
+    c.restore();
+  });
+  c.restore();
+  lips(); paint(c, null, 3.5);
+}
+/* La brosse à dents : les poils en (0, 0), tournés vers le haut, le manche vers la droite. paste : il y a du dentifrice dessus. */
+function drawBrush(c, paste) {
+  box(c, 12, 5, 122, 15, 7.5, '#7fc4f5', 3); box(c, -24, 3, 46, 19, 8, '#7fc4f5', 3); c.beginPath(); c.moveTo(40, 12.5); c.lineTo(118, 12.5); seam(c, 'rgba(255,255,255,.85)', 1.8);
+  box(c, -21, -13, 40, 17, 4, '#fff', 3); c.lineWidth = 1.5; c.strokeStyle = 'rgba(90,45,92,.3)'; for (const x of [-11, -1, 9]) { c.beginPath(); c.moveTo(x, -10); c.lineTo(x, 2); c.stroke(); }
+  if (paste) { c.beginPath(); c.moveTo(-15, -16); c.quadraticCurveTo(-8, -24, -1, -17); c.quadraticCurveTo(6, -10, 13, -18); rope(c, K.mint, 6); }
+}
+/* Le tube de dentifrice, pieds en (0, 0), une soixantaine d'unités de haut. */
+function drawTube(c) {
+  box(c, -8, -70, 16, 13, 4, K.berry, 3);
+  c.beginPath(); c.moveTo(-11, -58); c.lineTo(11, -58); c.lineTo(20, -4); c.quadraticCurveTo(0, 2, -20, -4); c.closePath(); c.lineJoin = 'round'; paint(c, '#fff', 3);
+  box(c, -15, -40, 30, 20, 5, K.mint, 2.4); c.save(); c.translate(0, -30); starPath(c, 6, 3, -PI / 2); c.fillStyle = '#fff'; c.fill(); c.restore();
+  c.beginPath(); c.moveTo(-15, -10); c.lineTo(15, -10); seam(c, 'rgba(90,45,92,.3)', 1.6);
+}
+/* Le verre d'eau pour se rincer, pieds en (0, 0). */
+function drawGlass(c) {
+  shape(c, [[-22, -56], [22, -56], [17, 0], [-17, 0]], 'rgba(255,255,255,.75)', 3);
+  shape(c, [[-19.6, -40], [19.6, -40], [16, -2.5], [-16, -2.5]], '#8fd0ff', 0); oval(c, 0, -40, 19.6, 4, '#bfe6ff', 0);
+  c.beginPath(); c.moveTo(-13, -48); c.lineTo(-10, -12); seam(c, 'rgba(255,255,255,.95)', 2.2, [6, 5]);
+  shape(c, [[-22, -56], [22, -56], [17, 0], [-17, 0]], null, 3);
+}
+/* La trousse du vétérinaire, pieds en (0, 0) : une mallette avec une patte dessus. */
+function drawPaw(c, r, col) { oval(c, 0, r * .28, r * .52, r * .42, col, 0); for (const q of [[-.62, -.2], [-.22, -.62], [.22, -.62], [.62, -.2]]) oval(c, q[0] * r, q[1] * r, r * .2, r * .24, col, 0); }

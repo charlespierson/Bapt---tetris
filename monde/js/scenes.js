@@ -1,14 +1,15 @@
 'use strict';
 /* Mon Petit Monde — les endroits et les jeux.
    Dehors, la forêt : on y construit sa cabane, on y fait un feu de camp et des brochettes de guimauve.
-   Dans la cabane : le bazar à ranger, la boîte des petites voitures, la porte de la cuisine et celle de la bibliothèque.
+   Dans la cabane : le bazar à ranger, la boîte des petites voitures, et trois portes : la cuisine, la bibliothèque et le
+   cabinet du vétérinaire, où les amis dinosaures attendent leur repas et leur brossage de dents.
    Chaque chose qu'on ouvre mène à un jeu ; quand on la referme, on se retrouve là où l'on était.
    Rien ne se lit (sauf les histoires, que la voix raconte), rien ne se rate, rien ne presse. */
 const SCENES = {};
 /* D'où l'on vient : la flèche de la barre du haut y ramène. */
-const PARENT = { cabane: 'foret', ranger: 'cabane', circuit: 'cabane', cuisine: 'cabane', biblio: 'cabane', histoire: 'biblio' };
+const PARENT = { foret: 'titre', cabane: 'foret', ranger: 'cabane', circuit: 'cabane', cuisine: 'cabane', biblio: 'cabane', histoire: 'biblio', veto: 'cabane', repas: 'veto', dents: 'veto' };
 /* Les étoiles de la guirlande, une par jeu. */
-const STARS = ['cabane', 'feu', 'range', 'circuit', 'gateau', 'histoire'];
+const STARS = ['cabane', 'feu', 'range', 'circuit', 'gateau', 'histoire', 'repas', 'dents'];
 const GUIDE = 'ecureuil';   // Noisette, qui aide quand on touche son bouton
 /* Ce qui dure le temps d'une partie sans être sauvegardé : le feu de camp, et s'il fait jour ou nuit. */
 const WORLD = { logs: 0, lit: false, night: false };
@@ -42,15 +43,19 @@ function logWall(c, y1) {
 }
 
 /* ---------- la forêt : le ciel (jour ou nuit, nk de 0 à 1), les collines, les sapins du fond, la clairière ---------- */
-function bgForest(c, t, nk, gy) {
+function bgForest(c, t, nk, gy, mid) {
   const v = view, W = v.W, H = v.H, U = v.U;
   skyFill(c, W, H, ['#a8dcff', '#dff3ff', '#fff6dc']);
   if (nk > 0) { c.save(); c.globalAlpha = nk; skyFill(c, W, H, ['#241b57', '#4a3a8c', '#8a6bc4']); twinkles(c, W, gy * .9, t, 22, 3); c.restore(); }
   if (nk < 1) { c.save(); c.globalAlpha = 1 - nk; clouds(c, t, 4, v.safe.t + v.bar * .7, gy * .3); c.restore(); }
   hillBand(c, W, H, gy - U * 1.7, U * .7, '#8fd3a8', 1.2, 0);
   for (let i = 0; i < 9; i++) { const s = U / 34 * (.8 + hash(i) * .7); put(c, (i + .2 + hash(i + 4) * .6) / 9 * W, gy - U * .2 + hash(i + 8) * U * .5, s, () => drawPine(c, false)); }
+  if (mid) mid();   // ce qui se cache derrière la colline de devant
   hillBand(c, W, H, gy, U * .6, '#bfeeb4', 2.6, 3); hillSeam(c, W, gy + U * .6, U * .6, 2.6, 'rgba(255,255,255,.8)');
 }
+/* Le diplodocus qui passe la tête derrière la colline. d.up : 0 = on ne voit que sa tête, 1 = il se dresse. */
+function peekDiplo(c, d, gy, t) { put(c, d.x, gy + (76 - d.up * 30) * d.s, d.s, () => drawDino(c, 'diplo', t, { mood: d.up > .5 ? 'happy' : '', ph: 3, flip: d.flip })); }
+const diploHead = (d, gy) => ({ x: d.x + (d.flip ? -1 : 1) * 64 * d.s, y: gy + (76 - d.up * 30 - 108) * d.s });
 function drawSun(c, r, t) {
   c.save(); c.rotate(CALM ? 0 : t * .25); for (let i = 0; i < 8; i++) { c.rotate(TAU / 8); box(c, -r * .11, -r * 1.55, r * .22, r * .4, r * .11, K.gold, 2.4); } c.restore();
   oval(c, 0, 0, r, r, K.sun, 3); eyes(c, 0, -r * .1, r * .36, r * .13, 'happy'); cheeks(c, 0, r * .2, r * .56, r * .14); smile(c, 0, r * .32, r * .2);
@@ -58,20 +63,26 @@ function drawSun(c, r, t) {
 
 /* ---------- le titre ---------- */
 SCENES.titre = () => {
-  const S = { b: { x: 0, y: 0, r: 0 }, patience: 3 };
+  const S = { b: { x: 0, y: 0, r: 0 }, patience: 3, small: [], dz: { x: 0, s: 1, up: .5, flip: true } };
+  const play = () => { sfx.pop(2); startMusic(); go('foret', { x: S.b.x, y: S.b.y }); };
   S.layout = () => {
     const v = view;
+    // les petits boutons du bas : la musique et la voix à droite, tout recommencer à gauche
+    const r = v.bar * .36, y = v.H - v.safe.b - v.bar * .5, xr = v.W - v.safe.r - v.bar * .5;
+    S.small = [{ id: 'music', x: canSpeak() ? xr - v.bar * .88 : xr, y, r, tap: () => toggle('music') }];
+    if (canSpeak()) S.small.push({ id: 'voice', x: xr, y, r, tap: () => toggle('voice') });
+    S.small.push({ id: 'redo', x: v.safe.l + v.bar * .5, y, r, tap: askReset });
     S.lines = v.wide ? ['Mon Petit Monde'] : ['Mon Petit', 'Monde'];
     S.size = v.wide ? Math.min(v.W * .095, v.H * .2) : Math.min(v.W * .17, v.H * .09);
     S.ty = v.safe.t + v.H * (v.wide ? .17 : .15);
-    S.gy = v.H * (v.wide ? .58 : .52);
+    S.gy = v.H * (v.wide ? .58 : .52); S.dz.s = v.U / 19; S.dz.x = v.W * (v.wide ? .9 : .92);
     S.b.r = Math.min(v.W, v.H) * .135;
     S.cs = Math.min(v.H * (v.wide ? .5 : .28), v.W * (v.wide ? .34 : .6)) / 190;
     if (v.wide) { S.cx = v.W * .3; S.cy = v.H * .93; S.b.x = v.W * .72; S.b.y = v.H * .64; }
     else { S.cx = v.W * .44; S.cy = v.H * .64; S.b.x = v.W * .5; S.b.y = v.H * .83; }
   };
   S.draw = c => {
-    const t = G.t, b = S.b, s = S.cs; bgForest(c, t, 0, S.gy);
+    const t = G.t, b = S.b, s = S.cs; S.dz.up = CALM ? .6 : .5 + .5 * Math.sin(t * .9); bgForest(c, t, 0, S.gy, () => peekDiplo(c, S.dz, S.gy, t));
     drawTitle(c, S.lines, view.W / 2, S.ty, S.size, t, CALM);
     shadow(c, S.cx, S.cy, 112 * s); put(c, S.cx, S.cy, s, () => drawCabin(c, t, 6, false));
     shadow(c, S.cx + 142 * s, S.cy + 6 * s, 26 * s);
@@ -79,8 +90,12 @@ SCENES.titre = () => {
     const z = CALM ? 1 : 1 + Math.sin(t * 3) * .04;
     drawBtn(c, b.x, b.y, b.r * z, K.berry);
     shape(c, [[b.x - b.r * .26, b.y - b.r * .4], [b.x + b.r * .46, b.y], [b.x - b.r * .26, b.y + b.r * .4]], '#fff', 3);
+    for (const q of shown()) { drawBtn(c, q.x, q.y, q.r, K.cream); c.save(); c.translate(q.x, q.y); drawIcon(c, q.id, q.r, (q.id === 'music' && !snd.music) || (q.id === 'voice' && !snd.voice)); c.restore(); }
   };
-  S.targets = () => [{ x: S.b.x, y: S.b.y, r: 1e5, tap: () => { sfx.pop(2); startMusic(); go('foret', { x: S.b.x, y: S.b.y }); } }];
+  /* Le bouton pour tout recommencer n'est là que s'il y a quelque chose à recommencer. */
+  const shown = () => S.small.filter(q => q.id !== 'redo' || hasProgress());
+  S.targets = () => [{ x: S.b.x, y: S.b.y, r: S.b.r, pri: .3, tap: play }].concat(shown());
+  S.tapEmpty = play;   // toucher n'importe où ailleurs lance aussi le jeu
   S.hint = () => ({ x: S.b.x + S.b.r * .1, y: S.b.y + S.b.r * .2 });
   return S;
 };
@@ -88,12 +103,13 @@ SCENES.titre = () => {
 /* ---------- la forêt ----------
    On touche le tas de bois (ou l'emplacement de la cabane) : un rondin s'envole, trois coups de marteau, et un morceau
    de cabane de plus. Six morceaux, et l'on peut entrer. À côté, le feu de camp : trois bûches, on l'allume, puis on prend
-   une guimauve dans le sachet, elle dore au-dessus du feu, et on la donne à un ami. */
+   une guimauve dans le sachet, elle dore au-dessus du feu, et on la donne à un ami : le lapin ou le tricératops.
+   Derrière la colline, un diplodocus passe la tête. */
 SCENES.foret = data => {
   const TELL = 'Bienvenue dans ton petit monde ! On construit ta cabane ? Touche le tas de bois.';
   const S = { garland: true, patience: 6, busy: false, invite: false, pop: -9, spin: -9, gy: 0, nk: WORLD.night ? 1 : 0, flame: WORLD.lit ? 1 : 0, log: null, ham: null, sk: null, mm: null,
-    cab: { x: 0, y: 0, s: 1 }, pile: { x: 0, y: 0, s: 1, jump: 0 }, fire: { x: 0, y: 0, s: 1 }, bag: { x: 0, y: 0, s: 1, jump: 0 }, sun: { x: 0, y: 0, r: 1 }, stump: { x: 0, y: 0, s: 1, up: 0 }, A: null, flowers: [] };
-  S.pals = [{ kind: 'lapin', side: -1 }, { kind: 'ourson', side: 1 }].map((p, i) => Object.assign(p, { x: 0, y: 0, s: 1, mood: '', jump: 0, ph: i * 2 + 1, ate: 0 }));
+    cab: { x: 0, y: 0, s: 1 }, pile: { x: 0, y: 0, s: 1, jump: 0 }, fire: { x: 0, y: 0, s: 1 }, bag: { x: 0, y: 0, s: 1, jump: 0 }, sun: { x: 0, y: 0, r: 1 }, stump: { x: 0, y: 0, s: 1, up: 0 }, dz: { x: 0, s: 1, up: 0, flip: false }, A: null, flowers: [] };
+  S.pals = [{ kind: 'lapin', side: -1 }, { kind: 'tricera', side: 1, flip: true }].map((p, i) => Object.assign(p, { x: 0, y: 0, s: 1, mood: '', jump: 0, ph: i * 2 + 1, ate: 0 }));
   S.bugs = ['papillon', 'coccinelle'];
   const bugAt = i => {
     const A = S.A, t = CALM ? 0 : G.t;
@@ -109,7 +125,7 @@ SCENES.foret = data => {
       S.pile.s = f.s; at(S.pile, .495, .95);
       S.stump.s = f.s * .62; at(S.stump, .045, .97);
       at(S.sun, .6, .15); S.sun.r = U * 1.45;
-      S.flowers = [[.46, .64], [.93, .62], [.6, .995]];
+      S.flowers = [[.46, .64], [.93, .62], [.6, .995]]; at(S.dz, .5, 0); S.dz.flip = false;
     } else {
       S.gy = A.y + A.h * .3;
       cab.s = Math.min(A.w * .78 / 236, A.h * .36 / 190); at(cab, .46, .5);
@@ -117,9 +133,10 @@ SCENES.foret = data => {
       S.pile.s = f.s; at(S.pile, .2, .665);
       S.stump.s = f.s * .7; at(S.stump, .82, .66);
       at(S.sun, .84, .075); S.sun.r = U * 1.4;
-      S.flowers = [[.06, .52], [.95, .55], [.5, .63], [.08, .98], [.93, .97]];
+      S.flowers = [[.06, .52], [.95, .55], [.5, .63], [.08, .98], [.93, .97]]; at(S.dz, .95, 0); S.dz.flip = true;
     }
-    S.pals.forEach(p => { p.s = f.s * .82; p.x = f.x + p.side * 108 * f.s; p.y = f.y + 8 * f.s; });
+    S.dz.s = U / 19;
+    S.pals.forEach(p => { const d = !!DINOS[p.kind]; p.s = f.s * (d ? .72 : .82); p.x = f.x + p.side * (d ? 122 : 108) * f.s; p.y = f.y + 8 * f.s; });
     S.bag.s = f.s * .7; S.bag.x = f.x + 62 * f.s; S.bag.y = f.y + 60 * f.s;
     if (S.sk && S.sk.st !== 'in') { S.sk.x = f.x + 92 * f.s; S.sk.y = f.y - 84 * f.s; }
   };
@@ -171,8 +188,8 @@ SCENES.foret = data => {
   }
   function give(p) {
     const sk = S.sk, f = S.fire; if (!sk || sk.st !== 'ready') return;
-    sk.st = 'fly'; S.mm = { x: sk.x - 86 * f.s, y: sk.y - 8 * f.s }; sfx.hop();
-    fly(S.mm, p.x, p.y - 56 * p.s, .4, view.U * 2.5, () => {
+    sk.st = 'fly'; S.mm = { x: sk.x - 86 * f.s, y: sk.y - 8 * f.s }; sfx.hop(); const m = palMouth(p.kind);
+    fly(S.mm, p.x + (p.flip ? -1 : 1) * m[0] * p.s, p.y + m[1] * p.s, .4, view.U * 2.5, () => {
       S.mm = null; S.sk = null; p.mood = 'eat'; p.ate++; sfx.munch(); fx.hearts(p.x, p.y - 100 * p.s, 5);
       say(pick(['Miam !', 'Mmm, c\'est bon !', 'Merci beaucoup !']), true);
       after(1.3, () => { p.mood = 'happy'; hopIt(p, 1); after(1.2, () => { if (p.mood === 'happy') p.mood = ''; }); });
@@ -181,7 +198,7 @@ SCENES.foret = data => {
   }
   function poke(p) {
     if (S.sk && S.sk.st === 'ready') { give(p); return; }
-    hopIt(p, 1); sfx.giggle(); if (!S.sk) say('Coucou ! C\'est ' + ANIMAL_NAME[p.kind] + ' !', true);
+    hopIt(p, 1); sfx.giggle(); if (!S.sk) say('Coucou ! C\'est ' + PAL_NAME[p.kind] + ' !', true);
   }
   function flip() {
     WORLD.night = !WORLD.night; tw(S, { nk: WORLD.night ? 1 : 0 }, 1.2, easeIO); S.spin = G.t; sfx.bloom();
@@ -191,6 +208,11 @@ SCENES.foret = data => {
     const st = S.stump; if (st.up > .05) return;
     sfx.coucou(); tw(st, { up: 1 }, .3, back, () => after(1.3, () => tw(st, { up: 0 }, .3, easeIO)));
     say('Coucou ! C\'est la petite souris !', true);
+  }
+  function rise() {
+    const d = S.dz; if (d.up > .05) return;
+    sfx.coucou(); tw(d, { up: 1 }, .4, back, () => after(1.8, () => tw(d, { up: 0 }, .5, easeIO)));
+    say('Coucou ! C\'est le diplodocus !', true);
   }
   S.start = () => {
     if (save.cabin >= 6 && !save.stars.cabane) after(1.2, () => win('cabane', true));
@@ -215,10 +237,11 @@ SCENES.foret = data => {
     a.push({ x: pl.x, y: pl.y - 34 * pl.s, r: 52 * pl.s, tap: () => save.cabin < 6 ? build() : stoke() });
     a.push({ x: f.x, y: f.y - 34 * f.s, r: 58 * f.s, tap: stoke });
     a.push({ x: b.x, y: b.y - 28 * b.s, r: 42 * b.s, pri: .2, tap: takeMallow });
-    for (const p of S.pals) a.push({ x: p.x, y: p.y - 52 * p.s, r: 50 * p.s, rx: 36 * p.s, ry: 60 * p.s, tap: () => poke(p) });
+    for (const p of S.pals) { const d = !!DINOS[p.kind]; a.push({ x: p.x, y: p.y - (d ? 42 : 52) * p.s, r: 50 * p.s, rx: (d ? 62 : 36) * p.s, ry: (d ? 50 : 60) * p.s, tap: () => poke(p) }); }
     if (sk && sk.st === 'ready') a.push({ x: sk.x - 86 * f.s, y: sk.y - 8 * f.s, r: 30 * f.s, pri: .4, tap: () => give(hungry()) });
     a.push({ x: st.x, y: st.y - 34 * st.s, r: 50 * st.s, tap: peek });
     a.push({ x: sn.x, y: sn.y, r: sn.r * 1.4, tap: flip });
+    const dh = diploHead(S.dz, S.gy); a.push({ x: dh.x, y: dh.y, r: 24 * S.dz.s, tap: rise });
     S.bugs.forEach((kind, i) => { const p = bugAt(i); a.push({ x: p.x, y: p.y, r: view.U * 1.3, tap: () => { sfx.giggle(); fx.hearts(p.x, p.y, 3); say(CRITTER_NAME[kind], true); } }); });
     return a;
   };
@@ -233,7 +256,7 @@ SCENES.foret = data => {
   };
   S.draw = c => {
     const v = view, U = v.U, t = G.t, A = S.A, cab = S.cab, f = S.fire, pl = S.pile, b = S.bag, sn = S.sun, st = S.stump, nk = S.nk, sk = S.sk;
-    bgForest(c, t, nk, S.gy);
+    bgForest(c, t, nk, S.gy, () => peekDiplo(c, S.dz, S.gy, t));
     // le soleil ou la lune : on le touche pour changer
     const sp = clamp((t - S.spin) / .5, 0, 1);
     c.save(); c.translate(sn.x, sn.y); c.scale(.55 + .45 * back(sp), .55 + .45 * back(sp));
@@ -255,7 +278,7 @@ SCENES.foret = data => {
       c.fillStyle = g; c.beginPath(); c.arc(f.x, f.y - 40 * f.s, 190 * f.s, 0, TAU); c.fill();
     }
     shadow(c, f.x, f.y + 6 * f.s, 62 * f.s); put(c, f.x, f.y, f.s, () => drawFire(c, t, WORLD.logs, S.flame, CALM));
-    for (const p of S.pals) { shadow(c, p.x, p.y, 27 * p.s); put(c, p.x, p.y - p.jump * 14 * p.s, p.s, () => drawAnimal(c, p.kind, t, p)); }
+    for (const p of S.pals) { shadow(c, p.x, p.y, (DINOS[p.kind] ? 46 : 27) * p.s); put(c, p.x, p.y - p.jump * 14 * p.s, p.s, () => drawPal(c, p.kind, t, p)); }
     // la brochette au-dessus du feu ; quand la guimauve est dorée, un rond clair invite à la toucher
     if (sk && sk.st !== 'fly') {
       const z = f.s * (sk.st === 'in' ? .5 + .5 * sk.k : 1);
@@ -278,20 +301,20 @@ SCENES.foret = data => {
 };
 
 /* ---------- dans la cabane ----------
-   Trois portes (la forêt, la cuisine, la bibliothèque), le bazar à ranger et la boîte des petites voitures.
+   Quatre portes (la forêt, le vétérinaire, la cuisine, la bibliothèque), le bazar à ranger et la boîte des petites voitures.
    Une fois tout rangé, le coffre à jouets est plein : si on le touche, tout retombe, et l'on peut ranger encore. */
 SCENES.cabane = data => {
   const TOYS = ['ballon', 'cube', 'canard'];
   const S = { garland: true, patience: 7, hy: 0, spill: -9, pal: { mood: 'happy', jump: 0, ph: 2 },
     win: { x: 0, y: 0, s: 1 }, mess: { x: 0, y: 0, s: 1, jump: 0 }, box: { x: 0, y: 0, s: 1, jump: 0 } };
-  S.doors = [['sortie', 'foret'], ['cuisine', 'cuisine'], ['biblio', 'biblio']].map(d => ({ kind: d[0], to: d[1], x: 0, y: 0, s: 1, jump: 0 }));
+  S.doors = [['sortie', 'foret'], ['veto', 'veto'], ['cuisine', 'cuisine'], ['biblio', 'biblio']].map(d => ({ kind: d[0], to: d[1], x: 0, y: 0, s: 1, jump: 0 }));
   S.layout = () => {
     const v = view, A = areaRect(), m = S.mess, b = S.box;
     S.hy = A.y + A.h * (v.wide ? .58 : .44);
-    const wh = S.hy - A.y, fh = A.y + A.h - S.hy, ds = v.wide ? Math.min(A.w * .17 / 76, wh * .9 / 122) : Math.min(A.w * .29 / 76, wh * .62 / 122);
-    (v.wide ? [.1, .66, .9] : [1 / 6, .5, 5 / 6]).forEach((k, i) => { const d = S.doors[i]; d.s = ds; d.x = A.x + A.w * k; d.y = S.hy; });
+    const wh = S.hy - A.y, fh = A.y + A.h - S.hy, ds = v.wide ? Math.min(A.w * .16 / 76, wh * .9 / 122) : Math.min(A.w * .22 / 76, wh * .62 / 122);
+    (v.wide ? [.08, .47, .68, .9] : [.125, .375, .625, .875]).forEach((k, i) => { const d = S.doors[i]; d.s = ds; d.x = A.x + A.w * k; d.y = S.hy; });
     if (v.wide) {
-      S.win.s = Math.min(A.w * .16 / 92, wh * .62 / 76); S.win.x = A.x + A.w * .38; S.win.y = A.y + wh * .48;
+      S.win.s = Math.min(A.w * .15 / 92, wh * .62 / 76); S.win.x = A.x + A.w * .275; S.win.y = A.y + wh * .48;
       m.s = Math.min(A.w * .34 / 170, fh * .9 / 96); m.x = A.x + A.w * .3; m.y = S.hy + fh * .96;
       b.s = Math.min(A.w * .22 / 108, fh * .86 / 84); b.x = A.x + A.w * .74; b.y = S.hy + fh * .95;
     } else {
@@ -313,7 +336,7 @@ SCENES.cabane = data => {
     const first = !save.in; if (first) { save.in = true; persist(); }
     if (data.from === 'foret' || !data.from) say(first ? 'Bienvenue dans ta cabane ! Oh là là, quel bazar ! Touche le bazar pour tout ranger.' : 'Te voilà dans ta cabane ! À quoi veux-tu jouer ?');
   };
-  S.help = () => say('Touche le bazar pour ranger, ou la boîte pour jouer aux petites voitures. La porte rose, c\'est la cuisine. La porte bleue, c\'est la bibliothèque. Et la porte verte ramène dans la forêt.', true);
+  S.help = () => say('Touche le bazar pour ranger, ou la boîte pour jouer aux petites voitures. La porte violette, c\'est le vétérinaire des dinosaures. La porte rose, c\'est la cuisine. La porte bleue, c\'est la bibliothèque. Et la porte verte ramène dans la forêt.', true);
   S.entry = () => {
     const d = S.doors.find(q => q.to === data.from), m = S.mess, b = S.box;
     return d ? at(d) : data.from === 'ranger' ? { x: m.x, y: m.y - 36 * m.s } : data.from === 'circuit' ? { x: b.x, y: b.y - 30 * b.s } : null;
@@ -330,8 +353,9 @@ SCENES.cabane = data => {
     const m = S.mess, b = S.box;
     if (!save.stars.range) return save.tidy ? null : { x: m.x, y: m.y - 30 * m.s };
     if (!save.stars.circuit) return { x: b.x, y: b.y - 24 * b.s };
-    if (!save.stars.gateau) return at(S.doors[1]);
-    if (!save.stars.histoire) return at(S.doors[2]);
+    if (!save.stars.gateau) return at(S.doors[2]);
+    if (!save.stars.histoire) return at(S.doors[3]);
+    if (!save.stars.repas || !save.stars.dents) return at(S.doors[1]);
     return null;
   };
   S.draw = c => {
@@ -453,19 +477,23 @@ SCENES.ranger = () => {
 /* ---------- la boîte des petites voitures : le circuit en bois. On pose des morceaux de route sur le tapis, puis les petites voitures électriques roulent dessus ----------
    Le tapis est une grille de 7 cases sur 4 (écran debout : 4 sur 7). Deux morceaux voisins s'emboîtent tout seuls :
    ligne droite, virage, croisement. Une voiture suit la route, choisit au hasard aux croisements et fait demi-tour au bout.
-   Le circuit est gardé d'une fois sur l'autre. */
+   Si on touche un morceau de route déjà posé, il devient un tremplin : les voitures y décollent, et sautent même par-dessus
+   un trou d'une case s'il y a de la route en face. On le touche encore : il s'en va. La boîte, à côté du garage, range tout
+   d'un coup pour refaire un circuit. Le circuit est gardé d'une fois sur l'autre (un tremplin y est noté 1000 + sa case). */
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // les quatre côtés d'une case : haut, droite, bas, gauche
 SCENES.circuit = () => {
   const C = 7, R = 4, N = C * R, NEED = 8;
   const TELL = 'Construis un circuit en bois pour les petites voitures ! Touche le tapis, ou glisse ton doigt, pour poser des morceaux de route.';
   const TELL2 = 'Maintenant, touche une petite voiture électrique pour la faire rouler !';
+  const TELL3 = 'Quel beau circuit ! Maintenant, touche un morceau de route : il se change en tremplin !';
   const LOOP = [[2, 0], [3, 0], [4, 0], [4, 1], [4, 2], [3, 2], [2, 2], [2, 1]].map(p => p[1] * C + p[0]);   // la boucle que la main propose de construire
-  const S = { on: [], cs: 40, x0: 0, y0: 0, gar: null, bays: [], bayA: 0, paint: false, last: -1, told: false, drive: 0, won: !!save.stars.circuit, pops: [], patience: 6, tok: null };
-  for (let i = 0; i < N; i++) S.on.push(false);
-  save.track.forEach(i => { if (i >= 0 && i < N) S.on[i | 0] = true; });
+  const S = { on: [], cs: 40, x0: 0, y0: 0, gar: null, bays: [], bayA: 0, paint: false, last: -1, told: false, drive: 0, won: !!save.stars.circuit, pops: [], patience: 6, tok: null, jumped: false, cheers: 0, kit: { x: 0, y: 0, jump: 0 } };
+  for (let i = 0; i < N; i++) S.on.push(0);   // 0 : rien, 1 : un morceau de route, 2 : un tremplin
+  save.track.forEach(q => { const i = q % 1000 | 0; if (q >= 0 && i < N) S.on[i] = q >= 1000 ? 2 : 1; });
+  const ramps = () => S.on.some(v => v === 2);
   const count = () => S.on.filter(Boolean).length;
   if (!S.won) S.tok = { n: NEED, got: Math.min(NEED, count()), kind: 'wood' };
-  S.cars = CAR_COLS.map((col, i) => ({ i, col, st: 'park', cell: 0, in: 3, out: 1, k: 0, x: 0, y: 0, a: 0, jump: 0, boost: 0, sp: 1.5 + i * .22 }));
+  S.cars = CAR_COLS.map((col, i) => ({ i, col, st: 'park', cell: 0, in: 3, out: 1, k: 0, x: 0, y: 0, a: 0, jump: 0, boost: 0, sp: 1.5 + i * .22, air: null, gap: false }));
   const ctr = i => { const cc = i % C, rr = i / C | 0; return view.wide ? { x: S.x0 + (cc + .5) * S.cs, y: S.y0 + (rr + .5) * S.cs } : { x: S.x0 + (rr + .5) * S.cs, y: S.y0 + (cc + .5) * S.cs }; };
   const vec = s => view.wide ? SIDES[s] : [SIDES[s][1], SIDES[s][0]];   // le même côté, vu à l'écran
   const nb = (i, s) => { const cc = i % C + SIDES[s][0], rr = (i / C | 0) + SIDES[s][1]; return cc < 0 || cc >= C || rr < 0 || rr >= R ? -1 : rr * C + cc; };
@@ -474,11 +502,12 @@ SCENES.circuit = () => {
   S.layout = () => {
     const v = view, A = areaRect(), U = v.U, pad = U * .5, gap = U * .8, nc = v.wide ? C : R, nr = v.wide ? R : C;
     S.cs = v.wide ? Math.min((A.w - 2 * pad - gap) / (nc + 1.5), (A.h - 2 * pad) / nr) : Math.min((A.w - 2 * pad) / nc, (A.h - 2 * pad - gap) / (nr + 1.25));
-    const cs = S.cs, gw = v.wide ? cs * 1.5 : nc * cs, gh = v.wide ? Math.min(A.h - 2 * pad, cs * 3.3) : cs * 1.25;
+    const cs = S.cs, gw = v.wide ? cs * 1.5 : nc * cs, gh = v.wide ? Math.min(A.h - 2 * pad, cs * 4) : cs * 1.25;
     if (v.wide) { const tot = gw + gap + nc * cs; S.gar = { x: A.x + (A.w - tot) / 2, y: A.y + (A.h - gh) / 2, w: gw, h: gh }; S.x0 = S.gar.x + gw + gap; S.y0 = A.y + (A.h - nr * cs) / 2; }
     else { const tot = nr * cs + gap + gh; S.x0 = A.x + (A.w - nc * cs) / 2; S.y0 = A.y + (A.h - tot) / 2; S.gar = { x: S.x0, y: S.y0 + nr * cs + gap, w: gw, h: gh }; }
     S.bayA = v.wide ? 0 : -PI / 2;
-    S.bays = S.cars.map((car, i) => v.wide ? { x: S.gar.x + gw / 2, y: S.gar.y + gh * (i + .5) / 3 } : { x: S.gar.x + gw * (i + .5) / 3, y: S.gar.y + gh / 2 });
+    const slot = i => v.wide ? { x: S.gar.x + gw / 2, y: S.gar.y + gh * (i + .5) / 4 } : { x: S.gar.x + gw * (i + .5) / 4, y: S.gar.y + gh / 2 };   // trois places pour les voitures, une pour la boîte
+    S.bays = S.cars.map((car, i) => slot(i)); Object.assign(S.kit, slot(3));
     for (const car of S.cars) if (car.st === 'park') { car.x = S.bays[car.i].x; car.y = S.bays[car.i].y; car.a = S.bayA; }
   };
   /* Où est la voiture dans sa case : entrée par le côté a, sortie par le côté b, k de 0 à 1. */
@@ -491,7 +520,20 @@ SCENES.circuit = () => {
     return { x: p.x + (va[0] + vb[0]) * h + Math.cos(a0 + d * k) * h, y: p.y + (va[1] + vb[1]) * h + Math.sin(a0 + d * k) * h };
   }
   const span = (a, b) => a !== b && (a + 2) % 4 !== b ? PI / 4 : 1;   // longueur du trajet, en cases
-  function exitFor(i, a) { const m = mask(i); if (!m.length) return (a + 2) % 4; const o = m.filter(s => s !== a); return o.length ? pick(o) : a; }
+  function exitFor(i, a) {
+    const m = mask(i), o = m.filter(s => s !== a);
+    if (S.on[i] === 2) {   // un tremplin au bord d'un trou : s'il y a de la route en face, on saute par-dessus
+      const s = (a + 2) % 4, j = nb(i, s), far = j >= 0 ? nb(j, s) : -1;
+      if (j >= 0 && !S.on[j] && far >= 0 && S.on[far] && (!o.length || Math.random() < .7)) return s;
+    }
+    if (!m.length) return (a + 2) % 4; return o.length ? pick(o) : a;
+  }
+  /* Au milieu d'un tremplin, la voiture décolle : une case de vol, ou deux s'il faut franchir un trou. */
+  function takeOff(car) {
+    const s = car.out, j = nb(car.cell, s), far = j >= 0 ? nb(j, s) : -1, hole = (car.in + 2) % 4 === s && j >= 0 && !S.on[j] && far >= 0 && !!S.on[far];
+    car.air = { d: 0, len: hole ? 2 : 1 }; S.jumped = true; sfx.boing();
+    if (S.cheers++ % 5 === 0) say(pick(['Youpi ! Quel saut !', 'Waouh, elle s\'envole !', 'Hop là !']));
+  }
   /* Quand la route change sous ses roues, la voiture repart du milieu de sa case vers une sortie qui existe. */
   function replan() {
     for (const car of S.cars) {
@@ -501,15 +543,15 @@ SCENES.circuit = () => {
       else if (!(hasOut && (hasIn || car.k >= .5))) { car.in = car.out = hasOut ? car.out : hasIn ? car.in : pick(m); car.k = .5; }
     }
   }
-  const keep = () => { save.track = []; S.on.forEach((v, i) => { if (v) save.track.push(i); }); persist(); };
-  function home(car) { car.st = 'back'; car.boost = 0; sfx.hop(); const b = S.bays[car.i]; fly(car, b.x, b.y, .5, view.U * 3, () => { car.st = 'park'; car.a = S.bayA; car.x = S.bays[car.i].x; car.y = S.bays[car.i].y; }); }
+  const keep = () => { save.track = []; S.on.forEach((v, i) => { if (v === 1 || v === 2) save.track.push(v === 2 ? 1000 + i : i); }); persist(); };
+  function home(car) { car.st = 'back'; car.boost = 0; car.air = null; car.gap = false; sfx.hop(); const b = S.bays[car.i]; fly(car, b.x, b.y, .5, view.U * 3, () => { car.st = 'park'; car.a = S.bayA; car.x = S.bays[car.i].x; car.y = S.bays[car.i].y; }); }
   function launch(car) {
     const cells = []; S.on.forEach((v, i) => { if (v) cells.push(i); });
     if (!cells.length) { sfx.nope(); hopIt(car, 1); say('Pose d\'abord un morceau de route sur le tapis !', true); return; }
     const i = S.last >= 0 && S.on[S.last] ? S.last : pick(cells), m = mask(i), p = ctr(i);
-    car.st = 'out'; car.cell = i; car.k = .5; if (m.length) car.in = car.out = pick(m); else { car.in = 3; car.out = 1; }
+    car.st = 'out'; car.cell = i; car.k = .5; car.air = null; car.gap = false; if (m.length) car.in = car.out = pick(m); else { car.in = 3; car.out = 1; }
     sfx.zoom(); if (!S.cars.some(q => q.st === 'run')) say(pick(['Vroum ! C\'est parti !', 'En route !', 'Attention, ça roule !']));
-    fly(car, p.x, p.y, .5, view.U * 3, () => { car.st = 'run'; });
+    fly(car, p.x, p.y, .5, view.U * 3, () => { car.st = 'run'; if (S.on[car.cell] === 2) takeOff(car); });   // posée sur un tremplin : elle saute tout de suite
   }
   function poke(car) {
     S.paint = false;
@@ -518,17 +560,30 @@ SCENES.circuit = () => {
   }
   function add(i) {
     if (S.on[i]) return;
-    S.on[i] = true; S.last = i; keep(); replan(); sfx.toc(count()); S.pops.push({ i, t: G.t });
+    S.on[i] = 1; S.last = i; keep(); replan(); sfx.toc(count()); S.pops.push({ i, t: G.t });
     if (S.tok && S.tok.got < Math.min(NEED, count())) gain(S.tok);
-    if (!S.told && count() >= NEED && S.cars.every(q => q.st === 'park')) { S.told = true; G.idle = 0; say(TELL2, true); }
+    if (!S.told && count() >= NEED && S.cars.every(q => q.st === 'park')) { S.told = true; G.idle = 0; say(ramps() ? TELL2 : TELL3, true); }
+  }
+  function ramp(i) {
+    const p = ctr(i), first = !ramps(); S.on[i] = 2; S.last = i; keep(); sfx.pop(5); S.pops.push({ i, t: G.t }); fx.sparkle(p.x, p.y, 8); G.idle = 0;
+    say(first ? 'Un tremplin ! Les voitures vont sauter dessus.' + (S.cars.every(q => q.st === 'park') ? ' Touche une petite voiture pour la faire rouler !' : '') : 'Un tremplin !', true);
+  }
+  /* La boîte : tous les morceaux y retournent, et l'on peut refaire un circuit tout neuf. */
+  function clearAll() {
+    hopIt(S.kit, 1); S.paint = false;
+    if (!count()) { sfx.nope(); say('Il n\'y a rien à ranger ! Touche le tapis pour poser des morceaux de route.', true); return; }
+    for (const car of S.cars) if (car.st === 'run') home(car);
+    let n = 0; S.on.forEach((v, i) => { if (!v) return; const k = n++; S.on[i] = 3; after(k * .045, () => { const p = ctr(i); S.on[i] = 0; fx.sparkle(p.x, p.y, 4); sfx.toc(k); }); });
+    save.track = []; persist(); S.last = -1; S.told = false; sfx.whoosh(); G.idle = 0;
+    say('Hop ! Tous les morceaux retournent dans la boîte. On construit un nouveau circuit ?', true);
   }
   function remove(i) {
-    S.on[i] = false; if (S.last === i) S.last = -1; keep(); replan(); sfx.plop(); const p = ctr(i); fx.sparkle(p.x, p.y, 5);
+    S.on[i] = 0; if (S.last === i) S.last = -1; keep(); replan(); sfx.plop(); const p = ctr(i); fx.sparkle(p.x, p.y, 5);
     for (const car of S.cars) if (car.st === 'run' && car.cell === i) home(car);
   }
-  function touch(i) { if (S.on[i]) { S.paint = false; remove(i); } else { S.paint = true; add(i); } }
-  S.start = () => say(count() ? 'Voici ton circuit ! Tu peux l\'agrandir, puis toucher une petite voiture pour la faire rouler.' : 'La boîte des petites voitures est ouverte ! ' + TELL);
-  S.help = () => say(count() >= NEED ? TELL2 + ' Pour enlever un morceau de route, touche-le.' : TELL, true);
+  function touch(i) { if (S.on[i] === 3) return; if (S.on[i] === 1) { S.paint = false; ramp(i); } else if (S.on[i]) { S.paint = false; remove(i); } else { S.paint = true; add(i); } }
+  S.start = () => say(!count() ? 'La boîte des petites voitures est ouverte ! ' + TELL : ramps() ? 'Voici ton circuit ! Tu peux l\'agrandir, puis toucher une petite voiture pour la faire rouler.' : 'Voici ton circuit ! Touche un morceau de route pour le changer en tremplin, puis touche une petite voiture.');
+  S.help = () => say(count() >= NEED ? (ramps() ? TELL2 : TELL3) + ' Pour enlever un tremplin, touche-le encore. Et pour tout recommencer, touche la boîte.' : TELL, true);
   S.press = () => { S.paint = false; };
   S.dragMove = (x, y) => { if (!S.paint) return; const i = cellAt(x, y); if (i >= 0 && !S.on[i]) add(i); };
   S.tapEmpty = (x, y) => { const i = cellAt(x, y); if (i >= 0) touch(i); else { fx.sparkle(x, y, 4); sfx.tap(); } };
@@ -536,33 +591,41 @@ SCENES.circuit = () => {
     let running = 0;
     for (const car of S.cars) {
       if (car.st !== 'run') continue;
-      if (!S.on[car.cell]) { home(car); continue; }
+      if (!S.on[car.cell] && !car.gap) { home(car); continue; }
       running++; car.boost = Math.max(0, car.boost - dt);
-      car.k += dt * car.sp * (car.boost > 0 ? 1.9 : 1) / span(car.in, car.out);
-      while (car.k >= 1) {
+      const step = dt * car.sp * (car.boost > 0 ? 1.9 : 1), k0 = car.k;
+      car.k += step / span(car.in, car.out);
+      if (car.air) { car.air.d += step; if (car.air.d >= car.air.len) { car.air = null; sfx.toc(car.i); fx.sparkle(car.x, car.y, 6); } }
+      if (!car.air && !car.gap && S.on[car.cell] === 2 && k0 < .5 && car.k >= .5) takeOff(car);
+      while (car.k >= 1 && car.st === 'run') {
         car.k -= 1; const j = nb(car.cell, car.out);
-        if (j >= 0 && S.on[j]) { car.cell = j; car.in = (car.out + 2) % 4; } else car.in = car.out;   // au bout de la route : demi-tour
-        car.out = exitFor(car.cell, car.in);
+        if (j >= 0 && S.on[j]) { car.cell = j; car.in = (car.out + 2) % 4; car.gap = false; car.out = exitFor(car.cell, car.in); }
+        else if (car.air && car.air.len === 2 && !car.gap && j >= 0) { car.cell = j; car.in = (car.out + 2) % 4; car.gap = true; }   // au-dessus du trou, tout droit
+        else if (car.gap) home(car);                                                                                               // la route d'en face a disparu pendant le saut
+        else { car.in = car.out; car.out = exitFor(car.cell, car.in); }                                                            // au bout de la route : demi-tour
       }
+      if (car.st !== 'run') continue;
       const p = along(car.cell, car.in, car.out, car.k), q = along(car.cell, car.in, car.out, Math.min(1, car.k + .04)), f = Math.min(1, dt * 14);
       car.x += (p.x - car.x) * f; car.y += (p.y - car.y) * f;
       if (Math.hypot(q.x - p.x, q.y - p.y) > .01) { let d = Math.atan2(q.y - p.y, q.x - p.x) - car.a; while (d > PI) d -= TAU; while (d < -PI) d += TAU; car.a += d * Math.min(1, dt * 12); }
     }
-    if (!S.won && running && count() >= NEED) {
+    if (!S.won && running && count() >= NEED && S.jumped) {
       S.drive += dt;
-      if (S.drive > 5) { S.won = true; say('Bravo ! Quel beau circuit ! Les petites voitures l\'adorent !', true); after(1.6, () => win('circuit', true)); }
+      if (S.drive > 3) { S.won = true; say('Bravo ! Quel beau circuit ! Les petites voitures l\'adorent !', true); after(1.6, () => win('circuit', true)); }
     }
   };
   S.targets = () => {
     const a = [], cs = S.cs;
     for (const car of S.cars) if (car.st === 'park' || car.st === 'run') a.push({ x: car.x, y: car.y, r: cs * .42, pri: .45, tap: () => poke(car) });
     S.cars.forEach((car, i) => { if (car.st === 'run') a.push({ x: S.bays[i].x, y: S.bays[i].y, r: cs * .5, tap: () => { S.paint = false; home(car); } }); });
+    a.push({ x: S.kit.x, y: S.kit.y, r: cs * .5, tap: clearAll });
     for (let i = 0; i < N; i++) { const p = ctr(i); a.push({ x: p.x, y: p.y, r: cs * .5, tap: () => touch(i) }); }
     return a;
   };
   S.hint = () => {
     if (S.cars.some(q => q.st !== 'park')) return null;
     if (count() < NEED) { const i = LOOP.find(j => !S.on[j]); if (i !== undefined) return ctr(i); }
+    if (!ramps() && !S.jumped) { let i = [LOOP[1], LOOP[5]].find(j => S.on[j] === 1); if (i === undefined) i = S.on.indexOf(1); if (i >= 0) return ctr(i); }   // un tremplin, d'abord
     return { x: S.cars[0].x, y: S.cars[0].y };
   };
   S.draw = c => {
@@ -586,33 +649,47 @@ SCENES.circuit = () => {
     const w = cs * .52; c.lineCap = c.lineJoin = 'round';
     for (const q of [[w + 6, INK], [w, '#d49a63'], [w - cs * .13, '#efc390']]) { c.lineWidth = q[0]; c.strokeStyle = q[1]; for (let i = 0; i < N; i++) if (S.on[i]) { trace(i); c.stroke(); } }
     for (let i = 0; i < N; i++) if (S.on[i]) { trace(i); seam(c, 'rgba(255,255,255,.95)', Math.max(2, cs * .035), [cs * .09, cs * .12]); }
+    // les tremplins : une bosse rayée posée sur la route, dans le sens où l'on roule
+    for (let i = 0; i < N; i++) if (S.on[i] === 2) {
+      const p = ctr(i), m = mask(i), ax = m.length === 1 || (m.length === 2 && (m[0] + 2) % 4 === m[1]) ? vec(m[0]) : m.length ? null : vec(1), u = cs / 100;
+      c.save(); c.translate(p.x, p.y);
+      if (ax) {
+        c.rotate(Math.atan2(ax[1], ax[0])); box(c, -33 * u, -27 * u + 5 * u, 66 * u, 58 * u, 12 * u, 'rgba(90,45,92,.35)', 0); box(c, -33 * u, -29 * u, 66 * u, 58 * u, 12 * u, K.sun, 3);
+        c.lineCap = c.lineJoin = 'round'; c.lineWidth = 6 * u; c.strokeStyle = K.berry;
+        for (const s of [-1, 1]) for (const x of [9, 21]) { c.beginPath(); c.moveTo(s * (x - 7) * u, -17 * u); c.lineTo(s * x * u, 0); c.lineTo(s * (x - 7) * u, 17 * u); c.stroke(); }
+        c.beginPath(); c.moveTo(0, -22 * u); c.lineTo(0, 22 * u); seam(c, '#fff', 2.2 * u + 1, [5 * u, 6 * u]);
+      } else { oval(c, 0, 4 * u, 31 * u, 31 * u, 'rgba(90,45,92,.35)', 0); oval(c, 0, 0, 31 * u, 31 * u, K.sun, 3); starPath(c, 17 * u, 8 * u, -PI / 2); c.lineJoin = 'round'; paint(c, K.berry, 2.4); }
+      c.restore();
+    }
     S.pops = S.pops.filter(q => t - q.t < .4);
     for (const q of S.pops) { const p = ctr(q.i), k = (t - q.t) / .4; c.beginPath(); c.arc(p.x, p.y, cs * (.3 + k * .45), 0, TAU); c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,255,255,' + (1 - k) + ')'; c.stroke(); }
-    // le garage : trois places où les voitures se rechargent
+    // le garage : trois places où les voitures se rechargent, et la boîte où tout se range
     box(c, g.x, g.y + 5, g.w, g.h, U * .9, INK, 0); box(c, g.x, g.y, g.w, g.h, U * .9, '#e7b27c', 3);
     rrPath(c, g.x + 6, g.y + 6, g.w - 12, g.h - 12, U * .6); seam(c, 'rgba(255,255,255,.85)', 2);
     for (const b of S.bays) {
       c.save(); c.translate(b.x, b.y); c.rotate(S.bayA); box(c, -cs * .52, -cs * .35, cs * 1.04, cs * .7, cs * .14, K.cream, 2.4);
       c.rotate(-S.bayA); c.scale(cs / 62, cs / 62); shape(c, BOLT, K.sun, 2.4); c.restore();
     }
+    put(c, S.kit.x, S.kit.y + cs * .3 - S.kit.jump * cs * .1, cs / 140, () => drawCarBox(c));
+    drawBtn(c, S.kit.x + cs * .3, S.kit.y - cs * .28, cs * .17, '#fff'); c.save(); c.translate(S.kit.x + cs * .3, S.kit.y - cs * .28); drawIcon(c, 'redo', cs * .17); c.restore();
     // les voitures : celles qui roulent, puis celles qui sautent par-dessus
     const one = car => {
-      const air = car.st === 'out' || car.st === 'back', z = cs / 95 * (air ? 1.2 : 1);
-      shadow(c, car.x, car.y + cs * .1, cs * .22);
-      c.save(); c.translate(car.x, car.y - car.jump * cs * .16); c.rotate(car.a + (air && !CALM ? Math.sin(t * 20) * .2 : 0)); c.scale(z, z); drawCar(c, car.col); c.restore();
+      const air = car.st === 'out' || car.st === 'back', k = car.air ? car.air.d / car.air.len : 0, h = car.air ? Math.sin(k * PI) : 0, z = cs / 95 * (air ? 1.2 : 1 + h * .45);   // en l'air : plus grosse, plus haute, et elle tourne sur elle-même
+      shadow(c, car.x, car.y + cs * .1, cs * .22 * (1 - h * .3));
+      c.save(); c.translate(car.x, car.y - (car.jump * .16 + h * .42) * cs); c.rotate(car.a + (air && !CALM ? Math.sin(t * 20) * .2 : 0) + (car.air && !CALM ? k * TAU : 0)); c.scale(z, z); drawCar(c, car.col); c.restore();
     };
-    for (const car of S.cars) if (car.st === 'park' || car.st === 'run') one(car);
-    for (const car of S.cars) if (car.st === 'out' || car.st === 'back') one(car);
+    for (const car of S.cars) if ((car.st === 'park' || car.st === 'run') && !car.air) one(car);
+    for (const car of S.cars) if (car.st === 'out' || car.st === 'back' || car.air) one(car);
   };
   return S;
 };
 
 /* ---------- la cuisine : un gâteau, du saladier au goûter ----------
-   0 : on met les quatre ingrédients dans le saladier ; 1 : on mélange (on touche le saladier, ou on y tourne le doigt) ;
+   0 : on met les cinq ingrédients dans le saladier ; 1 : on mélange (on touche le saladier, ou on y tourne le doigt) ;
    2 : le moule va au four ; 3 : ça cuit ; 4 : on sort le gâteau ; 5 : on le décore ; 6 : les amis viennent le manger. */
 SCENES.cuisine = () => {
   const SAY = [
-    'On fait un gâteau ? Touche la farine, l\'œuf, le lait et le sucre pour les mettre dans le saladier.',
+    'On fait un gâteau ? Touche la farine, l\'œuf, le lait, le beurre et le sucre pour les mettre dans le saladier.',
     'Maintenant, on mélange ! Touche le saladier, plusieurs fois.',
     'La pâte est dans le moule ! Touche le moule pour le mettre au four.',
     'Ça cuit ! Encore un peu de patience.',
@@ -627,7 +704,7 @@ SCENES.cuisine = () => {
   S.tops = TOP_X.map(() => ({ kind: '', on: false }));
   S.ingr = INGR.map(kind => ({ kind, x: 0, y: 0, hx: 0, hy: 0, s: 1, rot: 0, a: 1, used: false, fly: false }));
   S.jars = TOPS.map(kind => ({ kind, x: 0, y: 0, s: 1, jump: 0 }));
-  S.pals = [{ kind: 'chaton', side: -1 }, { kind: 'souris', side: 1 }].map((p, i) => Object.assign(p, { x: 0, y: 0, s: 1, up: 0, mood: 'happy', jump: 0, ph: i * 2 }));
+  S.pals = [{ kind: 'chaton', side: -1 }, { kind: 'diplo', side: 1, flip: true }].map((p, i) => Object.assign(p, { x: 0, y: 0, s: 1, up: 0, mood: 'happy', jump: 0, ph: i * 2 }));
   S.layout = () => {
     const v = view, A = areaRect(), z = split(A, .3, .27), Wz = z.who, P = z.play, U = v.U, o = S.oven, b = S.bowl;
     if (v.wide) {
@@ -640,10 +717,10 @@ SCENES.cuisine = () => {
     S.px = v.wide ? P.x : -40;
     b.x = P.x + P.w * .5; b.y = S.cy + U * .9;
     S.tin.s = b.s * 1.15; S.tin.x = b.x; S.tin.y = b.y - 12 * S.tin.s; S.cake.s = b.s * (v.wide ? 1 : .95); S.cake.x = b.x; S.cake.y = b.y;
-    const sh = S.shelf, g1 = grid(4, sh, 1, 4), g2 = grid(3, sh, 1, 3);
+    const sh = S.shelf, g1 = grid(INGR.length, sh, 1, INGR.length), g2 = grid(3, sh, 1, 3);
     S.ingr.forEach((it, i) => { it.s = Math.min(g1.cw / 62, sh.h / 64); it.hx = g1.cells[i].x; it.hy = sh.y + sh.h - 25 * it.s; if (!it.fly) { it.x = it.hx; it.y = it.hy; } });
     S.jars.forEach((j, i) => { j.s = Math.min(g2.cw / 72, sh.h / 68); j.x = g2.cells[i].x; j.y = sh.y + sh.h - 20 * j.s; });
-    S.pals.forEach(p => { p.s = b.s * (v.wide ? .86 : .72); p.x = b.x + p.side * Math.min(P.w * (v.wide ? .37 : .39), 150 * b.s); p.y = S.cy; });
+    S.pals.forEach(p => { const d = !!DINOS[p.kind]; p.s = b.s * (v.wide ? .86 : .72) * (d ? .8 : 1); p.x = b.x + p.side * Math.min(P.w * (v.wide ? .37 : .39), 150 * b.s) * (d ? 1.1 : 1); p.y = S.cy; });
   };
   const tell = () => say(SAY[S.step], true);
   function next(step) { S.step = step; G.idle = 0; tell(); }
@@ -728,7 +805,7 @@ SCENES.cuisine = () => {
     if (S.lx !== null) { const d = Math.hypot(x - S.lx, y - S.ly); stir(d / (view.U * 42)); S.spoon = Math.atan2((y - cy) * 3, x - cx); S.far += d; if (S.far > view.U * 5) { S.far = 0; sfx.stir(S.taps++); } }
     S.lx = x; S.ly = y;
   };
-  S.update = dt => { S.fill += (S.n / 4 - S.fill) * Math.min(1, dt * 6); };
+  S.update = dt => { S.fill += (S.n / INGR.length - S.fill) * Math.min(1, dt * 6); };
   S.targets = () => {
     const a = [], b = S.bowl, o = S.oven, tn = S.tin, ck = S.cake;
     if (S.step === 0) for (const it of S.ingr) if (!it.used && !it.fly) a.push({ x: it.x, y: it.y, r: 34 * it.s, tap: () => addIngr(it) });
@@ -763,7 +840,7 @@ SCENES.cuisine = () => {
       c.translate(0, 10); c.scale(1.6, 1.6); drawTop(c, j.kind, t); c.restore();
     }
     // les amis attendent derrière le plan de travail
-    for (const p of S.pals) if (p.up > 0) put(c, p.x, p.y + (118 - p.up * 98 - p.jump * 10) * p.s, p.s, () => drawAnimal(c, p.kind, t, p));
+    for (const p of S.pals) if (p.up > 0) put(c, p.x, p.y + ((DINOS[p.kind] ? 126 : 118) - p.up * 98 - p.jump * 10) * p.s, p.s, () => drawPal(c, p.kind, t, p));
     // le plan de travail
     box(c, S.px, S.cy + U * .5, W - S.px + 40, H - S.cy + 40, U * .6, '#ffc9d9', 3);
     for (let x = S.px + U * 4.5; x < W; x += U * 9) { c.beginPath(); c.moveTo(x, S.cy + U * 2); c.lineTo(x, H); c.lineWidth = 2.4; c.strokeStyle = 'rgba(90,45,92,.3)'; c.stroke(); }
@@ -788,7 +865,245 @@ SCENES.cuisine = () => {
   return S;
 };
 
-/* ---------- la bibliothèque : trois livres ; on en touche un, et la voix raconte son histoire ---------- */
+/* ---------- le cabinet du vétérinaire ----------
+   Une pièce de la cabane où attendent les amis dinosaures. Deux jeux s'y ouvrent : la table du repas (à chacun son assiette :
+   de la viande, ou des plantes ?) et le coin des dents (dentifrice, brossage, rinçage). */
+function bgVet(c, hy) {
+  const v = view, U = v.U;
+  c.fillStyle = '#e2f6ec'; c.fillRect(0, 0, v.W, hy);
+  for (let j = 0; j * U * 3 < hy; j++) for (let i = 0; i * U * 3.4 < v.W + U * 3; i++) { c.save(); c.translate(i * U * 3.4 + (j % 2) * U * 1.7, j * U * 3 + U * 1.2); c.rotate((i + j) % 2 ? .3 : -.3); drawPaw(c, U * .5, 'rgba(255,255,255,.75)'); c.restore(); }
+  woodFloor(c, hy); box(c, -10, hy - U * .3, v.W + 20, U * .6, 0, K.cream, 3);
+}
+const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
+SCENES.veto = data => {
+  const TELL = 'Voici le cabinet du vétérinaire, avec tes amis les dinosaures ! Touche les assiettes pour leur donner à manger, ou la brosse à dents pour leur laver les dents.';
+  const S = { garland: true, patience: 7, hy: 0, meal: { x: 0, y: 0, s: 1, jump: 0 }, sink: { x: 0, y: 0, s: 1, jump: 0 } };
+  S.pals = [{ kind: 'trex' }, { kind: 'diplo' }, { kind: 'tricera', flip: true }].map((p, i) => Object.assign(p, { x: 0, y: 0, s: 1, mood: '', jump: 0, ph: i * 2 + 1 }));
+  S.layout = () => {
+    const v = view, A = areaRect(), m = S.meal, k = S.sink;
+    if (v.wide) {
+      S.hy = A.y + A.h * .5; const fh = A.y + A.h - S.hy, ps = Math.min(A.w * .12 / 120, A.h * .5 / 130);
+      [[.34, .62], [.51, .3], [.68, .62]].forEach((q, i) => { const p = S.pals[i]; p.s = ps * (i === 1 ? 1.15 : 1); p.x = A.x + A.w * q[0]; p.y = S.hy + fh * q[1]; });
+      m.s = Math.min(A.w * .25 / 150, A.h * .5 / 100); m.x = A.x + A.w * .135; m.y = A.y + A.h * .96;
+      k.s = Math.min(A.w * .2 / 124, A.h * .56 / 130); k.x = A.x + A.w * .88; k.y = A.y + A.h * .96;
+    } else {
+      S.hy = A.y + A.h * .34; const fh = A.y + A.h - S.hy, ps = Math.min(A.w * .26 / 120, A.h * .19 / 130);
+      [[.17, .3], [.56, .1], [.8, .36]].forEach((q, i) => { const p = S.pals[i]; p.s = ps * (i === 1 ? 1.1 : 1); p.x = A.x + A.w * q[0]; p.y = S.hy + fh * q[1]; });
+      m.s = Math.min(A.w * .46 / 150, A.h * .2 / 100); m.x = A.x + A.w * .26; m.y = A.y + A.h * .95;
+      k.s = Math.min(A.w * .4 / 124, A.h * .22 / 130); k.x = A.x + A.w * .75; k.y = A.y + A.h * .95;
+    }
+  };
+  const mAt = () => ({ x: S.meal.x, y: S.meal.y - 52 * S.meal.s }), kAt = () => ({ x: S.sink.x, y: S.sink.y - 60 * S.sink.s });
+  S.start = () => { if (data.from === 'cabane' || !data.from) say(TELL); };
+  S.help = () => say(TELL, true);
+  S.entry = () => data.from === 'repas' ? mAt() : data.from === 'dents' ? kAt() : null;
+  S.targets = () => {
+    const m = S.meal, k = S.sink;
+    const a = [{ x: m.x, y: m.y - 46 * m.s, r: 70 * m.s, rx: 80 * m.s, ry: 56 * m.s, tap: () => { hopIt(m, 1); sfx.pop(1); go('repas', mAt()); } },
+      { x: k.x, y: k.y - 62 * k.s, r: 70 * k.s, rx: 66 * k.s, ry: 72 * k.s, tap: () => { hopIt(k, 1); sfx.pop(3); go('dents', kAt()); } }];
+    for (const p of S.pals) a.push({ x: p.x, y: p.y - 46 * p.s, r: 52 * p.s, tap: () => { hopIt(p, 1); sfx.giggle(); p.mood = 'happy'; after(1.4, () => { p.mood = ''; }); say('Coucou ! C\'est ' + PAL_NAME[p.kind] + ' !', true); } });
+    return a;
+  };
+  S.hint = () => !save.stars.repas ? { x: S.meal.x, y: S.meal.y - 40 * S.meal.s } : !save.stars.dents ? { x: S.sink.x, y: S.sink.y - 50 * S.sink.s } : null;
+  S.draw = c => {
+    const t = G.t, m = S.meal, k = S.sink;
+    bgVet(c, S.hy);
+    for (const p of S.pals.slice().sort((a, b) => a.y - b.y)) { shadow(c, p.x, p.y, 46 * p.s); put(c, p.x, p.y - p.jump * 12 * p.s, p.s, () => drawPal(c, p.kind, t, p)); }
+    // la table du repas : deux assiettes, la viande et les plantes
+    oval(c, m.x, m.y - 6 * m.s, 86 * m.s, 20 * m.s, K.rose, 3); seamOval(c, m.x, m.y - 6 * m.s, 74 * m.s, 13 * m.s, '#fff', 2);
+    put(c, m.x, m.y - m.jump * 8 * m.s, m.s, () => {
+      for (const x of [-52, 44]) box(c, x, -40, 9, 36, 4, '#c9925e', 3);
+      box(c, -68, -50, 136, 13, 6, '#e7b27c', 3); c.beginPath(); c.moveTo(-56, -43.5); c.lineTo(56, -43.5); seam(c, 'rgba(255,255,255,.7)', 1.6);
+      c.save(); c.translate(-33, -62); c.scale(.5, .5); drawMeal(c, 'viande'); c.restore(); c.save(); c.translate(33, -62); c.scale(.5, .5); drawMeal(c, 'plantes'); c.restore();
+    });
+    // le coin des dents : un petit meuble, le verre, la brosse et le dentifrice
+    oval(c, k.x, k.y - 6 * k.s, 72 * k.s, 18 * k.s, K.sky, 3); seamOval(c, k.x, k.y - 6 * k.s, 60 * k.s, 11 * k.s, '#fff', 2);
+    put(c, k.x, k.y - k.jump * 8 * k.s, k.s, () => {
+      box(c, -48, -66, 96, 62, 9, '#fff', 3); rrPath(c, -41, -59, 82, 48, 6); seam(c, 'rgba(90,45,92,.25)', 1.6);
+      c.save(); c.translate(0, -34); c.scale(1.7, 1.7); drawToken(c, 'tooth', 0); c.restore();
+      c.save(); c.translate(-24, -112); c.rotate(PI / 2 - .12); c.scale(.42, .42); drawBrush(c, false); c.restore();
+      c.save(); c.translate(-22, -74); c.scale(.62, .62); drawGlass(c); c.restore();
+      c.save(); c.translate(24, -74); c.scale(.62, .62); drawTube(c); c.restore();
+      box(c, -54, -76, 108, 12, 6, K.mint, 3);
+    });
+  };
+  return S;
+};
+
+/* ---------- le repas des amis : de la viande, ou des plantes ? ----------
+   Les amis viennent l'un après l'autre. On touche la bonne assiette : elle s'envole jusqu'à sa bouche. Si ce n'est pas
+   la bonne, l'ami fait non de la tête et la main montre l'autre. */
+SCENES.repas = () => {
+  const N = 6, list = shuffle(Object.keys(DIET)).slice(0, N);
+  const S = { i: 0, busy: true, patience: 6, hy: 0, tok: { n: N, got: 0, kind: 'heart' }, food: null, table: null,
+    pal: { kind: list[0], x: 0, y: 0, hx: 0, s: 1, k: 0, mood: '', jump: 0, ph: 1 } };
+  S.plates = ['viande', 'plantes'].map(kind => ({ kind, x: 0, y: 0, s: 1, jump: 0 }));
+  const size = () => DINOS[S.pal.kind] ? 1 : 1.08;   // les animaux de la forêt sont plus petits que les dinosaures
+  S.layout = () => {
+    const v = view, A = areaRect(), p = S.pal, U = v.U;
+    if (v.wide) {
+      S.hy = A.y + A.h * .56; p.s = Math.min(A.w * .36 / 165, A.h * .82 / 140); p.hx = A.x + A.w * .27; p.y = A.y + A.h * .96;
+      S.plates.forEach((q, i) => { q.s = Math.min(A.w * .21 / 124, A.h * .4 / 80); q.x = A.x + A.w * (.63 + i * .25); q.y = A.y + A.h * .56; });
+    } else {
+      S.hy = A.y + A.h * .4; p.s = Math.min(A.w * .92 / 165, A.h * .36 / 140); p.hx = A.x + A.w * .5; p.y = A.y + A.h * .6;
+      S.plates.forEach((q, i) => { q.s = Math.min(A.w * .44 / 124, A.h * .17 / 80); q.x = A.x + A.w * (.26 + i * .48); q.y = A.y + A.h * .8; });
+    }
+    const a = S.plates[0], b = S.plates[1];
+    S.table = { x: a.x - 74 * a.s, y: a.y + 26 * a.s, w: b.x - a.x + 148 * a.s, h: U * .9 };
+    p.x = p.hx - (1 - p.k) * v.W * .7;
+  };
+  const who = () => capital(PAL_NAME[S.pal.kind]);
+  function arrive() {
+    const p = S.pal; p.kind = list[S.i]; p.mood = ''; p.k = 0; S.busy = true; S.layout(); sfx.hop();
+    tw(p, { k: 1 }, .7, easeOut, () => { S.busy = false; G.idle = 0; hopIt(p, .6); });
+    say('Voici ' + PAL_NAME[p.kind] + '. Il a faim ! Qu\'est-ce qu\'il mange : de la viande, ou des plantes ?', true);
+  }
+  function choose(q) {
+    const p = S.pal; if (S.busy) return;
+    hopIt(q, .6);
+    if (DIET[p.kind] !== q.kind) {   // ce n'est pas ce qu'il mange
+      sfx.nope(); p.mood = 'no'; G.idle = S.patience - 1.2; after(1.5, () => { if (p.mood === 'no') p.mood = ''; });
+      say(q.kind === 'viande' ? 'Beurk ! ' + who() + ' ne mange pas de viande. Il mange des plantes !' : 'Non merci ! ' + who() + ' ne mange pas de plantes. Il mange de la viande !', true);
+      return;
+    }
+    S.busy = true; sfx.hop(); const m = palMouth(p.kind), z = p.s * size();
+    S.food = { x: q.x, y: q.y - 10 * q.s, kind: q.kind, s: q.s, k: 1 };
+    tw(S.food, { k: .45 }, .5, lin);
+    fly(S.food, p.x + m[0] * z, p.y + m[1] * z, .5, view.U * 3, () => {
+      S.food = null; p.mood = 'eat'; sfx.munch(); gain(S.tok); fx.hearts(p.x, p.y - palTop(p.kind) * z, 5);
+      say('Miam ! ' + who() + ' mange ' + DIET_NAME[q.kind] + (q.kind === 'viande' ? '. C\'est un carnivore.' : '. C\'est un herbivore.'), true);
+      after(1.5, () => { p.mood = 'happy'; hopIt(p, 1); sfx.giggle(); });
+      after(3.3, () => {
+        if (++S.i < N) { sfx.whoosh(); tw(p, { k: 0 }, .5, easeIO, arrive); return; }
+        sfx.fanfare(); say('Bravo ! Tous les amis ont bien mangé !', true); after(1.8, () => win('repas'));
+      });
+    });
+  }
+  S.start = () => arrive();
+  S.help = () => say('Touche l\'assiette de ce que mange ' + PAL_NAME[S.pal.kind] + ' : la viande, ou les plantes.', true);
+  S.update = () => { S.pal.x = S.pal.hx - (1 - S.pal.k) * view.W * .7; };
+  S.targets = () => {
+    const p = S.pal, z = p.s * size();
+    const a = S.plates.map(q => ({ x: q.x, y: q.y - 6 * q.s, r: 62 * q.s, rx: 66 * q.s, ry: 46 * q.s, tap: () => choose(q) }));
+    if (!S.busy) a.push({ x: p.x, y: p.y - palTop(p.kind) * z * .5, r: 60 * z, tap: () => { hopIt(p, 1); sfx.giggle(); S.help(); } });
+    return a;
+  };
+  S.hint = () => { if (S.busy) return null; const q = S.plates.find(e => e.kind === DIET[S.pal.kind]); return { x: q.x, y: q.y + 4 * q.s }; };
+  S.draw = c => {
+    const t = G.t, p = S.pal, T = S.table, z = p.s * size();
+    bgVet(c, S.hy);
+    shadow(c, p.x, p.y, (DINOS[p.kind] ? 50 : 30) * z); put(c, p.x, p.y - p.jump * 12 * z, z, () => drawPal(c, p.kind, t, p));
+    // la table et les deux assiettes
+    for (const x of [T.x + T.w * .12, T.x + T.w * .88]) box(c, x - T.h * .3, T.y + T.h * .5, T.h * .6, view.H, 0, '#c9925e', 3);
+    box(c, T.x, T.y, T.w, T.h, T.h * .45, '#e7b27c', 3); c.beginPath(); c.moveTo(T.x + T.h, T.y + T.h * .5); c.lineTo(T.x + T.w - T.h, T.y + T.h * .5); seam(c, 'rgba(255,255,255,.7)', 1.8);
+    for (const q of S.plates) put(c, q.x, q.y - q.jump * 8 * q.s, q.s, () => drawMeal(c, q.kind));
+    if (S.food) put(c, S.food.x, S.food.y, S.food.s * S.food.k, () => drawMeal(c, S.food.kind));
+  };
+  return S;
+};
+
+/* ---------- le brossage des dents ----------
+   0 : on met du dentifrice sur la brosse ; 1 : on frotte les huit dents (on les touche, ou on glisse le doigt dessus) ;
+   2 : on rince avec le verre d'eau ; 3 : les dents brillent. Le dinosaure change à chaque fois. */
+SCENES.dents = () => {
+  const ORDER = ['trex', 'tricera', 'raptor', 'stego', 'diplo'], kind = ORDER[(WORLD.dent = (WORLD.dent || 0) + 1) % ORDER.length];
+  const SAY = ['Oh, les dents toutes sales ! Touche le tube pour mettre du dentifrice sur la brosse.',
+    'Maintenant, frotte les dents ! Touche chaque dent, ou glisse ton doigt dessus.',
+    'Bravo, tout est bien frotté ! Touche le verre d\'eau pour rincer.', ''];
+  const S = { step: 0, mood: '', patience: 6, tok: { n: 8, got: 0, kind: 'tooth' }, teeth: [], foam: [], clean: [], rub: [], lx: null, ly: 0, far: 0, scrub: -9,
+    jaw: { x: 0, y: 0, s: 1 }, tube: { x: 0, y: 0, s: 1, jump: 0 }, glass: { x: 0, y: 0, s: 1, jump: 0 }, brush: { x: 0, y: 0, hx: 0, hy: 0, s: 1, paste: false, held: false }, tray: null };
+  for (let i = 0; i < 8; i++) { S.teeth.push(1); S.foam.push(0); S.clean.push(false); S.rub.push(false); }
+  S.layout = () => {
+    const v = view, A = areaRect(), j = S.jaw, U = v.U, b = S.brush;
+    if (v.wide) {
+      j.s = Math.min(A.w * .5 / 290, A.h * .9 / 250); j.x = A.x + A.w * .37; j.y = A.y + A.h * .56;
+      const ts = Math.min(A.w * .1 / 44, A.h * .3 / 70);
+      S.tube.s = S.glass.s = ts; S.tube.x = A.x + A.w * .76; S.glass.x = A.x + A.w * .91; S.tube.y = S.glass.y = A.y + A.h * .5;
+      S.tray = { x: A.x + A.w * .67, y: S.tube.y, w: A.w * .32, h: U * .8 }; b.hx = A.x + A.w * .76; b.hy = A.y + A.h * .8;
+    } else {
+      j.s = Math.min(A.w * .9 / 290, A.h * .5 / 250); j.x = A.x + A.w * .5; j.y = A.y + A.h * .36;
+      const ts = Math.min(A.w * .2 / 44, A.h * .13 / 70);
+      S.tube.s = S.glass.s = ts; S.tube.x = A.x + A.w * .2; S.glass.x = A.x + A.w * .82; S.tube.y = S.glass.y = A.y + A.h * .86;
+      S.tray = { x: A.x + A.w * .04, y: S.tube.y, w: A.w * .92, h: U * .8 }; b.hx = A.x + A.w * .42; b.hy = A.y + A.h * .8;
+    }
+    b.s = j.s * .95; if (!b.held) { b.x = b.hx; b.y = b.hy; }
+  };
+  const at = i => { const q = jawTooth(i), j = S.jaw; return { x: j.x + q.x * j.s, y: j.y + q.y * j.s }; };
+  const tell = () => say(SAY[S.step], true);
+  function next(step) { S.step = step; G.idle = 0; tell(); }
+  function paste() {
+    const tb = S.tube, b = S.brush; hopIt(tb, 1);
+    if (S.step !== 0) { sfx.tap(); return; }
+    sfx.plop(); b.paste = true; fx.sparkle(b.x - 4 * b.s, b.y - 14 * b.s, 8); next(1);
+  }
+  function cleaned(i) {
+    if (S.clean[i]) return; S.clean[i] = true; S.teeth[i] = 0; S.foam[i] = 1; const p = at(i);
+    gain(S.tok); sfx.pop(i); fx.sparkle(p.x, p.y, 8);
+    if (S.clean.every(Boolean)) after(.6, () => { S.brush.held = false; tw(S.brush, { x: S.brush.hx, y: S.brush.hy }, .3, easeIO); next(2); });
+  }
+  function tapTooth(i) {
+    const b = S.brush, p = at(i);
+    if (S.step === 0) { sfx.nope(); G.idle = 99; say('Il faut d\'abord du dentifrice ! Touche le tube.', true); return; }
+    if (S.step !== 1 || S.clean[i] || S.rub[i]) return;
+    S.rub[i] = true; b.held = true; S.scrub = G.t; tw(b, { x: p.x + 14 * b.s, y: p.y + 10 * b.s }, .16, easeOut);
+    for (let k = 0; k < 3; k++) after(k * .14, sfx.brush);
+    const d0 = S.teeth[i]; anim(.5, e => { S.teeth[i] = d0 * (1 - e); S.foam[i] = Math.max(S.foam[i], e); }, () => cleaned(i), lin);
+  }
+  function rinse() {
+    const g = S.glass, j = S.jaw; hopIt(g, 1);
+    if (S.step !== 2) { sfx.tap(); if (S.step < 2) tell(); return; }
+    S.step = 3; G.idle = 0; sfx.splash(); for (let i = 0; i < 3; i++) after(i * .12, () => fx.snow(j.x + (i - 1) * 40 * j.s, j.y + 30 * j.s, 10));
+    anim(.7, e => { for (let i = 0; i < 8; i++) S.foam[i] = 1 - e; }, () => {
+      S.mood = 'happy'; sfx.fanfare(); for (let i = 0; i < 8; i++) after(i * .09, () => { const p = at(i); fx.sparkle(p.x, p.y, 7); });
+      say('Oh, comme ses dents brillent ! ' + capital(DINO_NAME[kind]) + ' te dit merci !', true); after(3, () => win('dents'));
+    }, lin);
+  }
+  S.start = () => say('Voici ' + DINO_NAME[kind] + '. ' + SAY[0]);
+  S.help = tell;
+  // on peut aussi frotter en glissant le doigt sur les dents
+  S.press = () => { S.lx = null; };
+  S.dragMove = (x, y) => {
+    const b = S.brush, j = S.jaw; if (S.step !== 1) return;
+    b.held = true; b.x = x + 14 * b.s; b.y = y + 10 * b.s;
+    if (S.lx !== null) {
+      const d = Math.hypot(x - S.lx, y - S.ly); S.far += d; if (S.far > view.U * 2.5) { S.far = 0; sfx.brush(); S.scrub = G.t; }
+      for (let i = 0; i < 8; i++) {
+        const p = at(i); if (S.clean[i] || S.rub[i] || Math.hypot(x - p.x, y - p.y) > 24 * j.s) continue;
+        S.teeth[i] = Math.max(0, S.teeth[i] - d / (view.U * 4.5)); S.foam[i] = Math.max(S.foam[i], 1 - S.teeth[i]); if (S.teeth[i] <= 0) cleaned(i);
+      }
+    }
+    S.lx = x; S.ly = y;
+  };
+  S.dragEnd = () => { S.lx = null; };
+  S.targets = () => {
+    const a = [], j = S.jaw, tb = S.tube, g = S.glass;
+    a.push({ x: tb.x, y: tb.y - 34 * tb.s, r: 40 * tb.s, pri: .2, tap: paste }, { x: g.x, y: g.y - 28 * g.s, r: 38 * g.s, pri: .2, tap: rinse });
+    if (S.step <= 1) for (let i = 0; i < 8; i++) { const p = at(i); a.push({ x: p.x, y: p.y, r: 21 * j.s, tap: () => tapTooth(i) }); }
+    a.push({ x: j.x, y: j.y - 62 * j.s, r: 60 * j.s, rx: 100 * j.s, ry: 40 * j.s, tap: () => { sfx.giggle(); if (S.step < 3) tell(); } });
+    return a;
+  };
+  S.hint = () => {
+    if (S.step === 0) return { x: S.tube.x, y: S.tube.y - 26 * S.tube.s };
+    if (S.step === 1) { const i = S.clean.findIndex((v, k) => !v && !S.rub[k]); return i < 0 ? null : at(i); }
+    if (S.step === 2) return { x: S.glass.x, y: S.glass.y - 22 * S.glass.s };
+    return null;
+  };
+  S.draw = c => {
+    const v = view, U = v.U, t = G.t, j = S.jaw, tb = S.tube, g = S.glass, b = S.brush, T = S.tray;
+    c.fillStyle = '#e2f6ec'; c.fillRect(0, 0, v.W, v.H);
+    for (let r = 0; r * U * 3 < v.H; r++) for (let i = 0; i * U * 3.4 < v.W + U * 3; i++) { c.save(); c.translate(i * U * 3.4 + (r % 2) * U * 1.7, r * U * 3 + U * 1.2); c.rotate((i + r) % 2 ? .3 : -.3); drawPaw(c, U * .5, 'rgba(255,255,255,.75)'); c.restore(); }
+    put(c, j.x, j.y, j.s, () => drawJaw(c, kind, t, { teeth: S.teeth, foam: S.foam, mood: S.mood }));
+    // la tablette : le dentifrice et le verre d'eau
+    box(c, T.x, T.y, T.w, T.h, T.h * .45, K.mint, 3); c.beginPath(); c.moveTo(T.x + T.h, T.y + T.h * .5); c.lineTo(T.x + T.w - T.h, T.y + T.h * .5); seam(c, 'rgba(255,255,255,.8)', 1.8);
+    put(c, tb.x, tb.y - tb.jump * 8 * tb.s, tb.s, () => drawTube(c)); put(c, g.x, g.y - g.jump * 8 * g.s, g.s, () => drawGlass(c));
+    // la brosse : elle frotte en tremblant
+    const w = t - S.scrub < .5 && !CALM ? Math.sin(t * 42) * 5 * b.s : 0;
+    c.save(); c.translate(b.x + w, b.y + (b.held ? 0 : 0)); c.rotate(b.held ? .5 : .12); c.scale(b.s, b.s); drawBrush(c, b.paste && S.step < 2); c.restore();
+  };
+  return S;
+};
+
+/* ---------- la bibliothèque : quatre livres ; on en touche un, et la voix raconte son histoire ---------- */
 function wrapText(c, text, maxW) {
   const out = []; let line = '';
   for (const w of text.split(' ')) { const tst = line ? line + ' ' + w : w; if (line && c.measureText(tst).width > maxW) { out.push(line); line = w; } else line = tst; }
@@ -837,6 +1152,19 @@ const STORIES = [
       items: [['moon', .8, .2, .8], ['pond', .62, .9, 1.15, true], ['a', .2, .94, .8, 'souris', 'happy']] },
     { text: 'Du bout du nez, Mimi touche la lune. Plouf ! « Bonne nuit, la lune. » « Bonne nuit, Mimi. »', sky: 'nuit',
       items: [['moon', .8, .2, .8], ['star', .2, .16, 1], ['star', .46, .1, .8], ['pond', .62, .9, 1.15, true], ['a', .3, .92, .8, 'souris', 'happy'], ['heart', .3, .4, 1]] }] },
+  { title: 'Le sourire de Petit Rex', pages: [
+    { text: 'Petit Rex est un tyrannosaure. Il adore croquer, mâcher, grignoter. Mais il n\'aime pas du tout se brosser les dents !', sky: 'jour',
+      items: [['pine', .1, .8, 1], ['pine', .9, .78, .8], ['a', .46, .95, 1, 'trex', 'eat']] },
+    { text: '« Viens jouer ! » dit Tricé le tricératops. Petit Rex fait un grand sourire. Oh là là ! Ses dents sont toutes jaunes.', sky: 'jour',
+      items: [['pine', .5, .78, .8], ['a', .25, .95, .85, 'trex', 'happy'], ['a', .76, .95, .85, 'tricera', 'no', true]] },
+    { text: '« Pouah ! » dit Dodo le diplodocus. « Ça sent le vieux chou ! » Petit Rex est tout gêné.', sky: 'jour',
+      items: [['a', .7, .96, .95, 'diplo', 'no', true], ['a', .22, .95, .8, 'trex', '']] },
+    { text: 'Alors Petit Rex prend sa brosse à dents. Il frotte en haut, il frotte en bas, il frotte partout !', sky: 'soir',
+      items: [['pine', .88, .8, 1], ['a', .36, .95, 1, 'trex', 'happy'], ['brush', .6, .52, .5], ['star', .8, .3, .6], ['star', .62, .2, .5]] },
+    { text: 'Ses dents brillent comme des étoiles. « Que tu es beau ! » disent ses amis.', sky: 'soir',
+      items: [['a', .5, .95, .95, 'trex', 'happy'], ['a', .16, .94, .62, 'tricera', 'happy'], ['a', .86, .95, .66, 'diplo', 'happy', true], ['star', .3, .2, .9], ['star', .52, .12, 1.1], ['star', .72, .22, .8]] },
+    { text: 'Maintenant, Petit Rex se brosse les dents le matin et le soir. Et il sourit tout le temps !', sky: 'nuit',
+      items: [['moon', .84, .2, .8], ['pine', .12, .8, 1], ['a', .46, .95, 1, 'trex', 'happy'], ['heart', .7, .42, 1.2]] }] },
 ];
 
 SCENES.biblio = data => {
@@ -852,7 +1180,7 @@ SCENES.biblio = data => {
       S.R = { x: A.x + U * .9, y: A.y + A.h * .05, w: A.w - U * 1.8, h: A.h * .6 }; S.hy = A.y + A.h * .76;
       p.s = Math.min(A.w * .32 / 70, A.h * .17 / 110); p.x = A.x + A.w * .5; p.y = A.y + A.h * .97;
     }
-    const g = S.g = grid(3, S.R, .8, v.wide ? 3 : 0);
+    const g = S.g = grid(S.books.length, S.R, .8, v.wide ? S.books.length : 0);
     S.books.forEach((b, i) => { b.s = Math.min(g.cw / 98, g.ch / 128); b.x = g.cells[i].x; b.y = g.cells[i].y - 4 * b.s; });
   };
   function open(b) { hopIt(b, 1); sfx.page(); go('histoire', { x: b.x, y: b.y, data: { i: b.i } }); }
@@ -884,7 +1212,7 @@ SCENES.biblio = data => {
 
 /* ---------- une histoire : une image et quelques lignes par page ; la voix lit, la grosse flèche tourne la page ---------- */
 SCENES.histoire = data => {
-  const i = clamp(data.i | 0, 0, STORIES.length - 1), ST = STORIES[i], N = ST.pages.length, COL = BOOK_COLS[i % 3];
+  const i = clamp(data.i | 0, 0, STORIES.length - 1), ST = STORIES[i], N = ST.pages.length, COL = BOOK_COVER[i % 4];
   const BODY = 'system-ui, "Trebuchet MS", "Segoe UI", sans-serif';
   const S = { p: 0, fade: 1, patience: 8, done: false, frame: null, panel: null, lines: [], fs: 16, next: { x: 0, y: 0, r: 1 }, prev: { x: 0, y: 0, r: 1 } };
   const text = () => ST.pages[S.p].text;

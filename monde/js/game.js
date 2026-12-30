@@ -22,12 +22,13 @@ if (!save.stars || typeof save.stars !== 'object') save.stars = {};
 if (!save.read || typeof save.read !== 'object') save.read = {};
 if (!Array.isArray(save.track)) save.track = [];
 save.cabin = Math.max(0, Math.min(6, save.cabin | 0));
+save.all = !!save.all && STARS.every(k => save.stars[k]);   // deux étoiles se sont ajoutées à la guirlande : la fête attendra qu'elles soient allumées
 function persist() { try { localStorage.setItem('monde.v1', JSON.stringify(save)); } catch (e) {} }
 snd.music = save.music !== false; snd.voice = save.voice !== false;
 
 /* ---------- état ---------- */
 const view = { W: 0, H: 0, dpr: 1, U: 20, bar: 60, wide: true, safe: { t: 0, r: 0, b: 0, l: 0 } };
-const G = { t: 0, gen: 0, name: '', scene: null, idle: 0, trans: null, parts: [], tweens: [], timers: [], focus: -1, prize: null, fresh: null, pop: null };
+const G = { t: 0, gen: 0, name: '', scene: null, idle: 0, trans: null, parts: [], tweens: [], timers: [], focus: -1, prize: null, fresh: null, pop: null, ask: null };
 
 /* ---------- animations : minuteries et interpolations, toutes oubliées quand on change de scène ---------- */
 const lin = k => k, easeOut = k => 1 - (1 - k) * (1 - k), easeIO = k => k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
@@ -113,11 +114,7 @@ function hudTargets() {
   const v = view, r = v.bar * .36, y = v.safe.t + v.bar * .5, a = [];
   if (G.name === 'titre' || G.prize) return a;
   const hx = v.safe.l + v.bar * .5;
-  if (PARENT[G.name]) a.push({ id: 'back', x: hx, y, r, tap: () => { sfx.tap(); leave(hx, y); } });
-  else {   // dans la forêt, on ne peut pas reculer plus loin : la place sert aux réglages du son
-    a.push({ id: 'music', x: hx, y, r, tap: () => toggle('music') });
-    if (canSpeak()) a.push({ id: 'voice', x: hx + v.bar * .88, y, r, tap: () => toggle('voice') });
-  }
+  if (PARENT[G.name]) a.push({ id: 'back', x: hx, y, r, tap: () => { sfx.tap(); leave(hx, y); } });   // depuis la forêt, la flèche ramène à l'écran d'accueil
   a.push({ id: 'guide', x: v.W - v.safe.r - v.bar * .5, y, r, tap: help });
   return a;
 }
@@ -129,19 +126,71 @@ function toggle(k) {
   if (k === 'music' && snd.music) startMusic();
   if (k === 'voice' && snd.voice) say('Coucou ! C\'est Noisette, le petit écureuil !', true);
 }
+/* ---------- tout recommencer ----------
+   Le bouton à la flèche qui tourne, sur l'écran d'accueil, remet le monde à neuf : plus de cabane, plus d'étoiles, tout est à refaire.
+   Comme un petit doigt touche à tout, il faut dire oui une deuxième fois sur un panneau ; toucher ailleurs, c'est non. */
+function hasProgress() { return save.cabin > 0 || Object.keys(save.stars).length > 0 || save.in || WORLD.logs > 0; }
+function askReset() {
+  if (G.ask || G.trans || G.prize) return;
+  G.ask = { t: G.t, k: 0, kb: G.focus >= 0 }; tw(G.ask, { k: 1 }, .3, back); sfx.pop(1); if (G.ask.kb) G.focus = 0;
+  say('Tu veux tout recommencer depuis le début ? Touche le bouton vert pour dire oui, ou la croix pour dire non.', true);
+}
+function closeAsk() {
+  const A = G.ask; if (!A) return; G.ask = null; G.idle = 0; hush(); sfx.tap();
+  G.focus = A.kb ? targets().findIndex(T => T.id === 'redo') : -1;
+}
+function resetWorld() {
+  Object.assign(save, { stars: {}, cabin: 0, in: false, tidy: false, track: [], read: {}, all: false }); persist();
+  WORLD.logs = 0; WORLD.lit = false; WORLD.night = false; WORLD.dent = 0; G.fresh = null; G.pop = null;
+}
+function doReset() {
+  const L = askLayout(); G.ask = null; G.idle = 0; G.focus = -1; resetWorld();
+  sfx.fanfare(); fx.sparkle(L.yes.x, L.yes.y, 16); fx.confetti(30);
+  say('C\'est reparti ! Ton petit monde est tout neuf. Touche le gros bouton pour jouer.', true);
+}
+function askLayout() {
+  const v = view, U = v.U, w = Math.min(v.W - v.safe.l - v.safe.r - U * 1.2, U * 19), h = Math.min(v.H - v.safe.t - v.safe.b - U * 3, U * 12.5);
+  const x = v.safe.l + (v.W - v.safe.l - v.safe.r - w) / 2, y = v.safe.t + (v.H - v.safe.t - v.safe.b - h) / 2 + U * .6, r = Math.min(w * .15, h * .17, U * 2.2), by = y + h - r * 1.5;
+  return { x, y, w, h, r, no: { x: x + w / 2 - r * 1.8, y: by }, yes: { x: x + w / 2 + r * 1.8, y: by } };
+}
+function askTargets() {
+  const L = askLayout();
+  return [{ x: L.no.x, y: L.no.y, r: L.r, tap: closeAsk }, { x: L.yes.x, y: L.yes.y, r: L.r, tap: doReset }];
+}
+function drawAsk(c) {
+  const A = G.ask, v = view, U = v.U, L = askLayout(), cx = L.x + L.w / 2, z = .6 + .4 * A.k, BODY = 'system-ui, "Trebuchet MS", "Segoe UI", sans-serif';
+  c.save(); c.globalAlpha = Math.min(.5, (G.t - A.t) * 2.4); c.fillStyle = '#3b2a6b'; c.fillRect(0, 0, v.W, v.H); c.restore();
+  c.save(); c.translate(cx, L.y + L.h / 2); c.scale(z, z); c.translate(-cx, -(L.y + L.h / 2));
+  box(c, L.x, L.y + 7, L.w, L.h, U * 1.5, INK, 0); box(c, L.x, L.y, L.w, L.h, U * 1.5, K.cream, 4);
+  rrPath(c, L.x + 9, L.y + 9, L.w - 18, L.h - 18, U * 1.1); seam(c, 'rgba(90,45,92,.3)', 2, [7, 8]);
+  // la pastille du haut : la flèche qui tourne
+  const br = Math.min(U * 1.5, L.h * .15); drawBtn(c, cx, L.y, br, '#fff'); c.save(); c.translate(cx, L.y); drawIcon(c, 'redo', br); c.restore();
+  // la question, pour les grands qui lisent ; la voix la pose aux petits
+  const title = 'Tout recommencer ?'; let fs = Math.min(U * 1.55, L.h * .15);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.font = fs + 'px ' + FONT;
+  const tw_ = c.measureText(title).width; if (tw_ > L.w * .84) { fs *= L.w * .84 / tw_; c.font = fs + 'px ' + FONT; }
+  const ty = L.y + br + fs * .95; c.lineWidth = fs * .22; c.strokeStyle = INK; c.strokeText(title, cx, ty); c.fillStyle = K.berry; c.fillText(title, cx, ty);
+  const bs = Math.max(11, Math.min(U * .82, L.h * .075)); c.font = '600 ' + bs + 'px ' + BODY; c.fillStyle = INK;
+  wrapText(c, 'La cabane, les étoiles et les jeux repartent de zéro.', L.w * .84).slice(0, 2).forEach((l, i) => c.fillText(l, cx, ty + fs * .95 + i * bs * 1.3));
+  for (const k of ['no', 'yes']) { const b = L[k]; drawBtn(c, b.x, b.y, L.r, k === 'yes' ? K.leaf : K.rose); c.save(); c.translate(b.x, b.y); drawIcon(c, k, L.r); c.restore(); }
+  c.restore();
+}
+
 function targets() {
   if (G.prize) return [{ x: view.W / 2, y: view.H / 2, r: 1e5, tap: leavePrize }];
+  if (G.ask) return askTargets();
   return hudTargets().concat(G.scene && G.scene.targets ? G.scene.targets() : []);
 }
 function tapAt(x, y) {
   G.idle = 0; G.focus = -1;
   if (G.trans || !G.scene) return;
+  if (G.ask && G.t - G.ask.t < .45) return;   // un double toucher sur le bouton ne répond pas à la question
   let best = null, bd = 1;
   for (const T of targets()) {
     const d = Math.hypot((x - T.x) / ((T.rx || T.r) * 1.1), (y - T.y) / ((T.ry || T.r) * 1.1)) - (T.id ? .5 : T.pri || 0);   // les boutons de la barre passent devant, et ce qu'une scène met en avant (pri)
     if (d < bd) { bd = d; best = T; }
   }
-  if (best) best.tap(); else if (G.scene.tapEmpty) G.scene.tapEmpty(x, y); else { fx.sparkle(x, y, 4); sfx.tap(); }
+  if (best) best.tap(); else if (G.ask) closeAsk(); else if (G.scene.tapEmpty) G.scene.tapEmpty(x, y); else { fx.sparkle(x, y, 4); sfx.tap(); }
 }
 /* Toucher, puis glisser : une scène qui le veut (ranger un objet, tracer une route) suit le doigt après le toucher,
    avec press() avant le toucher, dragMove(x, y) pendant et dragEnd(x, y) quand le doigt se lève. */
@@ -150,7 +199,7 @@ canvas.addEventListener('pointerdown', e => {
   e.preventDefault(); initAudio(); if (G.name !== 'titre') startMusic();
   if (G.scene && G.scene.press) G.scene.press();
   tapAt(e.clientX, e.clientY);
-  drag = G.scene && G.scene.dragMove && !G.trans && !G.prize ? { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, gen: G.gen } : null;
+  drag = G.scene && G.scene.dragMove && !G.trans && !G.prize && !G.ask ? { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, gen: G.gen } : null;
   if (drag) try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
 }, { passive: false });
 canvas.addEventListener('pointermove', e => {
@@ -173,12 +222,13 @@ addEventListener('keydown', e => {
   const list = targets(), big = list.length === 1 && list[0].r > 5000;
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault(); initAudio(); G.idle = 0; if (G.trans) return;
-    if (big) list[0].tap(); else if (G.focus >= 0 && list[G.focus]) list[G.focus].tap(); else G.focus = Math.min(hudTargets().length, list.length - 1);
+    if (big) list[0].tap(); else if (G.focus >= 0 && list[G.focus]) list[G.focus].tap(); else G.focus = G.ask ? 0 : Math.min(hudTargets().length, list.length - 1);
   } else if (['Tab', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].indexOf(e.key) >= 0) {
     e.preventDefault(); G.idle = 0; if (!list.length) return;
     const prev = e.shiftKey || e.key === 'ArrowLeft' || e.key === 'ArrowUp';
     G.focus = G.focus < 0 ? (prev ? list.length - 1 : 0) : mod(G.focus + (prev ? -1 : 1), list.length);
-  } else if (e.key === 'Escape' && PARENT[G.name] && !G.prize) leave(view.W / 2, view.H / 2);
+  } else if (e.key === 'Escape' && G.ask) closeAsk();
+  else if (e.key === 'Escape' && PARENT[G.name] && !G.prize) leave(view.W / 2, view.H / 2);
 });
 
 /* ---------- passage d'une scène à l'autre : un rond qui se referme puis se rouvre ---------- */
@@ -190,7 +240,7 @@ function go(name, o) {
 /* La scène reçoit, en plus de ses données, l'endroit d'où l'on arrive (from). */
 function swap(name, data) {
   const from = G.name;
-  G.gen++; G.timers = []; G.tweens = []; G.parts = []; G.prize = null; G.idle = 0; G.focus = -1;
+  G.gen++; G.timers = []; G.tweens = []; G.parts = []; G.prize = null; G.ask = null; G.idle = 0; G.focus = -1;
   G.name = name; G.scene = SCENES[name](Object.assign({ from }, data)); G.scene.layout(); if (G.scene.start) G.scene.start();
 }
 function stepTrans(dt) {
@@ -263,7 +313,7 @@ function drawHud(c) {
 /* La guirlande d'étoiles, en haut de la forêt et de la cabane : une étoile par jeu réussi. */
 function drawGarland(c) {
   const v = view, n = STARS.length, y = v.safe.t + v.bar * .5;
-  const L = v.safe.l + v.bar * (PARENT[G.name] ? 1 : canSpeak() ? 1.9 : 1), Rr = v.W - v.safe.r - v.bar, cx = (L + Rr) / 2;
+  const L = v.safe.l + v.bar, Rr = v.W - v.safe.r - v.bar, cx = (L + Rr) / 2;
   const step = Math.min(v.bar * .62, (Rr - L) / (n + .6)), x0 = cx - step * (n - 1) / 2, R = step * .36, top = y - step * .5;
   const hang = i => { const k = (i - (n - 1) / 2) / (n / 2); return top + step * .42 * (1 - k * k); };   // la ficelle pend un peu au milieu
   c.beginPath(); c.moveTo(x0 - step * .7, top); c.quadraticCurveTo(cx, top + step * .84, x0 + step * (n - .3), top); c.lineWidth = 2.6; c.strokeStyle = INK; c.lineCap = 'round'; c.stroke();
@@ -283,7 +333,7 @@ function drawGarland(c) {
 }
 /* La main qui montre où toucher : elle vient quand on n'a rien touché depuis un moment, ou quand on demande à Noisette. */
 function drawHint(c) {
-  if (G.trans || G.prize || !G.scene.hint) return;
+  if (G.trans || G.prize || G.ask || !G.scene.hint) return;
   const wait = G.scene.patience || 5; if (G.idle < wait) return;
   const h = G.scene.hint(); if (!h) return;
   const k = CALM ? 1 : Math.abs(Math.sin(G.t * 3.2)), s = view.U / 15;
@@ -311,7 +361,7 @@ function render() {
   const c = ctx, v = view; c.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); c.globalAlpha = 1;
   G.scene.draw(c);
   if (!G.prize) drawHud(c);
-  drawHint(c); drawFocus(c);
+  drawHint(c); if (G.ask) drawAsk(c); drawFocus(c);
   if (G.prize) drawPrize(c);
   drawParts(c);
   if (G.trans) drawTrans(c);

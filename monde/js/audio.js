@@ -38,6 +38,9 @@ function bell(f, vol, dur, delay) {
 const PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];
 const sfx = {
   tap: () => tone(620, 780, .05, 'sine', .1),
+  boing: () => { tone(260, 880, .2, 'sine', .2); tone(880, 520, .16, 'sine', .1, .2); },                  // une voiture décolle du tremplin
+  brush: () => noise(.09, 3200, 1700, .09, 'bandpass'),                                                    // la brosse à dents qui frotte
+  splash: () => { noise(.4, 1600, 400, .16, 'lowpass'); bell(1318.51, .08, .4, .12); },                    // on rince
   pop: n => { const f = PENTA[(n || 0) % PENTA.length]; tone(f * .5, f, .09, 'sine', .2); bell(f, .13, .5, .07); },
   poof: () => { noise(.28, 900, 220, .2, 'lowpass'); tone(260, 120, .16, 'sine', .12); },
   jingle: () => { for (let i = 0; i < 4; i++) { bell(2093, .05, .22, i * .11); bell(2637, .04, .2, i * .11 + .03); } },
