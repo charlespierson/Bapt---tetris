@@ -51,14 +51,21 @@ async function attendre(quoi, code, s, suivi) {
   photo('echec'); throw new Error(`${quoi} : rien après ${s} s`);
 }
 const verifier = (quoi, vrai) => { if (!vrai) { photo('echec'); throw new Error('échec : ' + quoi); } dire('✓', quoi); };
-// (l'image « Rapide » : le téléphone virtuel dessine sans carte graphique)
-const VU = `localStorage.setItem('mb-gfx', '"fast"'), typeof MAJ === 'undefined' ? 'page en route' : { v: MAJ.v, etat: MAJ.state, k: Math.round(MAJ.k * 100), rideau: WAIT.on, maj: WAIT.maj, texte: document.getElementById('w-maj').textContent, n: WAIT.n }`;
+// Le téléphone virtuel n'a pas de carte graphique : la 3D l'étoufferait. On la coupe, le reste du jeu tourne normalement.
+const VU = `typeof renderer !== 'undefined' && renderer && (renderer.render = () => {}), typeof MAJ === 'undefined' ? 'page en route' : { v: MAJ.v, etat: MAJ.state, k: Math.round(MAJ.k * 100), rideau: WAIT.on, maj: WAIT.maj, texte: document.getElementById('w-maj').textContent, n: WAIT.n }`;
 const pret = v => `typeof MAJ !== 'undefined' && MAJ.v === ${v} && !WAIT.on`;
 
 try {
   adb('install', '-r', apk); adb('logcat', '-c');
+  dire('0. premier lancement sans réseau, pour choisir l\'image « Rapide »');
+  reseau(false); lancer(); await attendre('réglage choisi', `typeof MAJ !== 'undefined' && MAJ.v === 1 && (localStorage.setItem('mb-gfx', '"fast"'), true)`, 300); await pause(6000); fermer(); reseau(true); await pause(8000);
+
   dire('1. la vieille appli se met à jour au lancement');
-  lancer(); await attendre('le jeu tourne avec la version ' + N, `typeof MAJ !== 'undefined' && MAJ.v === ${N}`, 600, VU); photo('1-nouvelle');
+  lancer();
+  // sur un appareil lent, l'accueil peut s'afficher avant la réponse de GitHub : une plaque propose alors de relancer
+  const comment = await attendre('mise à jour téléchargée', `typeof MAJ !== 'undefined' && (MAJ.v === ${N} ? 'toute seule' : MAJ.state === 'prete' && !WAIT.on && !document.getElementById('maj-go').hidden && 'plaque')`, 600, VU); dire('  ', comment); photo('1-nouvelle');
+  if (comment === 'plaque') await page(`document.getElementById('maj-go').click()`);
+  await attendre('le jeu tourne avec la version ' + N, `typeof MAJ !== 'undefined' && MAJ.v === ${N}`, 300, VU);
   await attendre('le rideau est levé', pret(N), 600, VU); photo('2-accueil');
   for (const f of [...VIEUX, 'index.html', 'assets/attente/roue.webp']) {
     const lu = await page(`fetch('${f}').then(r => r.arrayBuffer()).then(b => crypto.subtle.digest('SHA-256', b)).then(h => [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''))`);

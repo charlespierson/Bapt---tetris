@@ -28,7 +28,7 @@ async function majCheck(asked) {
   M.at = Date.now(); say('cherche');
   try {
     const r = await M.P.verifier({ force: !!asked }); if (!r.nouvelle) return say(asked ? 'ok' : ''); if (r.appli) return say('appli');
-    M.k = M.mo = 0; if (M.free) { clearInterval(M.late); majCurtain(true); } say('charge');
+    M.k = M.mo = 0; if (!WAIT.on) majFree(); if (M.free) { clearInterval(M.late); majCurtain(true); } say('charge');
     M.mo = (await M.P.preparer()).octets / 1048576; majPaint(); await M.P.telecharger(); M.k = 1; say('prete'); if (WAIT.on && !M.up && !M.skip) { await M.P.appliquer(); setTimeout(majFree, 8000); }      // au lancement : la page se recharge, la suite se passe dans la nouvelle version. Sinon, une plaque le propose à l'accueil
   } catch (e) { say(asked || M.state === 'prete' ? 'rate' : ''); majFree(); }
 }
