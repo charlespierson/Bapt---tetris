@@ -2,7 +2,7 @@
 /* L'écran d'attente : pendant que le jeu se prépare, une voiture file sur le chemin, saute par-dessus un pigeon… qui revient se venger.
    Tout le dessin est dans la page (#wait, voir index.html) : des images légères déplacées par la carte graphique, qui continuent de bouger même quand le téléphone est occupé à lire les fichiers du jeu.
    Ce fichier est lu en premier. Il compte les fichiers en route (hold), prépare d'avance tout ce qui se dessinera en course (warm…), puis lève le rideau. */
-const WAIT = { on: true, n: 0, all: 0, step: 0, at: performance.now(), seen: 0, todo: null, least: 1300, cap: 25000, bar: 0, late: 0, el: document.getElementById('wait') };
+const WAIT = { on: true, n: 0, all: 0, step: 0, at: performance.now(), seen: 0, todo: null, least: 1300, cap: 25000, bar: 0, late: 0, maj: false, lang: 'fr', el: document.getElementById('wait') };
 const WAIT_TXT = {
   fr: ['On gonfle les pneus', 'On négocie avec les pigeons', 'On cherche les piles de la télécommande', 'On recolle les ailerons', 'On ratisse le gravier', 'On remplit les flaques', 'On cache les raccourcis', 'On fait briller les carrosseries', 'On essuie le pare-brise', 'On compte les roues : une, deux, trois…'],
   en: ['Pumping up the tyres', 'Negotiating with the pigeons', 'Looking for the remote\'s batteries', 'Gluing the wings back on', 'Raking the gravel', 'Filling the puddles', 'Hiding the shortcuts', 'Polishing the bodywork', 'Wiping the windscreen', 'Counting the wheels: one, two, three…'],
@@ -11,7 +11,7 @@ const WAIT_TXT = {
 function hold() { WAIT.n++; WAIT.all++; let off = false; return () => { if (!off) { off = true; WAIT.n--; } }; }
 /* Une voiture au hasard, cinq phrases au hasard. */
 function waitDress() {
-  const e = WAIT.el; if (!e) return; let l = 'fr'; try { l = localStorage.getItem('mb-lang') || (/^fr/i.test(navigator.language || 'fr') ? 'fr' : 'en'); } catch (q) {}
+  const e = WAIT.el; if (!e) return; let l = 'fr'; try { l = localStorage.getItem('mb-lang') || (/^fr/i.test(navigator.language || 'fr') ? 'fr' : 'en'); } catch (q) {} WAIT.lang = l in WAIT_TXT ? l : 'en';
   const cars = ['buggy', 'dragon', 'requin', 'fusee'].filter(c => c !== WAIT.car), c = WAIT.car = cars[Math.floor(Math.random() * cars.length)], P = (WAIT_TXT[l] || WAIT_TXT.en).slice();
   e.dataset.car = c; e.querySelector('.w-body img').src = 'assets/attente/' + c + '.webp'; for (const s of e.querySelectorAll('.w-say span')) s.textContent = P.splice(Math.floor(Math.random() * P.length), 1)[0];
 }
@@ -24,7 +24,7 @@ function waitShow(r, cap) {
   e.classList.toggle('mini', !!r); if (r) menu.parentNode.insertBefore(e, menu);      // en petit : au-dessus du décor, sous le menu
   waitPlace(r); waitBar(0); void e.offsetWidth; e.hidden = false;
 }
-function waitBar(k) { const W = WAIT; W.bar = Math.max(W.bar, k); if (W.el) W.el.querySelector('.w-bar i').style.transform = `scaleX(${(.04 + .96 * W.bar).toFixed(3)})`; }
+function waitBar(k, maj) { const W = WAIT; if (W.maj && !maj) return; W.bar = maj ? k : Math.max(W.bar, k); if (W.el) W.el.querySelector('.w-bar i').style.transform = `scaleX(${(.04 + .96 * W.bar).toFixed(3)})`; }
 /* Tout est prêt : la voiture démarre en trombe et le rideau se lève. */
 function waitEnd() { const W = WAIT, e = W.el; W.on = false; W.step = 0; W.todo = null; waitBar(1); if (!e) return; e.classList.add('out'); W.end = setTimeout(() => { e.hidden = true; }, 750); }
 /* Passe au circuit i, puis fait la suite. S'il faut le construire, l'animation s'affiche d'abord, dans le rectangle r ou sur tout l'écran.
@@ -36,7 +36,7 @@ function waitFrame() {
   if (W.el && (menu.hidden || $('prep').hidden) && W.el.classList.contains('mini')) { W.el.classList.remove('mini'); waitPlace(null); }      // le menu est parti : l'animation prend tout l'écran
   if (W.step === 0) {
     if (W.todo) { if (++W.seen < 3) return false; const f = W.todo; W.todo = null; try { f(); } catch (e) { console.error(e); } return false; }      // d'abord montrer l'animation, ensuite seulement le gros travail
-    if (W.n > 0 && t < W.cap) { W.all = Math.max(W.all, W.n); waitBar(.45 + .35 * (1 - W.n / W.all)); return false; } W.step = 1; warmScene(); W.jobs = WARM.q.length || 1; return false;
+    if (W.n > 0 && (W.maj || t < W.cap)) { W.all = Math.max(W.all, W.n); waitBar(.45 + .35 * (1 - W.n / W.all)); return false; } W.step = 1; warmScene(); W.jobs = WARM.q.length || 1; return false;
   }
   if (W.step === 1) { if (WARM.q.length && t < W.cap * 1.4) { warmStep(22); waitBar(.8 + .18 * (1 - WARM.q.length / W.jobs)); return false; } W.step = 2; W.seen = 0; }
   if (++W.seen > 4 && t > W.least) waitEnd(); return true;

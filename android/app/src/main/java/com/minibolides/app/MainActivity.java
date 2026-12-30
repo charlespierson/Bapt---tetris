@@ -8,11 +8,19 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.ServerPath;
 
 public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Mises à jour du jeu : si une version plus récente que celle de l'APK a été téléchargée, c'est elle qui démarre.
+        registerPlugin(MajPlugin.class);
+        String jeu = MajPlugin.choisir(this);
+        if (jeu != null) {
+            bridgeBuilder.setServerPath(new ServerPath(ServerPath.PathType.BASE_PATH, jeu));
+        }
+
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
