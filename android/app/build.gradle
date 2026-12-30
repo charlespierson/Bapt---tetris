@@ -42,6 +42,36 @@ android {
         debug {
             signingConfig = signingConfigs.debug
         }
+        // Deuxième jeu emballé dans la même coquille : « Tissou la petite araignée ».
+        // C'est un type de construction à part, copié sur « debug », pour que « assembleDebug »
+        // continue de produire exactement le même APK Mini Bolides. Il s'installe à côté de lui
+        // (identifiant com.minibolides.app.tissou) ; son nom, ses couleurs, son icône et ses
+        // réglages Capacitor sont dans src/tissou/. Avant « assembleTissou », www/ doit contenir
+        // le jeu Tissou : npm run sync:android:tissou.
+        tissou {
+            initWith(buildTypes.debug)
+            applicationIdSuffix = '.tissou'
+            matchingFallbacks = ['debug']
+        }
+        // Troisième jeu, sur le même principe : « Le Pays de Guimauve » (com.minibolides.app.guimauve),
+        // réglé dans src/guimauve/. Ce dossier contient en plus un petit module natif, « Voix », qui fait
+        // parler le jeu avec la synthèse vocale d'Android (la vue web n'en a pas) : son code Java, sa
+        // déclaration (assets/capacitor.plugins.json) et l'autorisation de voir le moteur vocal
+        // (AndroidManifest.xml) ne sont compilés que pour ce type de construction.
+        // Avant « assembleGuimauve » : npm run sync:android:guimauve.
+        guimauve {
+            initWith(buildTypes.debug)
+            applicationIdSuffix = '.guimauve'
+            matchingFallbacks = ['debug']
+        }
+        // Quatrième jeu : « Mon Petit Monde » (com.minibolides.app.monde), réglé dans src/monde/, qui contient
+        // lui aussi le module natif « Voix » (le même que celui de Guimauve : un type de construction ne compile
+        // que son propre dossier, d'où la copie). Avant « assembleMonde » : npm run sync:android:monde.
+        monde {
+            initWith(buildTypes.debug)
+            applicationIdSuffix = '.monde'
+            matchingFallbacks = ['debug']
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

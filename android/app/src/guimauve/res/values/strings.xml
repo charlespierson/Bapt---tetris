@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- Application « Le Pays de Guimauve » : remplace les textes de Mini Bolides (src/main). -->
+    <string name="app_name">Guimauve</string>
+    <string name="title_activity_main">Le Pays de Guimauve</string>
+    <string name="package_name">com.minibolides.app.guimauve</string>
+    <string name="custom_url_scheme">com.minibolides.app.guimauve</string>
+</resources>

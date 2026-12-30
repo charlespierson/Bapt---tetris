@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tissou la petite araignée</title>
+<meta name="claude:search" content="Tissou la petite araignée est un jeu de plateforme pour les tout-petits, à partir de 4 ans. On fait marcher et sauter une petite araignée violette au foulard jaune pour attraper des pièces d'or, des champignons magiques, des fleurs et des gros cacas, on lance sa toile sur les petits grognons, puis on saute tout en haut de l'escabeau. Trois mondes dessinés en papier découpé : le jardin, la forêt et les toits. Se joue au doigt avec de gros boutons ou au clavier, avec une voix qui dit les consignes.">
+<style>
+/* Polices embarquées (voir fonts/LISEZMOI.txt) : le jeu s'affiche pareil sans réseau, dans l'appli Android comme sur le web. */
+@font-face{font-family:"Baloo 2";font-style:normal;font-weight:400 800;font-display:swap;src:url(fonts/baloo2-latin.woff2) format("woff2")}
+@font-face{font-family:"Nunito";font-style:normal;font-weight:200 1000;font-display:swap;src:url(fonts/nunito-latin.woff2) format("woff2")}
+:root{
+  /* Papier découpé : aplats vifs, gros contours encre prune, ombres dures décalées. Le jeu occupe tout l'écran, les écrans se posent dessus comme des gommettes. */
+  --ink:#2b1b3d; --paper:#fffdf5; --sun:#ffc934; --hero:#8a4be8; --berry:#ff4d6d; --leaf:#b9f27c; --sky:#63c5ff;
+  --display:"Baloo 2","Trebuchet MS",system-ui,sans-serif;
+  --body:"Nunito",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --pb:clamp(66px,17vmin,112px);
+  color-scheme:light;
+}
+html,body{height:100%;margin:0}
+[hidden]{display:none!important}
+body{background:var(--sky);color:var(--ink);font-family:var(--body);font-weight:600;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+#probe{position:fixed;inset:0;visibility:hidden;pointer-events:none;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+
+/* gommettes : tout ce qui se touche a le même contour et la même ombre dure */
+.sticker{border:4px solid var(--ink);border-radius:22px;background:var(--paper);box-shadow:0 6px 0 var(--ink)}
+button.sticker{transition:transform .06s,box-shadow .06s}
+button.sticker:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
+
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;gap:clamp(8px,2.4vh,22px);box-sizing:border-box;overflow-y:auto;touch-action:pan-y;
+  padding:max(14px,env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) max(14px,env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px))}
+
+/* accueil */
+.masthead{display:flex;flex-direction:column;align-items:flex-start;gap:0}
+.logo{position:relative;margin:0;font:800 clamp(52px,14vmin,128px)/.86 var(--display);letter-spacing:.005em;color:var(--sun);transform:rotate(-4deg);transform-origin:left center;z-index:0}
+.logo::before{content:attr(data-text);position:absolute;inset:0;z-index:-1;color:var(--ink);-webkit-text-stroke:.24em var(--ink);text-shadow:0 .09em 0 var(--ink)}
+.tagline{margin:clamp(8px,1.6vmin,16px) 0 0 4px;padding:3px 14px;border-radius:999px;background:var(--ink);color:var(--paper);font:800 clamp(14px,2.6vmin,22px)/1.3 var(--display);transform:rotate(-2deg)}
+.worlds{display:flex;justify-content:center;align-items:stretch;gap:clamp(10px,2.4vw,26px);margin-block:auto}
+.world{position:relative;flex:0 1 clamp(150px,25vw,330px);min-width:0;padding:0;overflow:hidden;display:flex;flex-direction:column;background:var(--sun)}
+.world canvas{display:block;width:100%;aspect-ratio:16/10;border-bottom:4px solid var(--ink)}
+.wname{display:block;padding:4px 6px 6px;text-align:center;font:800 clamp(15px,3vmin,26px)/1.1 var(--display)}
+.wnum{position:absolute;top:7px;left:7px;min-width:1.5em;padding:0 .2em;box-sizing:border-box;text-align:center;border:3px solid var(--ink);border-radius:999px;background:var(--paper);font:800 clamp(15px,3vmin,24px)/1.4 var(--display)}
+.wstar{position:absolute;top:1px;right:8px;font-size:clamp(26px,5.4vmin,44px);line-height:1.1;color:var(--sun);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill}
+.foot{display:flex;flex-direction:column;align-items:center;gap:8px}
+.how{margin:0;max-width:62ch;padding:7px 16px;text-align:center;text-wrap:balance;font-size:clamp(13px,2.3vmin,17px);line-height:1.35;border-width:3px;border-radius:16px;box-shadow:0 4px 0 var(--ink)}
+.options{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 10px}
+.chip{min-height:40px;padding:2px 16px 2px 12px;border-width:3px;border-radius:999px;box-shadow:0 4px 0 var(--ink);font:800 15px/1 var(--display);display:inline-flex;align-items:center;gap:8px}
+.chip::before{content:"";width:14px;height:14px;border-radius:50%;border:3px solid var(--ink);background:var(--paper)}
+.chip[aria-pressed="true"]{background:var(--leaf)}
+.chip[aria-pressed="true"]::before{background:var(--ink)}
+.keys{margin:0;font-size:13px;padding:2px 12px;border-radius:999px;background:rgba(255,253,245,.82)}
+@media (pointer:coarse){ .keys{display:none} }
+@media (max-height:430px){ .how{display:none} .screen{gap:6px} }
+
+/* en jeu : bouton pause et gros boutons tactiles */
+#topbar{position:fixed;top:max(8px,env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px))}
+#btn-pause{width:48px;height:48px;padding:0;border-width:3px;border-radius:16px;box-shadow:0 4px 0 var(--ink);display:grid;place-items:center}
+#btn-pause svg{width:22px;height:22px}
+#pad{position:fixed;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;
+  padding:0 max(14px,env(safe-area-inset-right,0px)) max(14px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
+.pgroup{display:flex;align-items:flex-end;gap:clamp(10px,2.6vmin,20px);pointer-events:auto;touch-action:none}
+.pb{width:var(--pb);height:var(--pb);padding:0;border:4px solid var(--ink);border-radius:50%;background:rgba(255,253,245,.9);box-shadow:0 6px 0 var(--ink);display:grid;place-items:center;touch-action:none}
+.pb svg{width:52%;height:52%;pointer-events:none}
+.pb.down{transform:translateY(4px);box-shadow:0 2px 0 var(--ink);filter:brightness(.92)}
+.pb-jump{background:var(--sun);width:calc(var(--pb)*1.14);height:calc(var(--pb)*1.14)}
+.pb-web{background:#d9c4ff;width:calc(var(--pb)*.9);height:calc(var(--pb)*.9);margin-bottom:calc(var(--pb)*.5)}
+
+/* pause et bravo */
+.veil{align-items:center;justify-content:center;background:rgba(43,27,61,.38)}
+.card{display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px 24px 22px;width:min(100%,430px);box-sizing:border-box;text-align:center}
+.card h2{margin:0;font:800 clamp(40px,9vmin,68px)/1 var(--display);color:var(--hero)}
+.card p{margin:0;font-size:17px;line-height:1.35;text-wrap:balance}
+.stars{display:flex;gap:6px;font-size:clamp(40px,9vmin,60px);line-height:1;color:var(--sun);-webkit-text-stroke:4px var(--ink);paint-order:stroke fill}
+.stars span{animation:pop .5s both cubic-bezier(.3,1.6,.5,1)} .stars span:nth-child(2){animation-delay:.18s;transform-origin:center;font-size:1.25em} .stars span:nth-child(3){animation-delay:.36s}
+@keyframes pop{from{transform:scale(0) rotate(-40deg)}to{transform:none}}
+.btns{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 14px}
+.btn{min-height:56px;padding:4px 22px;background:var(--sun);font:800 22px/1 var(--display);border-radius:18px}
+.btn.quiet{background:var(--paper)}
+/* le panneau « Bravo » se range sur le côté (ou en bas, en portrait) pour laisser voir Tissou qui danse sur l'escabeau */
+#win{align-items:flex-start;justify-content:center}
+#win .card{width:min(100%,400px);max-width:52vw}
+@media (orientation:portrait){ #win{align-items:center;justify-content:flex-end} #win .card{max-width:none;gap:10px;padding-block:12px 18px} }
+@media (prefers-reduced-motion:reduce){ .stars span{animation:none} button.sticker{transition:none} }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Le jeu : Tissou dans son monde"></canvas>
+<div id="probe"></div>
+
+<main id="menu" class="screen">
+  <header class="masthead">
+    <h1 class="logo" data-text="Tissou">Tissou</h1>
+    <p class="tagline">la petite araignée qui cherche partout</p>
+  </header>
+  <div class="worlds" id="worlds" role="group" aria-label="Choisir un monde"></div>
+  <div class="foot">
+    <p class="how sticker">Attrape les pièces d'or, les champignons magiques, les fleurs et les gros cacas. Ensuite, saute tout en haut de l'escabeau&nbsp;!</p>
+    <div class="options">
+      <button type="button" class="chip sticker" id="opt-sound" data-opt="sound" aria-pressed="true">Sons</button>
+      <button type="button" class="chip sticker" id="opt-music" data-opt="music" aria-pressed="true">Musique</button>
+      <button type="button" class="chip sticker" id="opt-voice" data-opt="voice" aria-pressed="true">Voix</button>
+      <p class="keys">Au clavier : flèches pour marcher, Espace pour sauter, X pour lancer la toile.</p>
+    </div>
+  </div>
+</main>
+
+<div id="topbar" hidden>
+  <button type="button" id="btn-pause" class="sticker" aria-label="Pause">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="6" height="18" rx="2" fill="#2b1b3d"/><rect x="14" y="3" width="6" height="18" rx="2" fill="#2b1b3d"/></svg>
+  </button>
+</div>
+
+<div id="pad" hidden>
+  <div class="pgroup">
+    <button type="button" class="pb" data-key="left" aria-label="Aller à gauche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3 5 12l11 9z" fill="#2b1b3d" stroke="#2b1b3d" stroke-width="3" stroke-linejoin="round"/></svg></button>
+    <button type="button" class="pb" data-key="right" aria-label="Aller à droite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 11 9-11 9z" fill="#2b1b3d" stroke="#2b1b3d" stroke-width="3" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div class="pgroup">
+    <button type="button" class="pb pb-web" data-key="web" aria-label="Lancer la toile"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2b1b3d" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M2 12h20M5 5l14 14M19 5 5 19"/><path d="M12 6.5 15.9 8.1 17.5 12 15.9 15.9 12 17.5 8.1 15.9 6.5 12 8.1 8.1z"/><path d="M12 10 13.4 10.6 14 12 13.4 13.4 12 14 10.6 13.4 10 12 10.6 10.6z"/></svg></button>
+    <button type="button" class="pb pb-jump" data-key="jump" aria-label="Sauter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 14h5.5v7h7v-7H21z" fill="#2b1b3d" stroke="#2b1b3d" stroke-width="2.5" stroke-linejoin="round"/></svg></button>
+  </div>
+</div>
+
+<div id="pause" class="screen veil" hidden>
+  <div class="card sticker">
+    <h2>Pause</h2>
+    <div class="btns">
+      <button type="button" class="btn sticker" id="pause-go">Continuer</button>
+      <button type="button" class="btn sticker quiet" id="pause-again">Recommencer</button>
+      <button type="button" class="btn sticker quiet" id="pause-menu">Les mondes</button>
+    </div>
+    <div class="options">
+      <button type="button" class="chip sticker" data-opt="sound" aria-pressed="true">Sons</button>
+      <button type="button" class="chip sticker" data-opt="music" aria-pressed="true">Musique</button>
+      <button type="button" class="chip sticker" data-opt="voice" aria-pressed="true">Voix</button>
+    </div>
+  </div>
+</div>
+
+<div id="win" class="screen" hidden>
+  <div class="card sticker">
+    <div class="stars" aria-hidden="true"><span>★</span><span>★</span><span>★</span></div>
+    <h2>Bravo&nbsp;!</h2>
+    <p id="win-text">Tissou a tout trouvé et grimpé en haut de l'escabeau&nbsp;!</p>
+    <div class="btns">
+      <button type="button" class="btn sticker quiet" id="win-again">Rejouer</button>
+      <button type="button" class="btn sticker" id="win-next">Monde suivant</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/audio.js"></script>
+<script src="js/art.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

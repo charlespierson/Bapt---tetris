@@ -1,0 +1,10 @@
+Polices embarquées avec le jeu, pour qu'il s'affiche pareil sans réseau.
+Fichiers repris tels quels de Google Fonts (sous-ensemble « latin », graisse variable).
+
+baloo2-latin.woff2 — Baloo 2
+  Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)
+  Licence : SIL Open Font License, version 1.1 — https://scripts.sil.org/OFL
+
+nunito-latin.woff2 — Nunito
+  Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+  Licence : SIL Open Font License, version 1.1 — https://scripts.sil.org/OFL

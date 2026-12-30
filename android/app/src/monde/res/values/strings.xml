@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- Application « Mon Petit Monde » : remplace les textes de Mini Bolides (src/main). -->
+    <string name="app_name">Mon Petit Monde</string>
+    <string name="title_activity_main">Mon Petit Monde</string>
+    <string name="package_name">com.minibolides.app.monde</string>
+    <string name="custom_url_scheme">com.minibolides.app.monde</string>
+</resources>

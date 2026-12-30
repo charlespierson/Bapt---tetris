@@ -1,0 +1,12 @@
+{
+	"appId": "com.minibolides.app.tissou",
+	"appName": "Tissou",
+	"webDir": "www",
+	"backgroundColor": "#63c5ff",
+	"plugins": {
+		"SystemBars": {
+			"hidden": true,
+			"initialViewportFitValueHint": "cover"
+		}
+	}
+}

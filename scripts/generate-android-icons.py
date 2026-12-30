@@ -4,6 +4,10 @@
 À lancer depuis la racine du dépôt :  python3 -I scripts/generate-android-icons.py
 (nécessite Pillow). À relancer chaque fois que resources/icon.png change.
 
+Pour l'icône de Tissou (image déjà centrée, donc sans décalage) :
+  python3 -I scripts/generate-android-icons.py --source resources/tissou-icon.png \
+      --res android/app/src/tissou/res --shift-down 0
+
 Icône adaptative (Android 8+) : le lanceur n'affiche que les 72 dp centraux d'un
 calque de 108 dp, découpés par un masque (rond, « squircle »…). L'image d'origine
 est cadrée serré : posée telle quelle, le buggy serait rogné. On la réduit donc
@@ -11,6 +15,7 @@ pour qu'il tienne en entier dans le cercle visible, et on remplit le reste du
 calque avec un prolongement flou de l'image elle-même (ses bords étirés puis
 floutés), ce qui évite à la fois le rognage et un cadre uni autour de l'image.
 """
+import argparse
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -86,6 +91,14 @@ def save_masked(image: Image.Image, size: int, radius_ratio: float, path: Path) 
 
 
 def main() -> None:
+    global SOURCE, RES, SHIFT_DOWN_DP
+    parser = argparse.ArgumentParser(description="Icônes du lanceur Android à partir d'une image carrée.")
+    parser.add_argument("--source", type=Path, default=SOURCE, help="image carrée d'origine")
+    parser.add_argument("--res", type=Path, default=RES, help="dossier res/ où écrire les mipmap-*")
+    parser.add_argument("--shift-down", type=float, default=SHIFT_DOWN_DP, help="décalage vers le bas, en dp")
+    args = parser.parse_args()
+    SOURCE, RES, SHIFT_DOWN_DP = args.source.resolve(), args.res.resolve(), args.shift_down
+
     picture = Image.open(SOURCE).convert("RGB")
     if picture.width != picture.height:
         raise SystemExit(f"{SOURCE} doit être carrée")

@@ -1,0 +1,6 @@
+[
+	{
+		"pkg": "voix",
+		"classpath": "com.minibolides.app.voix.VoixPlugin"
+	}
+]

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Vert tendre de la clairière : fond de la fenêtre, de l'écran de démarrage et secours de l'icône. -->
+    <color name="game_background">#9FE3C4</color>
+    <color name="ic_launcher_background">#9FE3C4</color>
+</resources>
