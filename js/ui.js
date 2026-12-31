@@ -493,7 +493,7 @@ function loadRelief(url, key, then) { const im = new Image(); im.onload = () => 
 function loadTheme(i) {
   if (themeAsked[i]) return; themeAsked[i] = true; const tr = TRACKS[i], apply = () => { if (tr === track) refreshTextures(tr); };
   const run = tr.def.deco === 'park' ? 'chips' : 'gravel'; if (!IMG.run[run]) { const im = new Image(), free = im.onerror = hold(); im.onload = () => loadRelief('assets/run/' + run + '_n.jpg', 'run' + run, () => { free(); IMG.run[run] = im; if (track.def.deco === 'park' ? run === 'chips' : run === 'gravel') refreshTextures(track); }); im.src = 'assets/run/' + run + '.jpg'; }
-  for (const [kind, file] of [['ground', 'ground.jpg'], ['road', 'road.jpg'], ['sky', 'sky.jpg'], ['env', 'env.jpg'], ['props', i === 6 ? '../t4/props.webp' : 'props.webp']].concat((tr.def.extra || []).map(k => [k, k + '.jpg']))) loadImg(kind, i, file, apply);
+  for (const [kind, file] of [['ground', 'ground.jpg'], ['road', 'road.jpg'], ['sky', 'sky.jpg'], ['env', 'env.jpg'], ['props', 'props.webp']].concat((tr.def.extra || []).map(k => [k, k + '.jpg']))) loadImg(kind, i, file, apply);
 }
 function loadImages() {
   loadTheme(trackIdx); loadImg('wood', 4, 'wood.jpg', () => refreshTextures(track)); loadImg('road', 3, 'road.jpg', () => refreshTextures(track));

@@ -40,3 +40,8 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 - Écran d'attente (`attente/moonwalk.webp`, `attente/moonwalk-haut.webp`) : ombre d'un danseur fictif. Modèle 3D généré par IA pour ce jeu (Higgsfield), chapeau, pas de danse et trait de crayon calculés par `scripts/moonwalk`.
 - Ciel couvert (`meteo/ciel.webp`) : moitié haute du ciel « overcast_soil_puresky » de Poly Haven (polyhaven.com), licence CC0, réduite et compressée.
 - Police Kanit (`fonts/`, et les quatre lettres en relief de `js/ko.js`) : licence SIL Open Font License 1.1, texte dans `fonts/OFL.txt`.
+
+# Bords de piste et passages en forêt
+
+- Arbres, plantes et objets au bord des circuits (`t*/props.webp`), arbres et sous-bois des passages en forêt (`mat/foret.webp`), plafond de feuilles (`mat/feuilles.webp`) : images générées par IA pour ce jeu (Higgsfield), puis détourées et assemblées en planches. Aucune marque ni lieu réel.
+- Tapis de feuilles mortes (`mat/sousbois.jpg`) : forest_leaves_03, bibliothèque Poly Haven (polyhaven.com), licence CC0.

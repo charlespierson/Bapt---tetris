@@ -9,7 +9,7 @@ function casseReady(then) {
 }
 function buildCasse(tr) {
   CAS.g = CAS.dog = CAS.hung = null; if (tr.def.deco !== 'casse') return; const g = CAS.g = new THREE.Group(); worldGroup.add(g); casseFence(g); casseOil(tr, g);
-  const P = cassePlan(tr); casseTyres(tr, g, P); if (tr.LY.dog) dogYard(tr, g); casseReady(() => { if (CAS.g !== g) return; casseWrecks(g, P); casseCrane(g, P); if (tr.LY.dog) dogBody(tr, g); });
+  const P = cassePlan(tr); CAS.taken = P.taken; casseTyres(tr, g, P); if (tr.LY.dog) dogYard(tr, g); casseReady(() => { if (CAS.g !== g) return; casseWrecks(g, P); casseCrane(g, P); if (tr.LY.dog) dogBody(tr, g); });
 }
 
 /* ---------- où poser les épaves ---------- */

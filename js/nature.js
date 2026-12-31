@@ -38,6 +38,7 @@ function castSilhouettes(L) {
 /* ---------- herbe en volume ---------- */
 /* Un point du terrain où rien ne gêne : hors de la piste, des raccourcis, de la rue, de l'eau et du bac à sable. */
 function openGround(tr, x, z, r) {
+  if (tr.wood && tr.wood.kind === 'foret' && inWoods(tr, x, z)) return false;      // le sous-bois a ses propres plantes
   if (x < -300 || z < -300 || x > WW + 300 || z > WH + 300 || nearStreet(tr, x, r * 2, z) || trackHit(tr, x, z).m < r + (tr.def.deco === 'park' ? 0 : talusAt(tr, HIT.mi)) || flyGap(tr, x, z) < r || (tr.tide && z > tr.tide.high - 130)) return false; const S = tr.def.deco === 'park' && tr.LY.sandbox;
   if (S && x > S.x0 - 40 && x < S.x1 + 40 && z > S.z0 - 40 && z < S.z1 + 40) return false; for (const c of tr.cuts) for (let j = 0; j < c.M; j += 2) if (Math.abs(c.sx[j] - x) < c.half + r && Math.abs(c.sz[j] - z) < c.half + r) return false; return true;
 }

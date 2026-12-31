@@ -181,7 +181,7 @@ function syncLamps() {
 /* À chaque image : où sont les voitures qui roulent dans un tuyau, et combien de jour elles reçoivent. */
 function syncPipes(tr, dt) {
   let n = 0; for (const c of cars) {
-    const v = c.vis; c.shade = c.y < 380 || c.tube ? darkAt(tr, c.x, c.z, c.y) : 1; if (v && v.modelMat) { const s = .15 + .85 * c.shade; v.modelMat.userData.u.uShade.value = v.wheelMat.userData.u.uShade.value = s; }
+    const v = c.vis; c.shade = c.y < 380 || c.tube ? darkAt(tr, c.x, c.z, c.y) : 1; if (v && v.modelMat) { const s = (.15 + .85 * c.shade) * (c.y < 420 ? woodShade(tr, c.x, c.z) : 1); v.modelMat.userData.u.uShade.value = v.wheelMat.userData.u.uShade.value = s; }
     if (n < 4 && (tr.pipes.length || tr.caves.length)) { const lit = c.dead > 0 ? 0 : clamp((.8 - c.shade) * 2.4, 0, 1), V = PIPES.car.value[n], D = PIPES.dir.value[n]; if (c.tube && v) { _p.set(30, 19, 0).applyQuaternion(v.root.quaternion).add(v.root.position); V.set(_p.x, _p.y, _p.z, lit); D.set(1, -.07, 0).applyQuaternion(v.root.quaternion).normalize(); } else { V.set(c.x + Math.cos(c.a) * 30, c.y + 19, c.z + Math.sin(c.a) * 30, lit); D.set(Math.cos(c.a), -.07, Math.sin(c.a)).normalize(); } n++; }
   }
   for (; n < 4; n++) PIPES.car.value[n].w = 0; syncLamps(); PIPES.fog.value.set(scene.fog.near, scene.fog.far); let k = 0; if (gstate === 'race') for (const c of cars) if (c.human && c.dead <= 0) k = Math.max(k, 1 - c.shade); pipeEcho(clamp(k * 1.25 - .15, 0, 1));

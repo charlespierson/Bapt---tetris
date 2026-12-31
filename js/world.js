@@ -524,64 +524,6 @@ function makeLoopLane(L) {
   const u = -150, m = flatMesh(t, 170, 62, L.x + L.ca * u, L.z + L.sa * u, L.a, 1); m.material.transparent = true; m.material.depthWrite = false; return m;
 }
 
-/* ---------- décors peints : des panneaux qui pivotent pour toujours faire face à la caméra, dessinés en une seule fois ---------- */
-const SPRITE_VS = `uniform float uWind; attribute vec3 corner; varying vec2 vUv; varying float vH, vR;
-#include <fog_pars_vertex>
-void main() {
-  vR = fract(sin(dot(position.xz, vec2(0.0127, 0.0311))) * 4375.5); vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
-  float sway = corner.z * corner.y * (sin(uWind * 1.1 + position.x * 0.007 + position.z * 0.005) * 0.016 + sin(uWind * 2.7 + position.x * 0.03) * 0.006);      // les feuillages ondulent, les objets non
-  vec3 p = position + right * (corner.x + sway) + vec3(0.0, corner.y, 0.0);
-  vec4 mvPosition = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mvPosition; vUv = uv; vH = clamp(corner.y / (60.0 + abs(corner.x)), 0.0, 1.0);
-  #include <fog_vertex>
-}`;
-const SPRITE_FS = `uniform sampler2D map; uniform vec3 tint, uWxT; uniform vec2 uWxS; varying vec2 vUv; varying float vH, vR;
-#include <fog_pars_fragment>
-void main() {
-  vec4 c = texture2D(map, vUv); float a = clamp((c.a - 0.5) / max(fwidth(c.a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.08) discard; float l = dot(c.rgb, vec3(0.3, 0.6, 0.1));
-  // automne : chaque arbre a sa couleur ; neige : elle se pose sur ce qui est clair, donc tourné vers le ciel
-  if (uWxS.y > 0.0) c.rgb = mix(c.rgb, mix(vec3(1.34, 1.02, 0.34), vec3(1.4, 0.66, 0.3), vR) * l * 1.12, uWxS.y * smoothstep(-0.03, 0.05, c.g - max(c.r, c.b)));
-  if (uWxS.x > 0.0) c.rgb = mix(c.rgb * 0.9, vec3(0.93, 0.95, 0.99), uWxS.x * 0.92 * smoothstep(0.24, 0.52, l + 0.16 * (vH - 0.4)));
-  gl_FragColor = vec4(c.rgb * tint * uWxT * mix(0.62, 1.04, smoothstep(0.0, 0.85, vH)), a);
-  #include <fog_fragment>
-}`;
-const SWAY = { palmier: 1, pommier: .8, hortensia: 1.2, tournesol: 1.6, arbre: .8, chene: .45, pissenlit: 1.8, aigrette: 1.8, trefle: 1.5, hosta: 1.2 };
-/* Trop près de la rue pour planter un décor large de w ? */
-function nearStreet(tr, x, w, z) { const S = tr.street; return !!S && x > S.x0 - 30 - w * .5 && x < S.x1 + 30 + w * .5 && !(z > (S.end || 1e9) + 60 + w * .5); }
-function buildSprites(tr) {
-  if (tr.arena) { spriteMesh = silMesh = null; return; }      // l'arène a son public (arenes.js)
-  const yard = tr.def.deco === 'casse', art = ART[tr.index].sprites, R = seeded(991 + tr.index * 131), bag = [], pos = [], cor = [], uv = [], idx = [], spots = [], blobs = new THREE.Group(), sil = [];
-  art.forEach((s, k) => { for (let i = 0; i < s.n; i++) bag.push(k); });
-  const put = (x, z, k, sc) => {
-    const s = art[k], h = s.h * sc, w = h * s.ar, b = pos.length / 3;
-    for (const [cx, cy, u, v] of [[-w / 2, 0, s.u0, s.v0], [w / 2, 0, s.u1, s.v0], [w / 2, h, s.u1, s.v1], [-w / 2, h, s.u0, s.v1]]) { pos.push(x, 0, z); cor.push(cx, cy, SWAY[s.name] || 0); uv.push(u, v); } if (!pipeCovers(tr, x, z, h)) sil.push([x, z, w, h, s.u0, s.v0, s.u1, s.v1]);
-    idx.push(b, b + 1, b + 2, b, b + 2, b + 3); spots.push([x, z, w]);
-    const m = new THREE.Mesh(flatCircle(), lam(0)); m.scale.set(w * .42, 1, w * .2); m.position.set(x, 1.2, z); blobs.add(m);
-  };
-  if (tr.def.deco === 'park') parkSpots(tr, R, put, art); else {
-  const few = {}, sea = z => tr.tide && z > tr.tide.high - 60;
-  // à l'intérieur du terrain, à l'écart de la piste
-  for (let k = 0; k < 6000 && spots.length < 170 && !yard; k++) {      // à la casse, rien ne pousse derrière la clôture
-    const x = 40 + R() * (WW - 80), z = 40 + R() * (WH - 80), ki = bag[Math.floor(R() * bag.length)], s = art[ki], sc = .85 + R() * .4, w = s.h * sc * s.ar;
-    if (sea(z) || nearStreet(tr, x, w, z) || trackHit(tr, x, z).m < 70 + w * .5 + talusAt(tr, HIT.mi) || flyGap(tr, x, z) < 40 + w * .5 || tr.jets.some(j => Math.hypot(j.x - x, j.z - z) < 170) || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 + 40) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 280)) continue;
-    if (s.h < 140 && (few[ki] = (few[ki] || 0) + 1) > 12) continue;      // les petits objets trouvent toujours une place : on n'en garde que quelques-uns
-    put(x, z, ki, sc);
-  }
-  // une ceinture de grands décors tout autour, pour fermer l'horizon
-  const P = 2 * (WW + WH);
-  for (let k = 0; k < 130; k++) {
-    let d = (k + R() * .7) / 130 * P, off = (yard ? 560 : 150) + R() * 620, x, z;
-    if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); }
-    if (!sea(z) && !nearStreet(tr, x, 300, z)) put(x, z, R() < .55 ? 0 : bag[Math.floor(R() * bag.length)], 1.1 + R() * .8);
-  }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('corner', new THREE.Float32BufferAttribute(cor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-  const mat = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: null }, tint: { value: new THREE.Color(1, 1, 1) } }]), vertexShader: SPRITE_VS, fragmentShader: SPRITE_FS, fog: true, side: THREE.DoubleSide, alphaToCoverage: true, extensions: { derivatives: true } }); mat.uniforms.uWind = WIND; mat.uniforms.uWxT = WX.uT; mat.uniforms.uWxS = WX.uS;
-  spriteMesh = new THREE.Mesh(g, mat); spriteMesh.frustumCulled = false; spriteMesh.visible = false; spriteMesh.userData.own = true; worldGroup.add(spriteMesh); silMesh = castSilhouettes(sil); worldGroup.add(silMesh);
-  // une ombre douce au pied de chaque décor
-  const sm = new THREE.Mesh(mergeGeo(blobs), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .26, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-  sm.userData.own = true; sm.renderOrder = 2; worldGroup.add(sm);
-}
-
 /* ---------- bords de piste : gravier, vibreurs, fanions, chevrons, portiques ---------- */
 const RUNTEX = {};
 /* Matière de la bande de dégagement : gravier teinté selon le décor, copeaux de bois sur l'aire de jeux. */
@@ -646,7 +588,7 @@ function refreshTextures(tr) {
   else scene.background.set(th.sky);
   if (IMG.props[i] && !TEX.props[i]) { const t = new THREE.Texture(IMG.props[i]); t.anisotropy = maxAniso; t.needsUpdate = true; TEX.props[i] = t; }
   if (tr.arena) { AR.u.map.value = TEX.props[i] || null; if (AR.pub) AR.pub.visible = !!TEX.props[i]; }
-  if (spriteMesh) { spriteMesh.visible = !!TEX.props[i]; spriteMesh.material.uniforms.map.value = silMesh.material.uniforms.map.value = TEX.props[i] || null; silMesh.visible = spriteMesh.visible; spriteMesh.material.uniforms.tint.value.set(th.spriteTint || 0xffffff); }
+  decorTextures(tr, TEX.props[i] || null, th.spriteTint || 0xffffff);
 }
 function flatMesh(tex, len, w, x, z, a, y) { const m = new THREE.Mesh(flatPlane(), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: .85, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.scale.set(len, 1, w); m.position.set(x, y, z); m.rotation.y = -a; return m; }
 function loadTrackWorld(tr) {
@@ -736,7 +678,7 @@ function updateWorldFx(dt, time, tr) {
   tr.bumpers.forEach((b, i) => { if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - dt * 4); const v = bumperVis[i]; if (!v) return; v.ring.scale.setScalar((v.big || 1) * (1 + b.pulse * .35)); v.cap.material.emissive.setScalar(b.pulse * .9); });
   rutSend(dt);
   WIND.value = time % 900; 
-  syncPark(tr, dt); syncPipes(tr, dt); syncWx(tr, dt); syncSurprises(tr, dt); syncCasse(tr, dt); syncArena(tr, dt); syncCoins(time);
+  stepDecor(); syncPark(tr, dt); syncPipes(tr, dt); syncWx(tr, dt); syncSurprises(tr, dt); syncCasse(tr, dt); syncArena(tr, dt); syncCoins(time);
 }
 
 /* ---------- caméras : une par joueur ----------
@@ -815,5 +757,5 @@ function renderView(V, CH, gaugeFull) {
     if (dx * dx + dz * dz < 150 * 150 && V.cam.position.y - v.root.position.y < 160) { v.root.visible = false; hid.push(v.root); const H = PK.hands[v.ci]; if (H && H.visible) { H.visible = false; hid.push(H); } }   // une voiture collée à la caméra ne doit pas boucher la vue, ni la main géante qui la tient
   }
   for (const o of views) if (o !== V && o.pow && o.pow.g.visible) { o.pow.g.visible = false; hid.push(o.pow.g); }      // chacun son POWWW
-  placeFaces(V); fadeLoops(V); openPipes(V.top2); openCaves(V.top2); setGates(gaugeFull); wxView(V); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const o of hid) o.visible = true;
+  placeFaces(V); fadeLoops(V); openPipes(V.top2); openCaves(V.top2); decorView(V.top2); setGates(gaugeFull); wxView(V); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const o of hid) o.visible = true;
 }
