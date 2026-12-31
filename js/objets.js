@@ -169,7 +169,8 @@ function makeHazard(h) {
 function makePropVis(kind) {
   if (kind === 'tyre') { const g = new THREE.Group(); for (let k = 0; k < 3; k++) { const m = scanMesh('pneu', 11); m.position.set((k - 1) * 1.5, k * 10.6, (k % 2) * 1.2); m.rotation.y = k * 1.9; g.add(m); } return g; }
   if (kind === 'amphora') return cook('amphore', amphoraMesh);
-  if (kind === 'ball' && track.arena) return cook('cuir', leatherBall);
+  if (kind === 'puck') return cook('palet', puckMesh);
+  if (kind === 'ball' && track.index === ARENA_I) return cook('cuir', leatherBall);
   if (kind === 'barrel') { const g = new THREE.Group(); g.add(scanMesh('baril', 34)); return g; }
   return cook('prop' + kind, G => {
     if (kind === 'ball') { const t = canvasTex(512, 256, (c, W, H) => { const C = ['#e12b30', '#f7f6f1', '#2263dd', '#f7f6f1', '#f6b40e', '#f7f6f1']; for (let k = 0; k < 6; k++) { c.fillStyle = C[k]; c.fillRect(k * W / 6, 0, W / 6 + 1, H); c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(k * W / 6, 0, 2, H); c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(k * W / 6 + 2, 0, 2, H); } c.fillStyle = '#f7f6f1'; c.fillRect(0, 0, W, 15); c.fillRect(0, H - 15, W, 15); }); put(G, new THREE.SphereGeometry(30, 32, 20), new THREE.MeshStandardMaterial({ map: t, roughness: .2, envMapIntensity: 1.1 })); }

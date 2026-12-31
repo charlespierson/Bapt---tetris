@@ -45,3 +45,9 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 
 - Arbres, plantes et objets au bord des circuits (`t*/props.webp`), arbres et sous-bois des passages en forêt (`mat/foret.webp`), plafond de feuilles (`mat/feuilles.webp`) : images générées par IA pour ce jeu (Higgsfield), puis détourées et assemblées en planches. Aucune marque ni lieu réel.
 - Tapis de feuilles mortes (`mat/sousbois.jpg`) : forest_leaves_03, bibliothèque Poly Haven (polyhaven.com), licence CC0.
+
+# Patinoire et autotamponneuses
+
+- Glace, gradins du haut et leurs reflets (`t7/`), fête foraine de nuit, plancher d'acier, auvent rayé et leurs reflets (`t8/`) : images générées par IA pour ce jeu (Higgsfield), puis redressées, raccordées et réduites.
+- `js/gens/tampon.js` : autotamponneuse imaginaire, image puis modèle 3D générés par IA pour ce jeu (Higgsfield), allégé et repeint avec `scripts/casse/casse.mjs`. Aucune marque ni modèle réel.
+- Balustrades, vitres, sièges, charpentes, écran géant, piliers et enseignes : dessinés par `js/salles.js`.

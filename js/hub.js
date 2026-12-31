@@ -39,14 +39,14 @@ const MODE_SVG = {
   time: '<circle cx="12" cy="13.500" r="7.500"/><path d="M12 13.500V9M9.500 2.500h5M12 2.500V6M18 6.500l1.500 1.500"/>', day: '<path d="M4 5h16v16H4zM4 9.500h16M8 2.500V6M16 2.500V6"/><path d="m12 11.500 1.100 2.200 2.400.3-1.700 1.700.4 2.400-2.200-1.100-2.200 1.100.4-2.400-1.700-1.700 2.400-.3z"/>' };
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const COIN = '<span class="coin" aria-hidden="true"></span>';
-let uiMode = store('mode'), levelSet = store('level'), livesSet = store('lives'), carsSet = store('cars'), speedSet = store('speed'), wxSet = METEO[store('wx')] ? store('wx') : 'auto', trackPick = TRACK_ORDER.includes(trackIdx) ? trackIdx : TRACK_ORDER[0], DAY = null, RES = null, garageOpen = false;
+let uiMode = store('mode'), levelSet = store('level'), livesSet = store('lives'), carsSet = store('cars'), speedSet = store('speed'), wxSet = METEO[store('wx')] ? store('wx') : 'auto', arenaPick = isArena(store('arene')) ? store('arene') : ARENA_I, trackPick = TRACK_ORDER.includes(trackIdx) ? trackIdx : TRACK_ORDER[0], DAY = null, RES = null, garageOpen = false;
 if (!UMODES.includes(uiMode)) uiMode = 'race'; if (!LV.includes(levelSet)) levelSet = 'normal'; if (!LIFE_CHOICES.includes(livesSet)) livesSet = 3; if (!CAR_CHOICES.includes(carsSet)) carsSet = 8; if (!SPEED_LIST.includes(speedSet)) speedSet = 'normal';
 const cupLive = () => !!cup && cup.r < TRACK_ORDER.length;
 function modeOk(m) { return NET_MODES.includes(m) || (!online && humans !== 2); }
-function menuTrack() { return uiMode === 'arena' ? ARENA_I : uiMode === 'cup' ? TRACK_ORDER[cupLive() ? cup.r : 0] : uiMode === 'day' ? dailyOf(dayKey()).tr : trackPick; }
+function menuTrack() { return uiMode === 'arena' ? arenaPick : uiMode === 'cup' ? TRACK_ORDER[cupLive() ? cup.r : 0] : uiMode === 'day' ? dailyOf(dayKey()).tr : trackPick; }
 /* Derrière le menu : le décor du mode choisi, avec quatre ordinateurs. */
 function menuScene() { swapTrack(menuTrack(), menuShow, waitRoom()); }
-function menuShow() { const i = menuTrack(); setMeteo(wxPlan(uiMode, wxSet), i); setTrack(i); MODE = i === ARENA_I ? 'arena' : 'race'; setSpeed('normal'); farcesOnly = false; AIK = 1; LEVEL = 'normal'; LAPS = lapsSet; ARN = carsSet; startRace(0, 'menu'); parkHero(); }
+function menuShow() { const i = menuTrack(); setMeteo(wxPlan(uiMode, wxSet), i); setTrack(i); MODE = isArena(i) ? 'arena' : 'race'; setSpeed('normal'); farcesOnly = false; AIK = 1; LEVEL = 'normal'; LAPS = lapsSet; ARN = carsSet; startRace(0, 'menu'); parkHero(); }
 /* Prépare le moteur pour la partie choisie dans le menu. */
 function prepare() {
   if (!modeOk(uiMode)) uiMode = 'race'; farcesOnly = false; DAY = null; RES = null; MODE = 'race'; LEVEL = levelSet; LAPS = lapsSet; LIVES = livesSet; ARN = carsSet; setSpeed(uiMode === 'day' ? 'normal' : speedSet); let extra = 0;
@@ -58,19 +58,19 @@ function prepare() {
 /* Partie en ligne : tout vient de l'hôte. */
 function applyHost(hs) { WAIT.todo = null; farcesOnly = false; AIK = 1; DAY = null; RES = null; MODE = hs.m; LEVEL = hs.df; LIVES = hs.lf; ARN = hs.np; setSpeed(hs.sp); LAPS = hs.m === 'elim' ? 3 : hs.lp; const was = trackIdx; setMeteo(hs.wk, hs.tr); setTrack(hs.tr); if (was !== trackIdx && webglOk && !WAIT.on && gstate !== 'race' && gstate !== 'countdown') waitShow(null, 9000); }
 function setMode(m) { if (!UMODES.includes(m) || !modeOk(m)) return; uiMode = m; store('mode', m); menuScene(); refreshMenu(); $('p-body').scrollTop = 0; $('mode-' + m).scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm() ? 'auto' : 'smooth' }); }
-function dayText(D) { return Tn('g_' + D.kind, { n: secs(D.n || D.lives), l: T('level').toLowerCase() + ' ' + T('lv_' + D.level).toLowerCase() }) + (D.tr === ARENA_I ? '' : ' · ' + THEMES[D.tr].name[lang]); }
+function dayText(D) { return Tn('g_' + D.kind, { n: secs(D.n || D.lives), l: T('level').toLowerCase() + ' ' + T('lv_' + D.level).toLowerCase() }) + ' · ' + THEMES[D.tr].name[lang]; }
 function modeInfo() {
-  let h = uiMode === 'day' ? '' : T('d_' + uiMode);
+  let h = uiMode === 'day' ? '' : T('d_' + uiMode); if (uiMode === 'arena' && THEMES[arenaPick].info) h += ' <b>' + THEMES[arenaPick].info[lang] + '</b>';
   if (uiMode === 'cup') h += '<b>' + (cupLive() && cup.r ? Tn('cupNext', { a: cup.r + 1, b: TRACK_ORDER.length, t: THEMES[TRACK_ORDER[cup.r]].name[lang] }) + ' · ' + Tn('cupPts', { p: cup.pts[0], r: ord(cupRank().indexOf(0) + 1) }) + `</b> <button type="button" class="link in" id="cup-reset">${T('cupReset')}</button>` : Tn('cupNew', { t: THEMES[TRACK_ORDER[0]].name[lang] }) + '</b>');
   if (uiMode === 'time') { const b = bestOf(trackPick, speedSet), M = medalTimes(trackPick), f = t => fmt(t, SPEEDS[speedSet]); h += '<b>' + (b ? T('record') + ' : ' + f(b.t) + (medalOf(trackPick, b.t) ? ' · ' + T('medal' + medalOf(trackPick, b.t)) : '') : T('noRecord')) + '</b> ' + Tn('medals', { a: f(M[2]), b: f(M[1]), c: f(M[0]) }); }
   if (uiMode === 'day') { const n = dayStreak(); h = `<b>${T('dayGoal')} : ${dayText(dailyOf(dayKey()))}.</b> ` + (dayDone() ? T('dayDone') : Tn('dayPrize', { n: 120 + 20 * Math.min(5, n) })) + (n > 1 ? ' ' + Tn('dayStreak', { n }) + '.' : ''); }
-  if (uiMode === 'day' || uiMode === 'cup') h += ' ' + wxTag(wxPlan(uiMode, wxSet));
+  if (uiMode === 'day' || uiMode === 'cup') { const k = wxPlan(uiMode, wxSet); if (!THEMES[menuTrack()].salle) h += ' ' + wxTag(k); }
   return h;
 }
 function refreshMenu() {
   for (const m of UMODES) { const b = $('mode-' + m); b.setAttribute('aria-pressed', m === uiMode); b.disabled = !modeOk(m); b.innerHTML = `<span>${T('md_' + m)}</span>`; }
   $('mode-info').innerHTML = modeInfo(); const r = $('cup-reset'); if (r) r.onclick = () => { cupQuit(); menuScene(); refreshMenu(); };
-  $('f-level').hidden = uiMode === 'time' || uiMode === 'day' || (uiMode === 'cup' && cupLive() && cup.r > 0); $('f-laps').hidden = !(uiMode === 'race' || uiMode === 'time'); $('f-lives').hidden = $('f-cars').hidden = uiMode !== 'arena'; $('f-speed').hidden = uiMode === 'day'; $('f-wx').hidden = ['time', 'day', 'cup'].includes(uiMode); for (const k of ['auto', ...METEO_LIST]) { const b = $('wx-' + k); b.innerHTML = wxIcon(k) + T('w_' + k); b.setAttribute('aria-pressed', k === wxSet); } $('tracks').hidden = !['race', 'elim', 'time'].includes(uiMode);
+  $('f-level').hidden = uiMode === 'time' || uiMode === 'day' || (uiMode === 'cup' && cupLive() && cup.r > 0); $('f-laps').hidden = !(uiMode === 'race' || uiMode === 'time'); $('f-lives').hidden = $('f-cars').hidden = uiMode !== 'arena'; $('f-speed').hidden = uiMode === 'day'; $('f-wx').hidden = ['time', 'day', 'cup'].includes(uiMode) || (uiMode === 'arena' && !!THEMES[arenaPick].salle); for (const k of ['auto', ...METEO_LIST]) { const b = $('wx-' + k); b.innerHTML = wxIcon(k) + T('w_' + k); b.setAttribute('aria-pressed', k === wxSet); } $('tracks').hidden = !['race', 'elim', 'time', 'arena'].includes(uiMode); for (const i of TRACK_ORDER.concat(ARENAS)) { const b = $('track-' + i); b.hidden = isArena(i) !== (uiMode === 'arena'); b.setAttribute('aria-pressed', i === menuTrack()); }
   for (const l of LV) { const b = $('lv-' + l); b.textContent = T('lv_' + l); b.setAttribute('aria-pressed', l === levelSet); } for (const n of LIFE_CHOICES) $('lf-' + n).setAttribute('aria-pressed', n === livesSet); for (const n of CAR_CHOICES) $('cn-' + n).setAttribute('aria-pressed', n === carsSet);
   for (const k of SPEED_LIST) { const b = $('sp-' + k); b.textContent = T('sp_' + k); b.setAttribute('aria-pressed', k === speedSet); }
   refreshHome(); if (garageOpen) renderGarage();

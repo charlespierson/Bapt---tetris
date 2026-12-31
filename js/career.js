@@ -75,8 +75,8 @@ function cupScore(sorted) { const g = [0, 0, 0, 0]; sorted.forEach((c, i) => { g
 const DAY_KINDS = ['win', 'elim', 'arena', 'time', 'tricks', 'pranks', 'coins', 'kos'];
 function dayKey(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function dailyOf(key) {
-  let h = 2166136261; for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; const R = seeded(h), kind = DAY_KINDS[Math.floor(R() * DAY_KINDS.length)], tr = kind === 'arena' || kind === 'kos' ? ARENA_I : TRACK_ORDER[Math.floor(R() * TRACK_ORDER.length)];
-  const D = { key, kind, tr, mode: kind === 'elim' ? 'elim' : tr === ARENA_I ? 'arena' : kind === 'time' ? 'time' : 'race', level: kind === 'win' && R() < .4 ? 'hard' : 'normal', lives: 1 + Math.floor(R() * 2), laps: 3, n: 0 };
+  let h = 2166136261; for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; const R = seeded(h), kind = DAY_KINDS[Math.floor(R() * DAY_KINDS.length)], tr = kind === 'arena' || kind === 'kos' ? ARENAS[Math.floor(R() * ARENAS.length)] : TRACK_ORDER[Math.floor(R() * TRACK_ORDER.length)];
+  const D = { key, kind, tr, mode: kind === 'elim' ? 'elim' : isArena(tr) ? 'arena' : kind === 'time' ? 'time' : 'race', level: kind === 'win' && R() < .4 ? 'hard' : 'normal', lives: 1 + Math.floor(R() * 2), laps: 3, n: 0 };
   if (kind === 'time') D.n = medalTimes(tr)[1]; if (kind === 'tricks') D.n = 1200 + 200 * Math.floor(R() * 5); if (kind === 'coins') D.n = 20 + 5 * Math.floor(R() * 3); if (kind === 'kos') { D.n = 2; D.lives = 3; } return D;
 }
 let dayLog = store('day'); if (!dayLog || typeof dayLog !== 'object') dayLog = {};

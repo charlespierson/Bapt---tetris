@@ -21,13 +21,14 @@ function wxRoll() { const past = [].concat(store('wxlast') || []).slice(-2), L =
 function wxUse(k) { store('wxlast', [].concat(store('wxlast') || [], k).slice(-2)); }
 /* Le temps de la prochaine course, selon le mode : ciel bleu en contre-la-montre (les records se comparent), imposé pour le défi du jour et pour chaque manche du championnat, sinon au choix ou au hasard. */
 function wxPlan(mode, set) {
+  if ((mode === 'arena' || mode === 'day') && mode === uiMode && THEMES[menuTrack()].salle) return 'soleil';      // dans une salle, pas de météo
   if (mode === 'time') return 'soleil'; if (mode === 'day') return METEO_LIST[seedOf('m' + dayKey()) % METEO_LIST.length];
   if (mode === 'cup' && cup) { const L = METEO_LIST.slice(), R = seeded(cup.w || (cup.w = 1 + Math.floor(Math.random() * 1e6), store('cup', cup), cup.w)); for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } return L[(cup.r || 0) % L.length]; }
   if (METEO[set]) return set; return WX.next || (WX.next = wxRoll());
 }
 function seedOf(s) { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 2147483647; return h; }
 /* Au départ d'une course : ce temps ne reviendra pas tout de suite, et le suivant est à tirer. */
-function wxStart() { wxUse(WX.k); WX.next = null; loadWxSounds(); }
+function wxStart() { if (track.def.salle) return; wxUse(WX.k); WX.next = null; loadWxSounds(); }
 const wxDue = () => wxPlan(uiMode, wxSet) !== WX.k;
 /* Dessins des pictogrammes (24 × 24), pour le menu et l'affichage avant le départ. */
 const METEO_SVG = { auto: 'M4 7h3.5l9 10H20M4 17h3.5l2.6-2.9M13.8 9.9 16.5 7H20M17.6 4.4 20.2 7l-2.6 2.600M17.600 14.400 20.200 17l-2.600 2.600', soleil: 'M12 7.800a4.200 4.200 0 1 0 0 8.400a4.200 4.200 0 1 0 0-8.400zM12 2.500v2.200M12 19.300v2.200M2.500 12h2.200M19.300 12h2.200M5.300 5.300l1.500 1.500M17.200 17.200l1.500 1.500M5.300 18.700l1.500-1.500M17.200 6.800l1.500-1.500',
@@ -40,7 +41,7 @@ function drawMeteo(c, V, y0) {
   c.save(); c.translate(V.w / 2 - w / 2 - u * .95, y - u * .8 + (calm() ? 0 : Math.sin(performance.now() / 300) * u * .06)); c.scale(z, z); const P = wxPaths[k] || (wxPaths[k] = new Path2D(METEO_SVG[k])); trait(c, P, '#fff', 2.3); c.restore(); c.save(); c.translate(u * .9, 0); claque(c, V, name, y, u, '#fff', 1); c.restore();
 }
 /* Applique un temps au circuit i. S'il est déjà en place, il se rhabille tout de suite ; sinon il s'habillera en se construisant. */
-function setMeteo(k, i) { if (!METEO[k]) k = 'soleil'; const same = WX.k === k; WX.k = k; WX.w = METEO[k]; if (!same && WX.ready && worldGroup && (i === undefined || i === track.index)) { wxDress(track); wxSky(track); } loadWxSounds(); }
+function setMeteo(k, i) { if (!METEO[k] || THEMES[i === undefined ? trackIdx : i].salle) k = 'soleil'; const same = WX.k === k; WX.k = k; WX.w = METEO[k]; if (!same && WX.ready && worldGroup && (i === undefined || i === track.index)) { wxDress(track); wxSky(track); } loadWxSounds(); }
 
 /* ---------- lumière, ciel, matières ---------- */
 const WXIM = { im: null, ask: false };
@@ -57,7 +58,7 @@ function wxSky(tr) {
 }
 /* Habille le circuit : lumière, état du sol, flaques ou glace, feuilles mortes. */
 function wxDress(tr) {
-  const w = WX.w; WX.ready = true; WX.lamp = w.lamp; WX.bolt = 0; WX.t = 0; setSun(tr.def.theme, tr.index); if (!WX.amb) { WX.amb = new THREE.AmbientLight(0x000000, 1); scene.add(WX.amb); } const dry = tr.arena ? .8 : 1; WX.amb.color.setRGB(w.snow * dry, w.wet * dry, w.frost ? w.frost * dry : -w.leaf);
+  const w = WX.w; WX.ready = true; WX.lamp = Math.max(w.lamp || 0, tr.def.lamp || 0); WX.bolt = 0; WX.t = 0; setSun(tr.def.theme, tr.index); if (!WX.amb) { WX.amb = new THREE.AmbientLight(0x000000, 1); scene.add(WX.amb); } const dry = tr.arena ? .8 : 1; WX.amb.color.setRGB(w.snow * dry, w.wet * dry, w.frost ? w.frost * dry : -w.leaf);
   const b = w.sun * .42 + w.sky * .58, g = w.gris * .5; WX.uT.value.setRGB(...w.hue.map((h, q) => Math.pow(clamp(b, .2, 1), .62) * (1 + (h - 1) * .7) * (w.sunT ? 1 + (w.sunT[q] - 1) * .5 : 1))); WX.uS.value.set(w.snow + .42 * w.frost, w.leaf); WX.uDark.value = w.dark; PIPES.sky.value.setRGB(...w.hue.map(h => clamp(b, .2, 1) * h)).multiply(_c.setRGB(.86 + .14 * g, .95, 1.06));
   if (WX.group) { WX.group.parent && WX.group.parent.remove(WX.group); disposeGroup(WX.group); } WX.group = new THREE.Group(); worldGroup.add(WX.group); const S = w.spots && !tr.arena ? wxSpots(tr, w.spots) : [];
   WX.haz = tr.hazards.concat(S); WX.obst = tr.obst.concat(S.map(h => ({ i: h.i, lat: h.lat }))); for (const h of S) WX.group.add(makePuddle(h, tr)); if (w.leaf) wxLitter(tr); WX.kick.length = 0; WX.kickM = null; wxFall(tr);

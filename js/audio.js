@@ -80,6 +80,7 @@ const sfx = {
   lastLap: () => lames([1175, 1175, 1568], .14, .35, .28),
   missile: () => { noise(.55, 2600, 500, .36, 'bandpass', 0, .02); tone(900, 300, .45, 'sine', .1); },
   explode: () => { noise(.7, 900, 60, .9, 'lowpass'); tone(90, 30, .5, 'sine', .8); },
+  gomme: () => { noise(.12, 460, 120, .55, 'lowpass'); tone(138, 60, .14, 'sine', .5); clack(.32, .72); },
   boing: () => { tone(220, 660, .08, 'sine', .4); tone(660, 330, .2, 'triangle', .3, .07); },
   drop: () => { tone(420, 170, .13, 'sine', .3); noise(.06, 1400, 500, .14); }, spin: () => noise(.5, 900, 2400, .25),
   shield: () => { tone(400, 1200, .3, 'sine', .25); tone(600, 1800, .3, 'sine', .15, .05); }, shieldPop: () => { tone(1400, 300, .2, 'sine', .3); noise(.15, 3000, 800, .2); },

@@ -172,7 +172,7 @@ function outlined(c, txt, x, y, size, col) { c.font = `800 ${Math.round(size)}px
 function paintMini(x, tr, flat) {
   const th = tr.def.theme, line = (sx, sz, n, closed) => { x.beginPath(); x.moveTo(sx[0], sz[0]); for (let i = 1; i < n; i++) x.lineTo(sx[i], sz[i]); if (closed) x.closePath(); x.stroke(); };
   x.lineJoin = 'round'; x.lineCap = 'butt';
-  if (flat) { x.fillStyle = 'rgba(15,18,30,.55)'; { const B = miniBox(tr); rr(x, B.x, B.z, B.w, B.h, .033 * B.w); x.fill(); if (tr.arena) { const Y = tr.LY; x.fillStyle = 'rgba(255,255,255,.18)'; x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 60; x.beginPath(); x.ellipse(Y.cx, Y.cz, Y.rx, Y.rz, 0, 0, TAU); x.fill(); x.stroke(); x.fillStyle = '#ffb21f'; for (const b of tr.bumpers) { x.beginPath(); x.arc(b.x, b.z, Math.max(46, b.r), 0, TAU); x.fill(); } return; } } x.strokeStyle = '#ffb21f'; x.lineWidth = 120; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 180; line(tr.sx, tr.sz, tr.N, true); return; }
+  if (flat) { x.fillStyle = 'rgba(15,18,30,.55)'; { const B = miniBox(tr); rr(x, B.x, B.z, B.w, B.h, .033 * B.w); x.fill(); if (tr.arena) { const Y = tr.LY; x.fillStyle = 'rgba(255,255,255,.18)'; x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 60; if (Y.round) rr(x, Y.cx - Y.rx, Y.cz - Y.rz, 2 * Y.rx, 2 * Y.rz, Y.round); else { x.beginPath(); x.ellipse(Y.cx, Y.cz, Y.rx, Y.rz, 0, 0, TAU); } x.fill(); x.stroke(); x.fillStyle = '#ffb21f'; for (const b of tr.bumpers) { x.beginPath(); x.arc(b.x, b.z, Math.max(46, b.r), 0, TAU); x.fill(); } return; } } x.strokeStyle = '#ffb21f'; x.lineWidth = 120; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 180; line(tr.sx, tr.sz, tr.N, true); return; }
   x.fillStyle = th.ground; x.fillRect(0, 0, WW, WH); const gi = IMG.ground[tr.index]; if (gi) { const q = WW / 5; for (let a = 0; a < 5; a++) for (let b = 0; b * q < WH; b++) x.drawImage(gi, a * q, b * q, q, q); }
   x.strokeStyle = '#ffb21f'; x.lineWidth = 240; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); if (tr.street) { const S = tr.street, xc = (S.x0 + S.x1) / 2; x.fillStyle = '#b3b0a7'; x.fillRect(S.x0, 0, S.x1 - S.x0, WH); x.fillStyle = '#54575e'; x.fillRect(S.x0 + S.walk, 0, S.x1 - S.x0 - 2 * S.walk, WH); x.fillStyle = '#f4f3ec'; for (let z = 60; z < WH; z += 420) x.fillRect(xc - 22, z, 44, 210); }
   x.strokeStyle = th.kerbDark; x.lineWidth = 440; line(tr.sx, tr.sz, tr.N, true); x.strokeStyle = th.road; x.lineWidth = 370; line(tr.sx, tr.sz, tr.N, true);
@@ -323,7 +323,7 @@ function lobbyCard() {
   const me = NET.seat, rd = netIsReady(me);
   const rows = netSeats().map(k => { const taken = netSeatTaken(k), col = colOf(k); return `<li${k === me ? ' class="me"' : ''}>${faceChip(k, taken ? seatFace(k) : '')}<span class="who">${taken ? esc(seatName(k)) + (k === me ? ' (' + T('you') + ')' : '') + (netSeatHost(k) ? ' · ' + T('hostTag') : '') : T('cpu') + ' ' + col[lang]}${taken ? `<i class="vo" data-vo="${k}">${svg(MIC_SVG)}</i>` : ''}</span>${k === me ? `<button type="button" class="ghost mini" data-act="profil" data-p="0">${T('edit')}</button>` : ''}<span class="time">${taken ? (netIsReady(k) ? T('readyOk') : '…') : ''}</span></li>`; }).join('');
   const hs = NET.hs, seg = (f, L, name) => NET.host ? `<div class="seg">${L.map(v => `<button type="button" data-act="on-set" data-f="${f}" data-v="${v}" aria-pressed="${v === hs[f]}">${name(v)}</button>`).join('')}</div>` : `<b>${name(hs[f])}</b>`, fld = (k, f, L, name) => `<div class="field${f === 'tr' || f === 'm' ? ' wide' : ''}"><div class="label">${T(k)}</div>${seg(f, L, name)}</div>`;
-  const rules = fld('mode', 'm', NET_MODES, m => T('md_' + m)) + fld('speed', 'sp', SPEED_LIST, k => T('sp_' + k)) + fld('meteo', 'wx', ['auto', ...METEO_LIST], k => (k === 'auto' && !NET.host ? wxTag(hs.wk) : T('w_' + k))) + (hs.m === 'arena' ? fld('ncars', 'np', CAR_CHOICES, n => n) + fld('lives', 'lf', LIFE_CHOICES, n => n) : fld('decor', 'tr', TRACK_ORDER, i => THEMES[i].name[lang])) + (hs.m === 'race' ? fld('laps', 'lp', LAP_CHOICES, n => n) : '') + fld('level', 'df', LV, l => T('lv_' + l));
+  const rules = fld('mode', 'm', NET_MODES, m => T('md_' + m)) + fld('speed', 'sp', SPEED_LIST, k => T('sp_' + k)) + (THEMES[hs.tr].salle ? '' : fld('meteo', 'wx', ['auto', ...METEO_LIST], k => (k === 'auto' && !NET.host ? wxTag(hs.wk) : T('w_' + k)))) + (hs.m === 'arena' ? fld('decor', 'tr', ARENAS, i => THEMES[i].name[lang]) + fld('ncars', 'np', CAR_CHOICES, n => n) + fld('lives', 'lf', LIFE_CHOICES, n => n) : fld('decor', 'tr', TRACK_ORDER, i => THEMES[i].name[lang])) + (hs.m === 'race' ? fld('laps', 'lp', LAP_CHOICES, n => n) : '') + fld('level', 'df', LV, l => T('lv_' + l));
   return `<div class="card lobbycard"><div class="chead"><span class="dot" style="background:${colOf(me).css}"></span><b>${T('onTitle')}</b><button type="button" class="link" data-act="menu">‹ ${T('leave')}</button></div>
     <div class="lobby"><div class="lcol">
       <div class="codebox"><span class="label">${T('onCode')}</span><b class="code">${NET.code}</b><button type="button" class="ghost mini" data-act="on-copy">${T('onCopy')}</button></div>
@@ -364,10 +364,10 @@ function onMsg(txt) { const el = $('on-msg'); el.textContent = txt; el.hidden = 
 function setTrack(i) { if (trackIdx === i || !THEMES[i]) return; trackIdx = i; track = TRACKS[i]; [...$('tracks').children].forEach(el => el.setAttribute('aria-pressed', el.id === 'track-' + i)); loadTheme(i); loadTrackWorld(track); }
 function buildTrackButtons() {
   const box = $('tracks');
-  TRACK_ORDER.forEach(i => {
+  TRACK_ORDER.concat(ARENAS).forEach(i => {
     const q = THEMES[i], b = document.createElement('button'); b.type = 'button'; b.id = 'track-' + i; b.setAttribute('aria-pressed', i === trackIdx);
-    const im = new Image(); im.alt = ''; im.decoding = 'async'; im.src = 'assets/pistes/' + q.key + '.jpg'; const s = document.createElement('span'); s.textContent = q.name[lang]; q.label = s; b.append(im, s);
-    b.onclick = () => { if (trackPick === i && trackIdx === i) return; trackPick = i; menuScene(); refreshMenu(); };
+    const im = new Image(); im.alt = ''; im.decoding = 'async'; im.src = 'assets/pistes/' + q.key + '.jpg'; const s = document.createElement('span'); s.textContent = q.name[lang]; if (q.name.fr.length > 15) s.style.fontSize = '.82em'; q.label = s; b.append(im, s);
+    b.onclick = () => { if (menuTrack() === i && trackIdx === i) return; if (isArena(i)) { arenaPick = i; store('arene', i); } else trackPick = i; menuScene(); refreshMenu(); };
     box.appendChild(b);
   });
 }
@@ -412,7 +412,7 @@ for (const p of [0, 1]) $('card' + p).addEventListener('click', e => {
   if (d.k) { PSET[q][d.k] = d.v; saveSet(q); renderCards(cardKind); }
   else if (d.act === 'size-' || d.act === 'size+') { PSET[q].size = clamp(Math.round((PSET[q].size + (d.act === 'size+' ? .1 : -.1)) * 10) / 10, .7, 1.5); saveSet(q); renderCards(cardKind); }
   else if (d.act === 'ready') { if (NET.on) { armDevice(); netToggleReady(); renderCards('lobby'); } else { READY[q] = !READY[q]; if (READY.slice(0, humans).every(Boolean)) go(); else renderCards('setup'); } }
-  else if (d.act === 'on-set') { const v = d.f === 'm' || d.f === 'df' || d.f === 'sp' || d.f === 'wx' ? d.v : +d.v; if (d.f === 'wx') { wxSet = v; store('wx', v); } if (d.f === 'sp') { speedSet = v; store('speed', v); } if (d.f === 'lp') setLaps(v); if (d.f === 'tr') trackPick = v; netHostSet(d.f, v); }
+  else if (d.act === 'on-set') { const v = d.f === 'm' || d.f === 'df' || d.f === 'sp' || d.f === 'wx' ? d.v : +d.v; if (d.f === 'wx') { wxSet = v; store('wx', v); } if (d.f === 'sp') { speedSet = v; store('speed', v); } if (d.f === 'lp') setLaps(v); if (d.f === 'tr') { if (isArena(v)) { arenaPick = v; store('arene', v); } else trackPick = v; } netHostSet(d.f, v); }
   else if (d.act === 'profil') openProfil(q); else if (d.act === 'mic') voxToggle();
   else if (d.act === 'on-copy') { try { navigator.clipboard.writeText(NET.code).then(() => { b.textContent = T('onCopied'); }).catch(() => {}); } catch (er) {} }
   else if (d.act === 'menu') toMenu(); else if (d.act === 'setup') toSetup(); else if (d.act === 'again') { if (NET.on) netHostLobby(); else again(); }
@@ -491,7 +491,7 @@ const RELIEF = new Set(['ground', 'road', 'sand', 'wood']);
 function loadRelief(url, key, then) { const im = new Image(); im.onload = () => { if (!NMAP[key]) { const t = NMAP[key] = new THREE.Texture(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; } then(); }; im.onerror = () => then(); im.src = url; }
 /* Charge les images d'un décor quand on en a besoin. */
 function loadTheme(i) {
-  if (themeAsked[i]) return; themeAsked[i] = true; const tr = TRACKS[i], apply = () => { if (tr === track) refreshTextures(tr); };
+  if (themeAsked[i]) return; themeAsked[i] = true; const tr = TRACKS[i], apply = () => { if (tr === track) refreshTextures(tr); }; if (tr.def.salle) { salleImages(i, apply); return; } if (tr.arena) { crowdImage(apply); loadImg('ground', i, 'ground.jpg', apply); loadImg('road', i, 'road.jpg', apply); loadImg('sky', i, 'sky.jpg', apply); loadImg('env', i, 'env.jpg', apply); return; }
   const run = tr.def.deco === 'park' ? 'chips' : 'gravel'; if (!IMG.run[run]) { const im = new Image(), free = im.onerror = hold(); im.onload = () => loadRelief('assets/run/' + run + '_n.jpg', 'run' + run, () => { free(); IMG.run[run] = im; if (track.def.deco === 'park' ? run === 'chips' : run === 'gravel') refreshTextures(track); }); im.src = 'assets/run/' + run + '.jpg'; }
   for (const [kind, file] of [['ground', 'ground.jpg'], ['road', 'road.jpg'], ['sky', 'sky.jpg'], ['env', 'env.jpg'], ['props', 'props.webp']].concat((tr.def.extra || []).map(k => [k, k + '.jpg']))) loadImg(kind, i, file, apply);
 }

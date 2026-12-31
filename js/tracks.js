@@ -158,6 +158,24 @@ const ARENA = (() => {
       ...two(1950, 60, { kind: 'amphora' }), ...two(1950, 110, { kind: 'amphora' }), ...two(980, -940, { kind: 'amphora' }), ...two(930, -965, { kind: 'amphora' }), ...two(1035, -920, { kind: 'amphora' }), ...two(350, 960, { kind: 'tyre' }), ...two(1350, -330, { kind: 'tyre' }), ...two(620, -230, { kind: 'ball' })],
   };
 })();
+/* Les salles : la patinoire et les autotamponneuses. Un rectangle aux coins arrondis (round = rayon des coins) ; comme pour l'ovale, le tracé est une boucle parallèle au bord, si large que tout le sol est couvert. coin : arrondi du tracé lui-même. */
+const salle = (rx, rz, half, coin, o) => {
+  const cx = WW / 2, cz = 1450, hx = rx - half - coin, hz = rz - half - coin, n = coin > 100 ? 4 : 2, pts = [], C = [[hx, hz], [-hx, hz], [-hx, -hz], [hx, -hz]], on = (q, a) => [cx + C[q % 4][0] + Math.cos(a) * coin, cz + C[q % 4][1] + Math.sin(a) * coin];
+  for (let q = 0; q < 4; q++) { for (let k = 0; k <= n; k++) pts.push(on(q, (q + k / n) * Math.PI / 2)); const a = on(q, (q + 1) * Math.PI / 2), b = on(q + 1, (q + 1) * Math.PI / 2), m = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 230)); for (let k = 1; k < m; k++) pts.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); }
+  return Object.assign({ arena: true, bare: true, round: half + coin, half, run: 0, cx, cz, rx, rz, pts, wide: [], loops: [], cuts: [], hazards: [], arches: [], boxLat: [0], pads: [], ramps: [], humps: [], bumpers: [], props: [] }, o(cx, cz, (dx, dz, q) => Object.assign({ p: [cx + dx, cz + dz], lat: 'abs' }, q)));
+};
+/* La patinoire : rien au milieu, la glace et les autres. Quelques palets géants à pousser. */
+const ICE = salle(2150, 1200, 640, 260, (cx, cz, at) => ({
+  boxes: [[0, 0], [650, 520], [-650, 520], [650, -520], [-650, -520], [1300, 0], [-1300, 0], [1500, 700], [-1500, 700], [1500, -700], [-1500, -700]].map(q => [cx + q[0], cz + q[1]]),
+  props: [[350, 260], [-350, -260], [1000, -420], [-1000, 420]].map(q => at(q[0], q[1], { kind: 'puck' })),
+}));
+/* Les autotamponneuses : un plancher d'acier bordé de caoutchouc (bounce : tout rebondit davantage), et cinq autos qui tournent toutes seules, chacune dans sa zone (salles.js, autoAt). */
+const DODGEM = salle(1750, 1000, 520, 40, (cx, cz, at) => ({
+  bounce: .5, bumpers: [0, 1, 2, 3, 4].map(k => at((k - 2) * 600, 0, { r: 78, auto: k })),
+  pads: [[900, 830, 180], [-900, -830, 0], [1560, -420, 90], [-1560, 420, -90]].map(q => at(q[0], q[1], { a: q[2] })),
+  boxes: [[300, 0], [-300, 0], [900, 0], [-900, 0], [1500, 700], [-1500, 700], [1500, -700], [-1500, -700], [0, 860], [0, -860]].map(q => [cx + q[0], cz + q[1]]),
+  props: [[300, 780, 'tyre'], [-300, -780, 'tyre'], [1200, -780, 'tyre'], [-1200, 780, 'tyre'], [300, -420, 'ball'], [-300, 420, 'ball']].map(q => at(q[0], q[1], { kind: q[2] })),
+}));
 
 /* L'aire de jeux. Chaque point : [x, z, hauteur, surface, demi-largeur] ; surface et demi-largeur valent jusqu'au prochain changement.
    La piste passe au-dessus d'elle-même deux fois : dans la spirale et sur le pont. */
@@ -265,8 +283,12 @@ const THEMES = [
     theme: { outside: 0xa98f6a, frame: 0x7d1a26, ground: '#a99a80', road: '#a88b66', kerb: '#e9dcc0', kerbDark: '#7d1a26', cut: '#8d7350', dust: 0xc9a878, blocks: [0x7a2420, 0x6e201d, 0x842a25, 0x73231f, 0x7f2622], sky: 0x9cc3e4 } },
   { key: 'casse', name: { fr: 'Casse auto', en: 'Scrapyard' }, deco: 'casse', grip: 9.6, style: 'dirt', haz: ['water', 'water', 'water'], layout: CASSE,
     theme: { outside: 0x5b4a3c, frame: 0x3a2f28, ground: '#8a7763', road: '#6f5f50', kerb: '#5d4d40', kerbDark: '#2f2620', cut: '#4c4036', run: 0xc9bba9, dust: 0xa8927a, blocks: [0xb5532e, 0x3e6b8c, 0xc9a23a, 0x8a8f94], sky: 0xc9b9a4, spriteTint: 0xf2e6d8 } },
+  { key: 'glace', name: { fr: 'Patinoire', en: 'Ice rink' }, info: { fr: 'Sur la glace, tout glisse : tourne tôt, et lève le pied avant le bord.', en: 'Everything slides on ice: turn early, and lift off before the boards.' }, deco: 'glace', salle: 'glace', soil: 'glace', glide: [.7, .45, .5], grip: 2.5, style: 'asphalt', haz: [], layout: ICE,
+    theme: { outside: 0x20242c, frame: 0x24508c, ground: '#22262e', road: '#e8f0f4', kerb: '#f2f4f5', kerbDark: '#24508c', cut: '#dfe8ee', dust: 0xf1f7fb, blocks: [0xf2f4f5], sky: 0x1a1e26 } },
+  { key: 'tampon', name: { fr: 'Autotamponneuses', en: 'Bumper cars' }, info: { fr: 'Ici tout rebondit : les bords, les voitures, et les cinq autos qui tournent toutes seules.', en: 'Everything bounces here: the edges, the cars, and the five bumper cars that drive themselves.' }, deco: 'tampon', salle: 'tampon', soil: 'acier', lamp: .8, grip: 6.4, style: 'asphalt', haz: [], layout: DODGEM,
+    theme: { outside: 0x2c2622, frame: 0x7d1a26, ground: '#3a332d', road: '#4a4643', kerb: '#55524e', kerbDark: '#1c1a19', cut: '#4a4643', dust: 0xcfc6b8, blocks: [0x2a2a2c], sky: 0x0d1626 } },
 ];
-const ARENA_I = 5, TRACK_ORDER = [4, 0, 1, 2, 3, 6];              // ordre d'affichage dans le menu : l'aire de jeux d'abord
+const ARENA_I = 5, ARENAS = [5, 7, 8], isArena = i => ARENAS.includes(i), TRACK_ORDER = [4, 0, 1, 2, 3, 6];              // ordre d'affichage dans le menu : l'aire de jeux d'abord
 
 /* Le point du tracé le plus proche. Avec y, on tient compte de la hauteur : là où la piste passe au-dessus d'elle-même, on trouve le bon étage. NEAR.d est toujours la distance à plat. */
 function nearestOn(tr, x, z, y) {
@@ -478,7 +500,7 @@ function buildTrack(def, index) {
   tr.ramps = LY.ramps.map(r => { const q = turned(at(r.p, r.lat), r); return Object.assign(q, TREMPLIN, r.big ? GRAND : {}); });
   tr.humps = (LY.humps || []).map(r => Object.assign(at(r.p, r.lat), { R: r.R, h: r.h }));
   tr.pads = LY.pads.map(r => Object.assign(turned(at(r.p, r.lat), r), { w: r.w || 70, len: 84 }));
-  tr.bumpers = LY.bumpers.map(r => Object.assign(at(r.p, r.lat), { r: r.r || 29.5, h: r.h, statue: r.statue, pulse: 0 }));
+  tr.bumpers = LY.bumpers.map(r => Object.assign(at(r.p, r.lat), { r: r.r || 29.5, h: r.h, statue: r.statue, auto: r.auto, pulse: 0 }));
   tr.loops = LY.loops.map(r => Object.assign(at(r.p, r.lat), { R: 110, hw: 50, shift: -122, adv: 60, bypass: 114 }));
   // volumes solides (rectangles au sol) : le pied du looping, et le garde-corps qui mène à son entrée
   tr.solids = [];
@@ -532,7 +554,7 @@ function buildTrack(def, index) {
       }
     }
   };
-  edge(sx, sz, tx, tz, half, N, true, true);
+  if (!LY.bare) edge(sx, sz, tx, tz, half, N, true, true);      // dans une salle, le bord est bâti d'un seul tenant (salles.js)
   for (const cu of tr.cuts) { onCut = cu.k; edge(cu.sx, cu.sz, cu.tx, cu.tz, cu.half, cu.M, false, false, cu); onCut = -1; }
   for (const cu of tr.cuts) if (cu.fly) {        // le fond du couloir d'atterrissage : une barrière en travers, qu'on ne passe que par les airs
     const j = cu.jo, a = Math.atan2(cu.tz[j], cu.tx[j]), n = 7, l = (2 * cu.half + 12) / n; tr.solids.push({ x: cu.sx[j], z: cu.sz[j], a, c: cu.tx[j], s: cu.tz[j], hl: 6, hw: cu.half + 4, top: 34, from: 1 });

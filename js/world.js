@@ -572,7 +572,7 @@ function refreshTextures(tr) {
   if (IMG.ground[i] && !TEX.ground[i]) { const t = new THREE.Texture(IMG.ground[i]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(GROUND_SIZE / GROUND_TILE, GROUND_SIZE / GROUND_TILE); t.anisotropy = maxAniso; t.needsUpdate = true; TEX.ground[i] = t; }
   groundMat.map = TEX.ground[i] || null; groundMat.color.set(TEX.ground[i] ? th.groundTint || 0xffffff : th.ground); groundMat.needsUpdate = true;
   for (const m of runMesh) runTexture(m.material, tr);
-  if (tr.def.deco === 'park') parkTextures(tr); else if (tr.arena) arenaTextures(tr); else if (roadMesh) { if (roadMesh.material.map) roadMesh.material.map.dispose(); roadMesh.material.map = makeRoadTex(tr); roadMesh.material.needsUpdate = true; relief(roadMesh.material, 'road' + i, IMG.road[i], tr.def.style === 'asphalt' ? 2.6 : 3.4, .8); }
+  if (tr.def.deco === 'park') parkTextures(tr); else if (tr.arena) tr.def.salle ? salleTextures(tr) : arenaTextures(tr); else if (roadMesh) { if (roadMesh.material.map) roadMesh.material.map.dispose(); roadMesh.material.map = makeRoadTex(tr); roadMesh.material.needsUpdate = true; relief(roadMesh.material, 'road' + i, IMG.road[i], tr.def.style === 'asphalt' ? 2.6 : 3.4, .8); }
   if (cutMat && tr.cuts.length && IMG.road[i] && !cutMat.userData.img) { cutMat.userData.img = true; cutMat.map.dispose(); cutMat.map = makeCutTex(tr); relief(cutMat, 'road' + i, IMG.road[i], tr.def.style === 'asphalt' ? 2.6 : 3.4, .8); cutMat.needsUpdate = true; }
   if (IMG.ground[i]) { const u = groundMat.userData.u; groundMat.userData.rk = 0; relief(groundMat, 'ground' + i, IMG.ground[i], tr.arena ? 1.6 : 3.2, tr.arena ? .5 : .85); u.uAvg.value = groundMat.userData['a' + i] || (groundMat.userData['a' + i] = avgLum(IMG.ground[i])); u.uMix.value = tr.arena ? 0 : 1; }
   if (!tr.arena) { landTextures(); caveTextures(tr); }
@@ -586,8 +586,9 @@ function refreshTextures(tr) {
   bricoTextures(); skyMesh.visible = !!TEX.sky[i]; wxSky(tr);
   if (TEX.sky[i]) { SKYU.uSky.value = TEX.sky[i]; }
   else scene.background.set(th.sky);
-  if (IMG.props[i] && !TEX.props[i]) { const t = new THREE.Texture(IMG.props[i]); t.anisotropy = maxAniso; t.needsUpdate = true; TEX.props[i] = t; }
-  if (tr.arena) { AR.u.map.value = TEX.props[i] || null; if (AR.pub) AR.pub.visible = !!TEX.props[i]; }
+  if (tr.arena && IMG.props[ARENA_I] && !TEX.props[ARENA_I]) { const t = new THREE.Texture(IMG.props[ARENA_I]); t.anisotropy = maxAniso; t.needsUpdate = true; TEX.props[ARENA_I] = t; }
+  if (!tr.arena && IMG.props[i] && !TEX.props[i]) { const t = new THREE.Texture(IMG.props[i]); t.anisotropy = maxAniso; t.needsUpdate = true; TEX.props[i] = t; }
+  if (tr.arena) { AR.u.map.value = TEX.props[ARENA_I] || null; if (AR.pub) AR.pub.visible = !!TEX.props[ARENA_I]; }
   decorTextures(tr, TEX.props[i] || null, th.spriteTint || 0xffffff);
 }
 function flatMesh(tex, len, w, x, z, a, y) { const m = new THREE.Mesh(flatPlane(), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: .85, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.scale.set(len, 1, w); m.position.set(x, y, z); m.rotation.y = -a; return m; }
@@ -598,7 +599,7 @@ function loadTrackWorld(tr) {
   // lumière du décor, accordée à son ciel
   { const d = _c.set(th.dust), a = tr.def.style === 'asphalt' ? .3 : .6; DUST.value.set(d.r * .62, d.g * .6, d.b * .58, a); } setSun(th, tr.index);
   // route et raccourcis : des rubans posés sur le sol
-  if (tr.def.deco === 'park') { roadMesh = null; buildPark(tr); } else if (tr.arena) roadMesh = buildArena(tr); else buildLand(tr);
+  if (tr.def.deco === 'park') { roadMesh = null; buildPark(tr); } else if (tr.arena) roadMesh = tr.def.salle ? buildSalle(tr) : buildArena(tr); else buildLand(tr);
   if (!tr.arena) buildEdges(tr); else runMesh = []; buildSurprises(tr);
   cutMat = new THREE.MeshPhongMaterial({ specular: 0x101010, shininess: 10, map: makeCutTex(tr), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); cutMat.userData.ownMap = true; if (IMG.road[tr.index]) { cutMat.userData.img = true; relief(cutMat, 'road' + tr.index, IMG.road[tr.index], tr.def.style === 'asphalt' ? 2.6 : 3.4, .8); }
   gateVis = [];
@@ -620,7 +621,7 @@ function loadTrackWorld(tr) {
   worldGroup.add(blockMesh);
   for (const r of tr.ramps) worldGroup.add(makeWoodRamp(r));
   loopVis = []; for (const L of tr.loops) worldGroup.add(makeLoop(L), makeLoopLane(L));
-  bumperVis = tr.bumpers.map(b => { const v = b.statue ? makeStatue(b) : tr.arena ? makeColumn(b) : makeBumper(b); worldGroup.add(v.g); return v; });
+  bumperVis = tr.bumpers.map(b => { const v = b.auto !== undefined ? makeAuto(b) : b.statue ? makeStatue(b) : tr.arena ? makeColumn(b) : makeBumper(b); worldGroup.add(v.g); return v; });
   buildPipes(tr); buildCaves(tr); buildStreet(tr); buildCasse(tr); buildSprites(tr); buildNature(tr); buildFall(tr); buildFolk(tr); wxDress(tr); refreshTextures(tr);
   resetTrackWorld(tr);
 }
@@ -678,7 +679,7 @@ function updateWorldFx(dt, time, tr) {
   tr.bumpers.forEach((b, i) => { if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - dt * 4); const v = bumperVis[i]; if (!v) return; v.ring.scale.setScalar((v.big || 1) * (1 + b.pulse * .35)); v.cap.material.emissive.setScalar(b.pulse * .9); });
   rutSend(dt);
   WIND.value = time % 900; 
-  stepDecor(); syncPark(tr, dt); syncPipes(tr, dt); syncWx(tr, dt); syncSurprises(tr, dt); syncCasse(tr, dt); syncArena(tr, dt); syncCoins(time);
+  stepDecor(); syncPark(tr, dt); syncPipes(tr, dt); syncWx(tr, dt); syncSurprises(tr, dt); syncCasse(tr, dt); syncArena(tr, dt); syncSalle(tr, dt); syncCoins(time);
 }
 
 /* ---------- caméras : une par joueur ----------
@@ -757,5 +758,5 @@ function renderView(V, CH, gaugeFull) {
     if (dx * dx + dz * dz < 150 * 150 && V.cam.position.y - v.root.position.y < 160) { v.root.visible = false; hid.push(v.root); const H = PK.hands[v.ci]; if (H && H.visible) { H.visible = false; hid.push(H); } }   // une voiture collée à la caméra ne doit pas boucher la vue, ni la main géante qui la tient
   }
   for (const o of views) if (o !== V && o.pow && o.pow.g.visible) { o.pow.g.visible = false; hid.push(o.pow.g); }      // chacun son POWWW
-  placeFaces(V); fadeLoops(V); openPipes(V.top2); openCaves(V.top2); decorView(V.top2); setGates(gaugeFull); wxView(V); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const o of hid) o.visible = true;
+  placeFaces(V); fadeLoops(V); openPipes(V.top2); openCaves(V.top2); decorView(V.top2); salleView(V); setGates(gaugeFull); wxView(V); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const o of hid) o.visible = true;
 }
