@@ -12,7 +12,7 @@ function onMat(file, then) {
 function blankTex(css) { const t = canvasTex(4, 4, c => { c.fillStyle = css; c.fillRect(0, 0, 4, 4); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 function matTex(file, css) { const k = 'mt' + file; if (matCache[k]) return matCache[k]; const t = matCache[k] = blankTex(css); onMat(file, im => { t.image = im; t.needsUpdate = true; }); return t; }
 /* Matières photographiées sur de vraies surfaces : leur relief a été relevé en même temps que leur couleur. */
-const REALMAT = new Set(['bois', 'traverse', 'brique', 'beton', 'vibreur', 'turbo', 'contreplaque', 'pierre', 'rock', 'slab', 'corde', 'gradin'].map(n => n + '.jpg'));
+const REALMAT = new Set(['bois', 'traverse', 'brique', 'beton', 'vibreur', 'turbo', 'contreplaque', 'pierre', 'rock', 'slab', 'corde', 'gradin', 'tole', 'rouille', 'ferraille', 'platelage', 'bac'].map(n => n + '.jpg'));
 const real = (file, css, o) => new THREE.MeshStandardMaterial(Object.assign({ map: matTex(file, css), normalMap: matNor(file), roughness: .85 }, o));
 function matNor(file, force, n) {
   if (REALMAT.has(file)) return matTex(file.replace('.jpg', '_n.jpg'), 'rgb(128,128,255)');
@@ -112,6 +112,8 @@ function makeBoxVis() {
   const g = new THREE.Group(), box = scanMesh('carton', 30); g.add(box); const sheet = geoCache.qSheet || (geoCache.qSheet = new THREE.PlaneGeometry(21, 21));
   scan('carton', q => { const b = q.geo.boundingBox, k = 30 / b.max.y, X = b.max.x * k, Z = b.max.z * k; for (const [x, z, a] of [[0, Z, 0], [X, 0, Math.PI / 2], [0, -Z, Math.PI], [-X, 0, -Math.PI / 2]]) { const m = new THREE.Mesh(sheet, ink); m.position.set(x * .985, 14.5, z * .985); m.rotation.y = a; m.receiveShadow = true; m.renderOrder = 1; g.add(m); } }); return g;
 }
+/* À l'abri (souterrain, tuyau), un colis ne prend ni neige ni pluie. */
+function dryBox(vis) { scan('carton', () => vis.traverse(o => { if (!o.isMesh || o.material.userData.dry) return; const k = 'dry' + o.material.uuid; if (!matCache[k]) { matCache[k] = dryMat(o.material.clone()); matCache[k].userData.dry = true; } o.material = matCache[k]; })); }
 /* Ruban : une bande souple de largeur w le long d'une courbe (points [x, y, z]), tendue dans la direction side. */
 function strap(pts, side, w) {
   const C = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), n = 22, P = [], U = [], I = []; for (let k = 0; k <= n; k++) { const q = C.getPoint(k / n); for (const s of [-1, 1]) { P.push(q.x + side[0] * s * w / 2, q.y, q.z + side[1] * s * w / 2); U.push(k / n, s * .5 + .5); } if (k < n) { const a = k * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
@@ -194,8 +196,8 @@ function barGeo() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return geoCache.bar = g;
 }
 /* Une vraie matière par décor : planches grises de bord de mer, briques, traverses de chemin de fer, bordures de béton peintes, cubes de bois peints. Chaque pièce montre un autre morceau de l'image. */
-const BARS = { bois: ['bois.jpg', '#9a9282', 1, .9, .25], brique: ['brique.jpg', '#a8664e', .9, .92, .37], traverse: ['traverse.jpg', '#4c423a', 1, .88, .25], beton: ['vibreur.jpg', '#b0aca4', .8, .85, .5], palis: ['bois.jpg', '#9a9282', 1, .8, .25] };
-const barKind = tr => tr.arena ? 'palis' : ['bois', 'brique', 'traverse', 'beton', 'bois'][tr.index] || 'bois';
+const BARS = { bois: ['bois.jpg', '#9a9282', 1, .9, .25], brique: ['brique.jpg', '#a8664e', .9, .92, .37], traverse: ['traverse.jpg', '#4c423a', 1, .88, .25], beton: ['vibreur.jpg', '#b0aca4', .8, .85, .5], palis: ['bois.jpg', '#9a9282', 1, .8, .25], tole: ['ferraille.jpg', '#8a6a55', .8, .62, .5] };
+const barKind = tr => tr.arena ? 'palis' : ['bois', 'brique', 'traverse', 'beton', 'bois', 'palis', 'tole'][tr.index] || 'bois';
 function barMat(kind, hex) {
   const k = 'bar' + kind + (hex || ''); if (matCache[k]) return matCache[k]; const [f, css, n, rough, step] = BARS[kind], m = matCache[k] = real(f, css, { roughness: rough, normalScale: new THREE.Vector2(n, n), color: hex || 0xffffff });
   m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n vUv.y *= ${kind === 'beton' ? '.6' : '.92'};\n #ifdef USE_INSTANCING\n vec2 pq = instanceMatrix[3].xz; vUv += vec2(fract(pq.x * .0137 + pq.y * .0071), floor(fract(pq.x * .0531 + pq.y * .0377) * ${(1 / step).toFixed(3)}) * ${step.toFixed(3)});\n #endif`); }; m.customProgramCacheKey = () => 'bar' + kind; return m;
@@ -232,7 +234,7 @@ function makeLoop(L) {
 function edgeMarks(tr, L, every) {
   if (!L.length) return; const cone = tr.def.style === 'asphalt', R = seeded(91);
   if (cone) { makePropVis('cone'); for (const [geo, mat, mx, cast] of COOK.propcone) { const M = own(new THREE.InstancedMesh(geo.clone(), mat, L.length), cast); M.frustumCulled = false; L.forEach(([x, z], k) => M.setMatrixAt(k, _m.compose(_p.set(x, 0, z), _q.setFromEuler(_e.set(0, k * 2.4, 0)), _s.setScalar(1.5)).multiply(mx))); worldGroup.add(M); } return; }
-  const H = 58, tape = tr.def.deco === 'dirt' || tr.index === 2, g = new THREE.CylinderGeometry(2.9, 3.3, H + 8, 9, 1), U = g.attributes.uv; for (let i = 0; i < U.count; i++) { const u = U.getX(i); U.setXY(i, U.getY(i) * .8, u * .24); } g.clearGroups(); g.translate(0, H / 2 - 4, 0);
+  const H = 58, tape = tr.def.deco === 'dirt' || tr.def.deco === 'casse', g = new THREE.CylinderGeometry(2.9, 3.3, H + 8, 9, 1), U = g.attributes.uv; for (let i = 0; i < U.count; i++) { const u = U.getX(i); U.setXY(i, U.getY(i) * .8, u * .24); } g.clearGroups(); g.translate(0, H / 2 - 4, 0);
   const S = own(new THREE.InstancedMesh(g, real('bois.jpg', '#9a9282', { roughness: .92 }), L.length), true, false); S.frustumCulled = false; const top = L.map(([x, z], k) => { const a = (R() - .5) * .12, b = (R() - .5) * .12, h = .9 + R() * .16; S.setMatrixAt(k, _m.compose(_p.set(x, 0, z), _q.setFromEuler(_e.set(a, R() * 6, b)), _s.set(1, h, 1))); S.setColorAt(k, _c.setScalar(.82 + R() * .3)); return [x - b * H * .8, H * .84 * h, z + a * H * .8]; }); worldGroup.add(S);
   const P = [], N = [], T = [], I = [], F = [], seg = 9, near = new Map(); L.forEach((q, k) => near.set(q[2] + '_' + q[3], k));
   L.forEach((q, k) => {                                        // entre deux piquets voisins : une chaînette

@@ -5,7 +5,7 @@
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
   off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0, link: true, back: 0, openAt: 0, badV: false, cards: new Map(), cr: 1 };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 15;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 16;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 

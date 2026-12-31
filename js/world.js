@@ -110,7 +110,7 @@ function rutReset() { rutInit(); RUT.h.fill(0); RUT.px.fill(128); RUT.tex.needsU
 const RP = { u: 0, v: 0, j: 0 };
 function rutPos(tr, x, z, i) {
   const N = tr.N, step = tr.L / N, k = Math.round(((x - tr.sx[i]) * tr.tx[i] + (z - tr.sz[i]) * tr.tz[i]) / step), j = ((i + k) % N + N) % N, dx = x - tr.sx[j], dz = z - tr.sz[j], lat = -dx * tr.tz[j] + dz * tr.tx[j];
-  if (Math.abs(lat) > tr.half[j] - 5 || tr.pipe[j] > 0 || (tr.relief && tr.surf[j] !== SURF.dirt && tr.surf[j] !== SURF.sand)) return false;
+  if (Math.abs(lat) > tr.half[j] - 5 || tr.pipe[j] > 0 || tr.cave[j] || (tr.relief && tr.surf[j] !== SURF.dirt && tr.surf[j] !== SURF.sand)) return false;
   RP.u = (lat / RUT.span + .5) * RUT.W - .5; RP.v = (j * step + dx * tr.tx[j] + dz * tr.tz[j]) / tr.L * RUT.H - .5; RP.j = j; return true;
 }
 /* Une roue passe : dig = force (part du creux restant), wide = largeur (1 = roue droite, plus en travers). */
@@ -431,18 +431,18 @@ function makeFxMesh(fs, blending, smoke) {
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = smoke ? 6 : 7; m.userData.fx = { pos, col, rot }; return m;
 }
 function puff(x, y, z, hex, n, spd, r, life, vy, grav, alpha) {
-  const glow = GLOW.has(hex); if (!glow) hex = shadeHex(x, z, hex); if (gstate !== 'menu') n = Math.ceil(n * (inSight(x, z) ? 1 : .5) * (eased > 1 ? .62 : 1));      // moins de grains au loin, et partout quand le téléphone peine
+  const glow = GLOW.has(hex); if (!glow) hex = shadeHex(x, z, hex, y); if (gstate !== 'menu') n = Math.ceil(n * (inSight(x, z) ? 1 : .5) * (eased > 1 ? .62 : 1));      // moins de grains au loin, et partout quand le téléphone peine
   for (let k = 0; k < n; k++) {
     if (puffs.length >= MAXP) puffs.shift();
     const a = Math.random() * TAU, v = spd * (.3 + Math.random() * .7);
-    puffs.push({ x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: (vy || 0) * (.5 + Math.random() * .8), g: grav === undefined ? -40 : grav, r: r * (.6 + Math.random() * .8), life, max: life, col: hex, rot: Math.random() * 6, spin: (Math.random() - .5) * 2.4, kind: glow ? 1 : 0, al: alpha || .78 });
+    puffs.push({ x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: (vy || 0) * (.5 + Math.random() * .8), g: grav === undefined ? -40 : grav, r: r * (.6 + Math.random() * .8), life, max: life, col: hex, f: y < 0 ? y - 12 : 0, rot: Math.random() * 6, spin: (Math.random() - .5) * 2.4, kind: glow ? 1 : 0, al: alpha || .78 });
   }
 }
 /* Dans un tuyau, poussière et gouttes sont dans l'ombre. */
-function shadeHex(x, z, hex) { const s = track.pipes.length ? pipeShade(track, x, z) : 1; return s > .98 ? hex : _c.set(hex).multiplyScalar(.2 + .8 * s).getHex(); }
+function shadeHex(x, z, hex, y) { const s = darkAt(track, x, z, y); return s > .98 ? hex : _c.set(hex).multiplyScalar(.2 + .8 * s).getHex(); }
 /* Un morceau lancé dans une direction précise : motte de terre, grain de sable, éclat de peinture, plume (drag élevé : elle flotte). */
 function clod(x, y, z, vx, vy, vz, r, life, hex, grav, drag) {
-  if (puffs.length >= MAXP) puffs.shift(); puffs.push({ x, y, z, vx, vy, vz, g: grav === undefined ? 950 : grav, r, life, max: life, col: shadeHex(x, z, hex), rot: Math.random() * 6, spin: rnd(16), kind: 3, al: 1, drag: drag || .5 });
+  if (puffs.length >= MAXP) puffs.shift(); puffs.push({ x, y, z, vx, vy, vz, g: grav === undefined ? 950 : grav, r, life, max: life, col: shadeHex(x, z, hex, y), f: y < 0 ? y - 8 : 0, rot: Math.random() * 6, spin: rnd(16), kind: 3, al: 1, drag: drag || .5 });
 }
 /* Une voiture est-elle assez près d'un joueur pour que ses gerbes se voient ? */
 function inSight(x, z) { return views.some(V => V.p >= 0 && Math.hypot(V.cam.position.x - x, V.cam.position.z - z) < 1500); }
@@ -549,7 +549,7 @@ const SWAY = { palmier: 1, pommier: .8, hortensia: 1.2, tournesol: 1.6, arbre: .
 function nearStreet(tr, x, w, z) { const S = tr.street; return !!S && x > S.x0 - 30 - w * .5 && x < S.x1 + 30 + w * .5 && !(z > (S.end || 1e9) + 60 + w * .5); }
 function buildSprites(tr) {
   if (tr.arena) { spriteMesh = silMesh = null; return; }      // l'arène a son public (arenes.js)
-  const art = ART[tr.index].sprites, R = seeded(991 + tr.index * 131), bag = [], pos = [], cor = [], uv = [], idx = [], spots = [], blobs = new THREE.Group(), sil = [];
+  const yard = tr.def.deco === 'casse', art = ART[tr.index].sprites, R = seeded(991 + tr.index * 131), bag = [], pos = [], cor = [], uv = [], idx = [], spots = [], blobs = new THREE.Group(), sil = [];
   art.forEach((s, k) => { for (let i = 0; i < s.n; i++) bag.push(k); });
   const put = (x, z, k, sc) => {
     const s = art[k], h = s.h * sc, w = h * s.ar, b = pos.length / 3;
@@ -560,7 +560,7 @@ function buildSprites(tr) {
   if (tr.def.deco === 'park') parkSpots(tr, R, put, art); else {
   const few = {}, sea = z => tr.tide && z > tr.tide.high - 60;
   // à l'intérieur du terrain, à l'écart de la piste
-  for (let k = 0; k < 6000 && spots.length < 170; k++) {
+  for (let k = 0; k < 6000 && spots.length < 170 && !yard; k++) {      // à la casse, rien ne pousse derrière la clôture
     const x = 40 + R() * (WW - 80), z = 40 + R() * (WH - 80), ki = bag[Math.floor(R() * bag.length)], s = art[ki], sc = .85 + R() * .4, w = s.h * sc * s.ar;
     if (sea(z) || nearStreet(tr, x, w, z) || trackHit(tr, x, z).m < 70 + w * .5 + talusAt(tr, HIT.mi) || flyGap(tr, x, z) < 40 + w * .5 || tr.jets.some(j => Math.hypot(j.x - x, j.z - z) < 170) || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + w) * .5 + 40) || tr.loops.some(L => Math.hypot(L.x - x, L.z - z) < 280)) continue;
     if (s.h < 140 && (few[ki] = (few[ki] || 0) + 1) > 12) continue;      // les petits objets trouvent toujours une place : on n'en garde que quelques-uns
@@ -569,7 +569,7 @@ function buildSprites(tr) {
   // une ceinture de grands décors tout autour, pour fermer l'horizon
   const P = 2 * (WW + WH);
   for (let k = 0; k < 130; k++) {
-    let d = (k + R() * .7) / 130 * P, off = 150 + R() * 620, x, z;
+    let d = (k + R() * .7) / 130 * P, off = (yard ? 560 : 150) + R() * 620, x, z;
     if (d < WW) { x = d; z = -off; } else if ((d -= WW) < WH) { x = WW + off; z = d; } else if ((d -= WH) < WW) { x = WW - d; z = WH + off; } else { x = -off; z = WH - (d - WW); }
     if (!sea(z) && !nearStreet(tr, x, 300, z)) put(x, z, R() < .55 ? 0 : bag[Math.floor(R() * bag.length)], 1.1 + R() * .8);
   }
@@ -599,7 +599,7 @@ function bendAt(tr, i) { const N = tr.N, p = (i - 9 + N) % N, q = (i + 9) % N; r
 let runMesh = [];
 function buildEdges(tr) {
   const N = tr.N, step = tr.L / N, park = tr.def.deco === 'park', mat = runMat(tr), run = i => tr.half[i] - tr.rd[i], tile = tr.L / Math.round(tr.L / 270), th = tr.def.theme; runMesh = [];
-  for (const [i0, n] of spans(tr, i => run(i) > 3 && !onStreet(tr, tr.sx[i], tr.sz[i]) && tr.surf[i] === SURF.dirt)) for (const s of [-1, 1]) {
+  for (const [i0, n] of spans(tr, i => run(i) > 3 && (tr.sy[i] < -.5 || !onStreet(tr, tr.sx[i], tr.sz[i])) && !tr.cave[i] && tr.surf[i] === SURF.dirt)) for (const s of [-1, 1]) {
     const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => { const a = tr.rd[i] - 34, b = tr.half[i] + 9, o = b + 46 + 9 * Math.sin(i * .7) + 7 * Math.sin(i * .31), C = [[a, .42, a / tile, 1], [b, .42, b / tile, 1]]; C.push([o, .3, o / tile, 0]); return s > 0 ? C : C.reverse().map(q => [-q[0], q[1], -q[2], q[3]]); }, tile), mat), false); m.renderOrder = -4; worldGroup.add(m); runMesh.push(m);
   }
   // vibreurs : béton peint, usé et terreux, au bord de la route dans les virages
@@ -610,7 +610,7 @@ function buildEdges(tr) {
   // piquets et cordes le long des lignes droites : ils défilent et donnent la vitesse ; chevrons à l'extérieur des virages
   const flags = [], signs = [], clear = (x, z, r) => trackHit(tr, x, z).m > r && flyGap(tr, x, z) > r && !nearStreet(tr, x, 40, z) && !tr.arches.some(A => Math.hypot(A.x - x, A.z - z) < A.w + 60) && !(tr.disc && Math.hypot(x - tr.disc.x, z - tr.disc.z) < 420) && x > -60 && z > -60;
   for (let i = 0; i < N; i += 24) {
-    if (tr.surf[i] !== SURF.dirt || tr.sy[i] > 1 || tr.pipe[i] > .3) continue; const b = bendAt(tr, i), straight = Math.abs(b) < 1 / 1600;
+    if (tr.surf[i] !== SURF.dirt || Math.abs(tr.sy[i]) > 1 || tr.pipe[i] > .3) continue; const b = bendAt(tr, i), straight = Math.abs(b) < 1 / 1600;
     for (const s of [-1, 1]) { const w = (tr.half[i] + 30) * s, x = tr.sx[i] - tr.tz[i] * w, z = tr.sz[i] + tr.tx[i] * w; if (!clear(x, z, 17)) continue; if (straight) flags.push([x, z, i, s]); else if (s * b < 0 && Math.abs(b) > 1 / 1200) signs.push([x, z, Math.atan2(tr.tz[i], tr.tx[i]), s]); }
   }
   edgeMarks(tr, flags, 24);
@@ -633,7 +633,7 @@ function refreshTextures(tr) {
   if (tr.def.deco === 'park') parkTextures(tr); else if (tr.arena) arenaTextures(tr); else if (roadMesh) { if (roadMesh.material.map) roadMesh.material.map.dispose(); roadMesh.material.map = makeRoadTex(tr); roadMesh.material.needsUpdate = true; relief(roadMesh.material, 'road' + i, IMG.road[i], tr.def.style === 'asphalt' ? 2.6 : 3.4, .8); }
   if (cutMat && tr.cuts.length && IMG.road[i] && !cutMat.userData.img) { cutMat.userData.img = true; cutMat.map.dispose(); cutMat.map = makeCutTex(tr); relief(cutMat, 'road' + i, IMG.road[i], tr.def.style === 'asphalt' ? 2.6 : 3.4, .8); cutMat.needsUpdate = true; }
   if (IMG.ground[i]) { const u = groundMat.userData.u; groundMat.userData.rk = 0; relief(groundMat, 'ground' + i, IMG.ground[i], tr.arena ? 1.6 : 3.2, tr.arena ? .5 : .85); u.uAvg.value = groundMat.userData['a' + i] || (groundMat.userData['a' + i] = avgLum(IMG.ground[i])); u.uMix.value = tr.arena ? 0 : 1; }
-  if (!tr.arena) { landTextures(); }
+  if (!tr.arena) { landTextures(); caveTextures(tr); }
   if (IMG.sky[i] && !TEX.sky[i]) {
     const t = new THREE.Texture(IMG.sky[i]); t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; TEX.sky[i] = t;
     // couleur de la brume : celle du ciel juste au-dessus de l'horizon
@@ -670,7 +670,7 @@ function loadTrackWorld(tr) {
     c.globalCompositeOperation = 'destination-out'; const R = seeded(37); for (let k = 0; k < 5200; k++) { c.fillStyle = `rgba(0,0,0,${.1 + R() * .5})`; c.beginPath(); c.ellipse(R() * W, R() * H, 1 + R() * R() * 26, .5 + R() * 2.4, (R() - .5) * .5, 0, TAU); c.fill(); } }));
   chk.anisotropy = maxAniso;
   if (!tr.arena) worldGroup.add(flatMesh(chk, 40, tr.rd[0] * 2, tr.sx[0], tr.sz[0], Math.atan2(tr.tz[0], tr.tx[0]), 1));
-  for (const p of tr.pads) { const m = flatMesh(matTex('turbo.jpg', '#8d8a80'), p.len, p.w, p.x, p.z, p.a, p.y + 1), o = m.material; m.material = matCache.padM || (matCache.padM = real('turbo.jpg', '#8d8a80', { roughness: .8, metalness: .1, polygonOffset: true, polygonOffsetFactor: o.polygonOffsetFactor, polygonOffsetUnits: o.polygonOffsetUnits })); if (o !== m.material) o.dispose(); worldGroup.add(layOn(m, tr, p.x, p.z, p.i)); }      // tôle striée, flèches jaunes à la bombe
+  for (const p of tr.pads) { const under = tr.cave && tr.cave[p.i], m = flatMesh(matTex('turbo.jpg', '#8d8a80'), p.len, p.w, p.x, p.z, p.a, p.y + (under ? 4.6 : 1)), o = m.material; m.material = matCache.padM || (matCache.padM = real('turbo.jpg', '#8d8a80', { roughness: .8, metalness: .1, polygonOffset: true, polygonOffsetFactor: o.polygonOffsetFactor, polygonOffsetUnits: o.polygonOffsetUnits })); if (under) m.material = matCache.padC || (matCache.padC = dryMat(matCache.padM.clone())); if (o !== m.material) o.dispose(); worldGroup.add(layOn(m, tr, p.x, p.z, p.i)); }      // tôle striée, flèches jaunes à la bombe
   for (const h of tr.hazards) worldGroup.add(h.kind === 'water' ? makePuddle(h, tr) : makeHazard(h));
   blockMesh = new THREE.InstancedMesh((tr.def.deco === 'park' ? logGeo() : barGeo()).clone(), tr.def.deco === 'park' ? logMat() : barMat(barKind(tr)), tr.blocks.length);
   blockMesh.frustumCulled = false; blockMesh.castShadow = tr.def.deco !== 'park'; blockMesh.receiveShadow = true;
@@ -679,7 +679,7 @@ function loadTrackWorld(tr) {
   for (const r of tr.ramps) worldGroup.add(makeWoodRamp(r));
   loopVis = []; for (const L of tr.loops) worldGroup.add(makeLoop(L), makeLoopLane(L));
   bumperVis = tr.bumpers.map(b => { const v = b.statue ? makeStatue(b) : tr.arena ? makeColumn(b) : makeBumper(b); worldGroup.add(v.g); return v; });
-  buildPipes(tr); buildStreet(tr); buildSprites(tr); buildNature(tr); buildFall(tr); buildFolk(tr); wxDress(tr); refreshTextures(tr);
+  buildPipes(tr); buildCaves(tr); buildStreet(tr); buildCasse(tr); buildSprites(tr); buildNature(tr); buildFall(tr); buildFolk(tr); wxDress(tr); refreshTextures(tr);
   resetTrackWorld(tr);
 }
 /* Remet le circuit à neuf avant chaque course. */
@@ -695,7 +695,7 @@ function resetTrackWorld(tr) {
 function updateWorldFx(dt, time, tr) {
   stepPebbles(dt); if (tr.street) stepStreet(dt, time);
   let n = 0, ng = 0;
-  for (let k = puffs.length - 1; k >= 0; k--) { const p = puffs[k]; p.life -= dt; if (p.life <= 0) { puffs.splice(k, 1); continue; } p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < 2) { p.y = 2; if (p.kind === 3 && p.g > 0) { p.vx *= .3; p.vz *= .3; p.life = Math.min(p.life, .25); } p.vy *= -.3; } const d = 1 - (p.kind === 3 ? p.drag : 2.5) * dt; p.vx *= d; p.vz *= d; }
+  for (let k = puffs.length - 1; k >= 0; k--) { const p = puffs[k]; p.life -= dt; if (p.life <= 0) { puffs.splice(k, 1); continue; } p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < p.f + 2) { p.y = p.f + 2; if (p.kind === 3 && p.g > 0) { p.vx *= .3; p.vz *= .3; p.life = Math.min(p.life, .25); } p.vy *= -.3; } const d = 1 - (p.kind === 3 ? p.drag : 2.5) * dt; p.vx *= d; p.vz *= d; }
   const S = puffMesh.userData.fx, G = glowMesh.userData.fx;
   for (const p of puffs) {
     const f = p.life / p.max, u = 1 - f; let F, i, size, alpha;
@@ -736,7 +736,7 @@ function updateWorldFx(dt, time, tr) {
   tr.bumpers.forEach((b, i) => { if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - dt * 4); const v = bumperVis[i]; if (!v) return; v.ring.scale.setScalar((v.big || 1) * (1 + b.pulse * .35)); v.cap.material.emissive.setScalar(b.pulse * .9); });
   rutSend(dt);
   WIND.value = time % 900; 
-  syncPark(tr, dt); syncPipes(tr, dt); syncWx(tr, dt); syncSurprises(tr, dt); syncArena(tr, dt); syncCoins(time);
+  syncPark(tr, dt); syncPipes(tr, dt); syncWx(tr, dt); syncSurprises(tr, dt); syncCasse(tr, dt); syncArena(tr, dt); syncCoins(time);
 }
 
 /* ---------- caméras : une par joueur ----------
@@ -753,13 +753,14 @@ function placeCamera(V, c, mode, dt, snap) {
   const cam = V.cam, st = V.st, asp = V.w / V.h, sp = Math.hypot(c.vx, c.vz), k = snap ? 1 : 1 - Math.exp(-dt * 16);
   st.x += (c.x - st.x) * k; st.z += (c.z - st.z) * k;
   if (track.relief) {                             // en relief, la caméra suit la hauteur du sol et s'incline avec la pente
-    const ky = snap ? 1 : 1 - Math.exp(-dt * 9), hop = Math.min(c.y - c.gy, 260), held = (c.carry && c.carry.wait <= 0) || c.held, wy = held ? c.y : c.tube && mode === 'top' ? c.gy - PIPE.R * (1 - Math.cos(c.tube.ph)) : c.air ? Math.max(c.y - Math.min(60, hop) * .45, 0) : c.gy; st.y += (wy - st.y) * ky;
+    const ky = snap ? 1 : 1 - Math.exp(-dt * 9), hop = Math.min(c.y - c.gy, 260), held = (c.carry && c.carry.wait <= 0) || c.held, wy = held ? c.y : c.tube && mode === 'top' ? c.gy - PIPE.R * (1 - Math.cos(c.tube.ph)) : c.air ? Math.max(c.y - Math.min(60, hop) * .45, Math.min(0, c.gy)) : c.gy; st.y += (wy - st.y) * ky;
     const wp = c.air || c.dead > 0 ? 0 : Math.tan(c.pitchG || 0); st.p += (wp - st.p) * (snap ? 1 : 1 - Math.exp(-dt * 4.5));
   } else st.y = st.p = 0;
   if (mode === 'top') {
     setFov(cam, 36, 30, asp);
-    const tH = Math.tan(cam.fov * Math.PI / 360) * asp, D = 560 / tH, lx = st.x + c.vx * .35, lz = st.z + c.vz * .35;
-    cam.position.set(lx, D * Math.cos(TOP_TILT) + st.y, lz + D * Math.sin(TOP_TILT)); cam.up.set(0, 1, 0); cam.lookAt(lx, st.y, lz);
+    const tH = Math.tan(cam.fov * Math.PI / 360) * asp, D = 560 / tH, lx = st.x + c.vx * .35; let lz = st.z + c.vz * .35, tilt = TOP_TILT, dy = 0;
+    if (track.caves.length) { const q = caveOf(track, c.prog), u = q ? clamp(-c.gy / 170, 0, 1) : 0; st.u = snap || st.u === undefined ? u : st.u + (u - st.u) * (1 - Math.exp(-dt * 5)); if (st.u > .001) { const k = st.u * st.u * (3 - 2 * st.u); if (q) st.cz = track.sz[(q.i0 + q.p0) % track.N]; tilt *= 1 - k; lz += (st.cz - lz) * k * .85; dy = -st.y * .6 * k; } }      // sous terre, on regarde droit dans la tranchée
+    cam.position.set(lx, D * Math.cos(tilt) + st.y + dy, lz + D * Math.sin(tilt)); cam.up.set(0, 0, -1); cam.lookAt(lx, st.y, lz);
   } else {
     // plus on va vite, plus le champ s'élargit, plus la caméra descend et se rapproche ; elle prend du retard quand la voiture bondit
     const vk = clamp((sp - 340) / 520, 0, 1) * (c.loop ? .4 : 1); st.k = snap || st.k === undefined ? vk : st.k + (vk - st.k) * (1 - Math.exp(-dt * 3.2)); st.sp = snap || st.sp === undefined ? sp : st.sp + (sp - st.sp) * (1 - Math.exp(-dt * 2.2)); const K = st.k, kick = clamp((sp - st.sp) * .16, -26, 46);
@@ -772,7 +773,7 @@ function placeCamera(V, c, mode, dt, snap) {
     if (track.relief) {
       const s = st.p < 0 ? st.p * .95 : st.p * .55; let px = st.x - ca * dist, pz = st.z - sa * dist, py = st.y + h - s * dist;
       const fl = floorY(track, px, pz, c.prog, c.y); st.f = snap || !(st.f > fl) ? fl : fl + (st.f - fl) * Math.exp(-dt * 5); py = Math.max(py, st.f + 52);     // jamais sous le tablier, même quand la voiture en tombe
-      cam.position.set(px, py, pz); pipeCam(track, cam.position, c.prog); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead); if (track.pipes.length) tubeCam(V, c, dt, snap, dist, h, ahead, st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead);
+      cam.position.set(px, py, pz); pipeCam(track, cam.position, c.prog); caveCam(track, cam.position, c.prog); cam.up.set(0, 1, 0); cam.lookAt(st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead); if (track.pipes.length) tubeCam(V, c, dt, snap, dist, h, ahead, st.x + ca * ahead, 18 + st.y + s * ahead, st.z + sa * ahead);
     } else {
       // une colonne passe entre la caméra et la voiture : la caméra se rapproche vite, puis reprend doucement sa distance
       let D = dist; for (const b of track.bumpers) { const bx = st.x - b.x, bz = st.z - b.z, u = bx * ca + bz * sa, l = Math.abs(bz * ca - bx * sa); if (u > 0 && u < dist + b.r + 20 && l < b.r + 24) D = Math.min(D, u - b.r - 22); }
@@ -814,5 +815,5 @@ function renderView(V, CH, gaugeFull) {
     if (dx * dx + dz * dz < 150 * 150 && V.cam.position.y - v.root.position.y < 160) { v.root.visible = false; hid.push(v.root); const H = PK.hands[v.ci]; if (H && H.visible) { H.visible = false; hid.push(H); } }   // une voiture collée à la caméra ne doit pas boucher la vue, ni la main géante qui la tient
   }
   for (const o of views) if (o !== V && o.pow && o.pow.g.visible) { o.pow.g.visible = false; hid.push(o.pow.g); }      // chacun son POWWW
-  placeFaces(V); fadeLoops(V); openPipes(V.top2); setGates(gaugeFull); wxView(V); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const o of hid) o.visible = true;
+  placeFaces(V); fadeLoops(V); openPipes(V.top2); openCaves(V.top2); setGates(gaugeFull); wxView(V); photoView(V, V.x, CH - V.y - V.h, V.w, V.h); for (const o of hid) o.visible = true;
 }

@@ -57,11 +57,11 @@ function ghostGap(c) {
   const G = GHOST.best && GHOST.best.g; if (!G || c.finished) return null; const lt = raceTime - c.lapT0, n = G.length / 6, k0 = c.gk === undefined || c.gkL !== c.lap ? 0 : c.gk; let b = 1e18, bi = k0; for (let i = Math.max(0, k0 - 20); i < Math.min(n, k0 + 60); i++) { const dx = G[i * 6] - c.x, dz = G[i * 6 + 1] - c.z, d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } } c.gk = bi; c.gkL = c.lap; return lt - bi * GSTEP;
 }
 /* Médailles : temps à battre au tour, en secondes, dans l'ordre bronze, argent, or (réglés d'après des tours chronométrés). */
-const MEDALS = [[44, 40.5, 38], [45.5, 42, 39], [46.5, 42.5, 39.5], [50.5, 46.5, 43.5], [56.5, 51, 48]];
+const MEDALS = [[44, 40.5, 38], [45.5, 42, 39], [45.5, 41.5, 38.5], [50.5, 46.5, 43.5], [56.5, 51, 48], null, [42.5, 39, 36]];
 function medalTimes(i) { return MEDALS[i] || null; }
 function medalOf(i, t) { const M = medalTimes(i); return !M || !t ? 0 : t <= M[2] ? 3 : t <= M[1] ? 2 : t <= M[0] ? 1 : 0; }
 
-/* ---------- championnat : cinq courses, des points, des pièces ---------- */
+/* ---------- championnat : six courses, des points, des pièces ---------- */
 const CUP_PTS = [10, 7, 4, 2], CUP_COINS = [80, 50, 30, 15];
 let cup = store('cup'), trophies = store('trophies') || {};
 if (cup && !(okInt(cup.r, 0, TRACK_ORDER.length) && Array.isArray(cup.pts) && cup.pts.length === 4 && cup.pts.every(v => okInt(v, 0, 999)) && ['easy', 'normal', 'hard'].includes(cup.lv))) cup = null;

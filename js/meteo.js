@@ -65,7 +65,7 @@ function wxDress(tr) {
 /* Où poser flaques et plaques de glace : sur du plat, loin des sauts, des tuyaux et des autres obstacles, d'un côté ou de l'autre pour qu'on puisse passer à côté. Toujours aux mêmes places pour un circuit : tous les téléphones en ligne voient la même piste. */
 function wxSpots(tr, [kind, n, r0, r1]) {
   const R = seeded(4200 + tr.index * 17 + n), L = [], N = tr.N, step = tr.L / N; let was = -1; for (let t = 0; t < n * 60; t++) {      // un tour de piste découpé en n secteurs : au plus un par secteur
-    const sec = Math.floor(t / 60); if (sec === was) continue; const i = Math.floor((sec + R()) / n * N) % N, r = r0 + R() * (r1 - r0), lim = tr.rd[i] - r * .75, lat = (R() < .5 ? -1 : 1) * (30 + R() * Math.max(0, lim - 30)); if (tr.sy[i] > 1 || tr.surf[i] !== SURF.dirt && tr.def.deco === 'park' || i < 40 || i > N - 60) continue; let ok = true;
+    const sec = Math.floor(t / 60); if (sec === was) continue; const i = Math.floor((sec + R()) / n * N) % N, r = r0 + R() * (r1 - r0), lim = tr.rd[i] - r * .75, lat = (R() < .5 ? -1 : 1) * (30 + R() * Math.max(0, lim - 30)); if (Math.abs(tr.sy[i]) > 1 || tr.surf[i] !== SURF.dirt && tr.def.deco === 'park' || i < 40 || i > N - 60) continue; let ok = true;
     for (let k = -26; k <= 26 && ok; k += 2) { const q = (i + k + N) % N; if (tr.pipe[q] > 0 || tr.open[q] || Math.abs(tr.sy[q]) > 1) ok = false; } const x = tr.sx[i] - tr.tz[i] * lat, z = tr.sz[i] + tr.tx[i] * lat; if (!ok || onStreet(tr, x, z) || (tr.tide && z > tr.tide.high - 160)) continue;
     const far = (o, d) => Math.hypot(o.x - x, o.z - z) > d; if (!tr.ramps.every(o => far(o, 330)) || !tr.loops.every(o => far(o, 420)) || !tr.bumpers.every(o => far(o, 200)) || !tr.hazards.every(o => far(o, 340)) || !tr.pads.every(o => far(o, 190)) || !L.every(o => far(o, 380)) || !tr.arches.every(o => far(o, 170)) || tr.cuts.some(c => { for (let j = 0; j < c.M; j += 3) if (Math.hypot(c.sx[j] - x, c.sz[j] - z) < c.half + r + 20) return true; return false; })) continue;
     was = sec; L.push({ kind, i, lat, x, z, y: groundY(tr, x, z, i), a: Math.atan2(tr.tz[i], tr.tx[i]), r });
@@ -74,9 +74,9 @@ function wxSpots(tr, [kind, n, r0, r1]) {
 
 /* ---------- ce qui tombe du ciel ----------
    Tout est calculé par la carte graphique : un nuage de gouttes (ou de flocons, ou de feuilles) entoure chaque caméra et se referme sur lui-même. Rien ne tombe dans les tuyaux. */
-const FALL_VS = `uniform vec3 uEye, uBox, uVel, uCam; uniform float uT, uSize, uExpo, uSway; uniform vec4 uTube[30]; attribute vec4 aS; varying vec2 vC; varying float vA;
+const FALL_VS = `uniform vec3 uEye, uBox, uVel, uCam; uniform float uT, uSize, uExpo, uSway; uniform vec4 uTube[30], uCave; uniform vec2 uCaveL; attribute vec4 aS; varying vec2 vC; varying float vA;
 #define TAU 6.2831853
-float shelter(vec3 p) { for (int i = 0; i < 30; i++) { if (uTube[i].z <= 0.0) break; vec2 e = p.xz - uTube[i].xy; if (dot(e, e) < uTube[i].z && p.y < uTube[i].w) return 0.0; } return 1.0; }
+float shelter(vec3 p) { for (int i = 0; i < 30; i++) { if (uTube[i].z <= 0.0) break; vec2 e = p.xz - uTube[i].xy; if (dot(e, e) < uTube[i].z && p.y < uTube[i].w) return 0.0; } if (uCaveL.x > 0.0 && p.y < uCaveL.y) { vec2 e = p.xz - uCave.xy; float s = dot(e, uCave.zw); if (s > 0.0 && s < uCaveL.x && abs(dot(e, vec2(-uCave.w, uCave.z))) < 1400.0) return 0.0; } return 1.0; }
 `;
 const RAIN_VS = FALL_VS + `void main() {
   vec3 v = uVel * (0.82 + 0.36 * aS.w), q = aS.xyz * uBox + v * uT; q.xz += uSway * vec2(sin(uT * (0.7 + aS.w) + aS.x * 40.0), cos(uT * (0.6 + aS.y) + aS.z * 40.0)); vec3 p = mod(q - uEye, uBox) - uBox * 0.5 + uEye, o = p - uEye;
@@ -98,11 +98,12 @@ const LEAF_VS = FALL_VS.replace('varying vec2 vC;', 'varying vec2 vC; varying ve
 const LEAF_FS = 'uniform sampler2D map; varying vec2 vC; varying vec3 vK; varying float vA;\nvoid main() { vec4 t = texture2D(map, vC); if (t.a * vA < 0.35) discard; gl_FragColor = vec4(mix(t.rgb, dot(t.rgb, vec3(0.33)) * vK * 2.0, 0.75), 1.0); }';
 function fallMesh(vs, fs, n, u, o) {
   const g = new THREE.InstancedBufferGeometry(), R = seeded(99 + n), S = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) S[i] = R(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aS', new THREE.InstancedBufferAttribute(S, 4)); g.instanceCount = n;
-  const U = { uEye: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uSize: { value: 1 }, uExpo: { value: 0 }, uSway: { value: 0 }, uCol: { value: new THREE.Vector4(1, 1, 1, 1) }, uTube: { value: WX.tube } }; for (const k in u) { const v = u[k]; if (Array.isArray(v)) U[k].value.set(...v); else U[k] = { value: v }; }
+  const U = { uEye: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uSize: { value: 1 }, uExpo: { value: 0 }, uSway: { value: 0 }, uCol: { value: new THREE.Vector4(1, 1, 1, 1) }, uTube: { value: WX.tube }, uCave: { value: WX.cave }, uCaveL: { value: WX.caveL } }; for (const k in u) { const v = u[k]; if (Array.isArray(v)) U[k].value.set(...v); else U[k] = { value: v }; }
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial(Object.assign({ uniforms: U, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, side: THREE.DoubleSide }, o))); m.frustumCulled = false; m.renderOrder = 8; m.userData.n = n; m.userData.own = true; return m;
 }
 function wxFall(tr) {
   const w = WX.w; WX.tube = Array.from({ length: 30 }, () => new THREE.Vector4(0, 0, 0, 0)); let n = 0; for (const q of tr.pipes) { const m = Math.min(15, Math.ceil(q.len / 100) + 1); for (let k = 0; k < m && n < 30; k++) { const i = (q.i0 + Math.round(k / (m - 1) * q.n)) % tr.N; WX.tube[n++].set(tr.sx[i], tr.sz[i], 218 * 218, tr.sy[i] + PIPE.R * 2 + 24); } }
+  WX.cave = new THREE.Vector4(); WX.caveL = new THREE.Vector2(); if (tr.caves.length) { const q = tr.caves[0], A = caveAxis(tr, q); WX.cave.set(A.x, A.z, A.tx, A.tz); WX.caveL.set(q.len, -8); }
   WX.drops = WX.rings = WX.leaves = null; const add = m => { WX.group.add(m); return m; };
   if (w.rain) { const d = w.storm ? 1 : .55; WX.drops = add(fallMesh(RAIN_VS, RAIN_FS, Math.round(1900 * w.rain), { uBox: [1300, 760, 1300], uVel: w.storm ? [-330, -1750, 140] : [-90, -1400, 60], uSize: .85, uExpo: 1 / 52, uCol: w.storm ? [.74, .8, .88, .5] : [.86, .91, .96, .42] })); WX.rings = add(fallMesh(RING_VS, RING_FS, Math.round(700 * w.rain), { uBox: [1100, 1, 1100], uCol: [.86, .92, .97, .22 * d + .06] }, { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); WX.rings.renderOrder = 3; }
   if (w.flakes) WX.drops = add(fallMesh(RAIN_VS, RAIN_FS, 2300, { uBox: [1500, 800, 1500], uVel: [-90, -190, 50], uSize: 2.5, uExpo: 1 / 90, uSway: 26, uCol: [.97, .98, 1, .92] }));
@@ -112,7 +113,7 @@ function wxFall(tr) {
 const _wf = new THREE.Vector3();
 function wxView(V) {
   if (!WX.drops && !WX.leaves) return; const p = V.cam.position, gap = lifeT - (V.wxT || 0), W = V.wxV || (V.wxV = new THREE.Vector3()); if (V.wxP && gap > .001 && gap < .2 && V.wxP.distanceTo(p) < 400) W.lerp(_wf.copy(p).sub(V.wxP).divideScalar(gap), .4); else if (!V.wxP || gap < 0 || gap > .2) W.set(0, 0, 0); (V.wxP || (V.wxP = new THREE.Vector3())).copy(p); V.wxT = lifeT; V.cam.getWorldDirection(_wf); _wf.y = 0; if (_wf.lengthSq() > .001) _wf.normalize();
-  for (const m of [WX.drops, WX.rings, WX.leaves]) { if (!m) continue; const U = m.material.uniforms, b = U.uBox.value; U.uEye.value.copy(p).addScaledVector(_wf, b.x * .34); U.uEye.value.y += m === WX.rings ? 0 : b.y * .2; U.uCam.value.copy(W); U.uT.value = WX.t; m.geometry.instanceCount = Math.round(m.userData.n * (carLite ? .5 : 1) * (views.length > 1 ? .7 : 1)); }
+  for (const m of [WX.drops, WX.rings, WX.leaves]) { if (!m) continue; const U = m.material.uniforms, b = U.uBox.value; U.uEye.value.copy(p).addScaledVector(_wf, b.x * .34); U.uEye.value.y += m === WX.rings ? 0 : b.y * .2; U.uCam.value.copy(W); U.uT.value = WX.t; m.geometry.instanceCount = p.y < -40 && caveShade(track, p.x, p.z, p.y) < .75 ? 0 : Math.round(m.userData.n * (carLite ? .5 : 1) * (views.length > 1 ? .7 : 1)); }
 }
 
 /* ---------- feuilles mortes ---------- */
@@ -122,7 +123,7 @@ const leafCell = (R, c) => { const k = (c === undefined ? R() < .5 : c) ? 5 : 4;
 function wxLitter(tr) {
   if (tr.arena) return; buildBitsMat(); const n = 2100, R = seeded(6100 + tr.index), g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cell = new Float32Array(n * 4), M = new THREE.InstancedMesh(g, matCache.bitsM, n); let k = 0, heap = [0, 0, 0];
   for (let t = 0; t < n * 6 && k < n; t++) {
-    if (t % 22 === 0) heap = [Math.floor(R() * tr.N), (R() < .5 ? -1 : 1) * (R() < .34 ? R() * .9 : 1 + R() * .5), 40 + R() * 90]; const i = (heap[0] + Math.round((R() - .5) * 14) + tr.N) % tr.N; if (tr.pipe[i] > 0 || tr.sy[i] > 200) continue; const lat = tr.half[i] * heap[1] + (R() + R() - 1) * heap[2] * .8, x = tr.sx[i] - tr.tz[i] * lat + (R() - .5) * 50, z = tr.sz[i] + tr.tx[i] * lat + (R() - .5) * 50, on = Math.abs(lat) < tr.half[i] - 8; if (tr.tide && z > tr.tide.high - 90) continue; if (!on && (tr.sy[i] > 1 || !openGround(tr, x, z, 6))) continue;
+    if (t % 22 === 0) heap = [Math.floor(R() * tr.N), (R() < .5 ? -1 : 1) * (R() < .34 ? R() * .9 : 1 + R() * .5), 40 + R() * 90]; const i = (heap[0] + Math.round((R() - .5) * 14) + tr.N) % tr.N; if (tr.pipe[i] > 0 || tr.sy[i] > 200 || tr.sy[i] < -.5) continue; const lat = tr.half[i] * heap[1] + (R() + R() - 1) * heap[2] * .8, x = tr.sx[i] - tr.tz[i] * lat + (R() - .5) * 50, z = tr.sz[i] + tr.tx[i] * lat + (R() - .5) * 50, on = Math.abs(lat) < tr.half[i] - 8; if (tr.tide && z > tr.tide.high - 90) continue; if (!on && (tr.sy[i] > 1 || !openGround(tr, x, z, 6))) continue;
     const d = 15 + R() * 13; cell.set(leafCell(R), k * 4); M.setMatrixAt(k, _m.compose(_p.set(x, (on ? groundY(tr, x, z, i) : 0) + 2.3 + R() * 1.6, z), _q.setFromEuler(_e.set((R() - .5) * .5, R() * TAU, (R() - .5) * .5)), _s.set(d, 1, d))); M.setColorAt(k, _c.set(LEAFC[Math.floor(R() * LEAFC.length)]).multiplyScalar(1.1 + R() * .5)); k++;
   }
   M.count = k; g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 4)); M.frustumCulled = false; M.receiveShadow = true; M.renderOrder = 1; M.userData.own = true; WX.group.add(M);
@@ -146,10 +147,10 @@ function syncWx(tr, dt) {
   } else if (SKYU.uFlash.value) { SKYU.uFlash.value = 0; skyLight.intensity = tr.def.theme.fill || 1; }
 }
 /* Adhérence là où se trouve la voiture : la glace glisse vraiment, le reste se sent sans piéger. */
-const wxGrip = c => !c.cut && track.pipe[c.prog] > .5 ? 1 : WX.w.grip;
+const wxGrip = c => !c.cut && (track.pipe[c.prog] > .5 || track.cave[c.prog]) ? 1 : WX.w.grip;
 /* Neige, feuilles et route mouillée projetées par les roues. */
 function wxWheels(c, sp, dt, fx, fz) {
-  const w = WX.w; if (c.air || sp < 170 || (!c.cut && track.pipe[c.prog] > 0)) return; const k = Math.min(1, sp / 700);
+  const w = WX.w; if (c.air || sp < 170 || (!c.cut && (track.pipe[c.prog] > 0 || track.cave[c.prog]))) return; const k = Math.min(1, sp / 700);
   if (w.leaf && Math.random() < dt * (7 + 16 * (c.off > .4 ? 1 : 0) + 12 * Math.min(1, c.slip / 200)) * k) kickLeaves(c, 1 + (Math.random() * 2.4 | 0), sp);
   if (w.snow && Math.random() < dt * 34 * k) { const s = Math.random() < .5 ? -1 : 1; clod(c.x - fx * 34 - fz * 27 * s, c.gy + 5, c.z - fz * 34 + fx * 27 * s, c.vx * .3 + rnd(80), 90 + Math.random() * 170 * k, c.vz * .3 + rnd(80), 1.5 + Math.random() * 2.4, .5, 0xf1f5fb, 700); if (Math.random() < .5) puff(c.x - fx * 40 - fz * 26 * s, c.gy + 7, c.z - fz * 40 + fx * 26 * s, 0xf4f7fc, 1, 40, 8 + 8 * k, .55, 60, -10, .3); }
   if (w.wet > .6) wetWheels(c, sp, dt, fx, fz, k);

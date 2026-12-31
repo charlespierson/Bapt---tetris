@@ -1,7 +1,7 @@
 'use strict';
 /* L'accueil : la voiture du joueur, garée au bord du circuit choisi, dans son vrai décor, pendant que les autres passent à fond derrière elle.
    Pour chaque circuit : où elle est garée (part du tour, bord : 1 à droite de la piste, -1 à gauche, retrait depuis le bord) et de quel côté on la regarde (angle par rapport au sens de la piste). */
-const HEROS = [[.45, -1, 62, 0], [.075, 1, 62, 0], [.275, 1, 62, 0], [.14, 1, 62, 0], [.5, 1, 62, 0], [.3, 1, 40, 0]];
+const HEROS = [[.45, -1, 62, 0], [.075, 1, 62, 0], [.275, 1, 62, 0], [.14, 1, 62, 0], [.5, 1, 62, 0], [.3, 1, 40, 0], [.678, -1, 62, 32]];
 const HERO = { on: false, az: 0, x: 0, y: 0, z: 0, t: 0, fx: .5, fy: .5, fw: 1, fh: 1 };
 function parkHero() {
   const c = cars[0], tr = track, [f, side, inn, az] = HEROS[trackIdx] || HEROS[0], i = Math.floor(f * tr.N) % tr.N, w = tr.half[i] - inn, tx = tr.tx[i], tz = tr.tz[i]; if (!c) return;
@@ -16,7 +16,7 @@ function heroCamera(V, dt) {
 /* ---------- la surprise ----------
    Tout au fond de l'accueil, une voiture inconnue est garée. Rien ne le dit : il faut la voir, et la toucher. Elle demande alors son code ; ensuite, la toucher change de voiture (celle qu'on ne conduit pas attend au fond).
    EGGS : pour chaque circuit, où elle est garée par rapport à la voiture du joueur, téléphone debout puis couché : recul (en s'éloignant de l'appareil), décalage vers la gauche de l'image, posée sur des caisses (1) ou par terre (0). */
-const EGGS = [[420, -30, 1, 600, -165, 0], [420, 30, 1, 420, 150, 1], [420, 60, 1, 560, 120, 1], [420, 60, 1, 560, 90, 1], [420, 0, 1, 420, 120, 1], [300, -90, 1, 600, -160, 0]];
+const EGGS = [[420, -30, 1, 600, -165, 0], [420, 30, 1, 420, 150, 1], [420, 60, 1, 560, 120, 1], [420, 60, 1, 560, 90, 1], [420, 0, 1, 420, 120, 1], [300, -90, 1, 600, -160, 0], [420, -95, 1, 420, 130, 0]];
 const EGG = { v: null, box: null, on: false, x: 0, y: 0, z: 0, a: 0, t: 0, i: 0, lat: 0, wide: false }, EGG_C = 37, _eg = new THREE.Vector3();
 function eggPark() {
   const E = EGG, W = E.wide = CW > CH, q = EGGS[trackIdx] || EGGS[0], u = q[W ? 3 : 0], l = q[W ? 4 : 1], up = q[W ? 5 : 2], ca = Math.cos(HERO.az), sa = Math.sin(HERO.az); E.x = HERO.x - ca * u - sa * l; E.z = HERO.z - sa * u + ca * l; const k = trackHit(track, E.x, E.z), i = E.i = k.mi, y = groundY(track, E.x, E.z, i); E.lat = track.arena ? 0 : (E.z - track.sz[i]) * track.tx[i] - (E.x - track.sx[i]) * track.tz[i]; E.y = y + (up ? EGG_C : 0); E.a = HERO.az - .8; E.on = true;

@@ -3,7 +3,7 @@
    Tout est calculé à partir de l'heure de la course (lifeT) : en ligne, chaque appareil voit la même chose au même moment. */
 let lifeT = 0;
 
-function resetLife() { lifeT = 0; for (const w of track.saws) w.tilt = 1; }
+function resetLife() { lifeT = 0; resetDog(); for (const w of track.saws) w.tilt = 1; }
 /* Avance du monde : appelée une fois par pas de simulation. */
 function stepLife(dt) {
   const tr = track; if (gstate === 'race') lifeT = raceTime; else if (gstate === 'countdown') lifeT = -countT; else lifeT += dt;
@@ -16,7 +16,7 @@ function stepLife(dt) {
 }
 /* Tout ce qui agit sur une voiture simulée ici : le plateau qui tourne et la cascade. */
 function lifeCar(c, dt) {
-  const tr = track; if (!tr.relief) return; const low = c.y - c.gy < 30;
+  const tr = track; if (!tr.relief) return; if (c.bitT > 0) bittenCar(c, dt); const low = c.y - c.gy < 30;
   const D = tr.disc;
   if (D && c.y < 70) {
     const dx = c.x - D.x, dz = c.z - D.z, r = Math.hypot(dx, dz);

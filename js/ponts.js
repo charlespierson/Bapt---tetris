@@ -2,7 +2,7 @@
 /* Le relief des circuits (sauf l'aire de jeux, qui a son propre décor dans park.js) : la route qui monte et descend, les remblais et les falaises, et le pont de chaque monde :
    promenade en planches et cordages à la plage, pont de bois au jardin, pont suspendu au canyon, rampe et étage en béton au parking. Les hauteurs utiles au jeu viennent de tracks.js. */
 const LAND = { mat: null };
-const SPAN = { sand: 'quay', garden: 'wood', dirt: 'hang', parking: 'beton' };
+const SPAN = { sand: 'quay', garden: 'wood', dirt: 'hang', parking: 'beton', casse: 'tole' };
 /* Matière des remblais : le même sol que le reste du terrain, mais plein (il cache ce qui est derrière). Les images sont posées par refreshTextures. */
 function landMat() { return LAND.mat || (LAND.mat = groundSoil(new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x0c0c0c, shininess: 8 }))); }
 function landTextures() {
@@ -13,12 +13,12 @@ function spans(tr, test) {
   const out = []; for (const [i0, n] of runsOf(tr, test)) { let s = 0; for (let k = 0; k < n; k++) if (tr.lip[(i0 + k) % tr.N]) { out.push([(i0 + s) % tr.N, k - s]); s = k + 1; } out.push([(i0 + s) % tr.N, n - s]); } return out.filter(q => q[1] > 1);
 }
 /* Largeur du talus au point i : 0 sur le plat et sur les ponts. */
-function talusAt(tr, i) { if (tr.pipe[i] > .5 || tr.pipe[(i + 12) % tr.N] >= 1 || tr.pipe[(i - 12 + tr.N) % tr.N] >= 1) return PIPE.R + 215 - tr.half[i]; return tr.relief && (tr.surf[i] === SURF.dirt || tr.surf[i] === SURF.sand) ? tr.sy[i] / tr.talus : 0; }
+function talusAt(tr, i) { if (tr.sy[i] < -.5) return 34; if (tr.pipe[i] > .5 || tr.pipe[(i + 12) % tr.N] >= 1 || tr.pipe[(i - 12 + tr.N) % tr.N] >= 1) return PIPE.R + 215 - tr.half[i]; return tr.relief && (tr.surf[i] === SURF.dirt || tr.surf[i] === SURF.sand) ? tr.sy[i] / tr.talus : 0; }
 
 function buildLand(tr) {
   const kind = tr.def.key === 'parking' ? 'road' : tr.def.key === 'garden' ? 'pale' : 'dirt', vLen = tr.L / (2 * Math.round(tr.L / 560)), N = tr.N, dirt = i => tr.surf[i] === SURF.dirt;
   const mat = rutMat(new THREE.MeshPhongMaterial({ specular: 0x101010, shininess: 10, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), kind, tr.L); mat.userData.ownMap = true; roadMesh = null;
-  for (const [i0, n] of spans(tr, i => dirt(i) && tr.pipe[i] < 1 && !onStreet(tr, tr.sx[i], tr.sz[i]))) { const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => [[-tr.rd[i], .7, 0], [tr.rd[i], .7, 1]], vLen), mat), false); m.renderOrder = -3; worldGroup.add(m); roadMesh = roadMesh || m; }
+  for (const [i0, n] of spans(tr, i => dirt(i) && tr.pipe[i] < 1 && !tr.cave[i] && (tr.sy[i] < -.5 || !onStreet(tr, tr.sx[i], tr.sz[i])))) { const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => [[-tr.rd[i], .7, 0], [tr.rd[i], .7, 1]], vLen), mat), false); m.renderOrder = -3; worldGroup.add(m); roadMesh = roadMesh || m; }
   // remblais et dunes : une coupe en trapèze, un peu bosselée
   const ends = []; for (const [a0, a] of spans(tr, i => dirt(i) && tr.sy[i] > .6)) {
     const i0 = (a0 - 1 + N) % N, n = a + 1, g = ribbon(tr, i0, n, i => { const y = tr.sy[i], o = y / tr.talus, w = tr.half[i] + 10, b = y > 20 ? (Math.sin(i * .37) + Math.sin(i * .93 + 1) * .6) * Math.min(9, y * .08) : 0; return [[-w - o - 8 - b, -y - 2, 0], [-w - o * .5 - b * .6, -y * .52 - b, 0], [-w, -1.6, 0], [w, -1.6, 0], [w + o * .5 + b * .6, -y * .52 + b, 0], [w + o + 8 + b, -y - 2, 0]]; }, 100), P = g.attributes.position, U = g.attributes.uv;
@@ -53,9 +53,9 @@ function ropeBatch() {
 }
 /* Une corde qui pend entre deux points. */
 function sagged(a, b, d) { const P = []; for (let k = 0; k <= 6; k++) { const f = k / 6; P.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - d * 4 * f * (1 - f), a[2] + (b[2] - a[2]) * f]); } return P; }
-const TINTS = { quay: [0xffffff, 0xf3ead8, 0xe6d8bf, 0xfff8ea, 0xdccbb0], wood: [0xf6dcb8, 0xe9c79c, 0xfbe6c8, 0xdcb789, 0xf0d2a8], hang: [0xe6c6a0, 0xd3b089, 0xf0d6b4, 0xc49f78, 0xdcbb95], beton: [0xf2efe8, 0xe9e6de, 0xfaf7f0] };
+const TINTS = { quay: [0xffffff, 0xf3ead8, 0xe6d8bf, 0xfff8ea, 0xdccbb0], wood: [0xf6dcb8, 0xe9c79c, 0xfbe6c8, 0xdcb789, 0xf0d2a8], hang: [0xe6c6a0, 0xd3b089, 0xf0d6b4, 0xc49f78, 0xdcbb95], beton: [0xf2efe8, 0xe9e6de, 0xfaf7f0], tole: [0xffffff, 0xe6d6c8, 0xfff2e4, 0xd2c2b4] };
 function buildSpans(tr) {
-  const st = SPAN[tr.def.key], stone = st === 'beton', T = TINTS[st], R = seeded(880 + tr.index), N = tr.N, step = tr.L / N, g = worldGroup, m = briMats(), W = tintBatch(stone ? 190 : undefined), PT = tintBatch(60), ST = tintBatch(60), RO = ropeBatch(), tint = () => T[Math.floor(R() * T.length)];
+  const st = SPAN[tr.def.key], stone = st === 'beton', plate = st === 'tole', T = TINTS[st], R = seeded(880 + tr.index), N = tr.N, step = tr.L / N, g = worldGroup, m = briMats(), W = tintBatch(stone ? 190 : plate ? 150 : undefined), PT = tintBatch(60), ST = tintBatch(60), RO = ropeBatch(), tint = () => T[Math.floor(R() * T.length)];
   const joint = (x, z, y) => tr.decks.some(c => { for (let j = c.j0; j < Math.min(c.M, c.j1 + 9); j++) if (Math.hypot(c.sx[j] - x, c.sz[j] - z) < c.half + 12 && Math.abs(c.sy[Math.min(j, c.j1)] - y) < 48) return true; return false; });      // là où une planche rejoint le pont, pas de garde-corps
   for (const [i0, n] of runsOf(tr, i => tr.surf[i] === SURF.wood)) {
     const at = q => (i0 + Math.floor(q) + N) % N, P = (q, w, h) => { const i = at(q), j = (i + 1) % N, f = q - Math.floor(q), L = A => A[i] + (A[j] - A[i]) * f; return [L(tr.sx) - L(tr.tz) * w, L(tr.sy) + h, L(tr.sz) + L(tr.tx) * w]; }, hw = q => tr.half[at(q)], dir = q => Math.atan2(tr.tz[at(q)], tr.tx[at(q)]);
@@ -63,7 +63,7 @@ function buildSpans(tr) {
     const bar = (B, q0, q1, w0, w1, h0, h1, hex, sd) => { if (w0 > w1) [w0, w1] = [w1, w0]; const f = (q, h) => [P(q, w0, h), P(q, w1, h)], [a0, b0] = f(q0, h0), [a1, b1] = f(q0, h1), [d0, c0] = f(q1, h0), [d1, c1] = f(q1, h1); for (const Q of [[a1, b1, c1, d1], [a0, d0, c0, b0], [c0, d0, d1, c1], [a0, b0, b1, a1], [b0, c0, c1, b1], [d0, a0, a1, d1]]) B.face(Q, hex, sd); };
     const edge = (q, s) => { const p = P(q, s * (hw(q) + 9), 0); return tr.open[at(q)] ? 2 : p[1] > 20 && joint(p[0], p[2], p[1]) ? 1 : 0; };      // 0 : garde-corps ; 1 : une planche arrive là ; 2 : pas de bord, on peut sauter
     // le dessus : des planches une à une, ou des dalles
-    const d = stone ? 12 : 3.4, c = Math.max(1, Math.round(n / d)), l = n / c, gap = (stone ? 1.6 : st === 'hang' ? 3 : 1.5) / step; for (let k = 0; k < c; k++) { const e = stone ? 0 : R() * 7; bar(W, k * l, (k + 1) * l - gap, -hw(k * l) - (stone ? 16 : 10 + e), hw(k * l) + (stone ? 16 : 17 - e), stone ? -24 : -7, .5 - (stone ? 0 : R() * .6), tint(), R()); }
+    const d = stone ? 12 : plate ? 9 : 3.4, c = Math.max(1, Math.round(n / d)), l = n / c, gap = (stone || plate ? 1.6 : st === 'hang' ? 3 : 1.5) / step; for (let k = 0; k < c; k++) { const e = stone ? 0 : R() * 7; bar(W, k * l, (k + 1) * l - gap, -hw(k * l) - (stone ? 16 : 10 + e), hw(k * l) + (stone ? 16 : 17 - e), stone ? -24 : -7, .5 - (stone ? 0 : R() * .6), tint(), R()); }
     // poutres sous le tablier
     if (!stone) for (const w of [-.74, 0, .74]) for (let q = 0; q < n; q += 6) bar(W, q, Math.min(n, q + 6), w * hw(q) - 8, w * hw(q) + 8, -25, -7, 0xb8946c, R());
     // bords
@@ -72,6 +72,7 @@ function buildSpans(tr) {
       if (!e0 && !(st === 'hang')) { const p = P(q, s * (w + 9), 0); if (stone) ST.add(p[0], p[1] + 22, p[2], 9, 48, 12, a, 0, 0, 0x9aa1a8, R()); else W.add(p[0], p[1] + 22, p[2], 11, st === 'quay' ? 90 : 88, 11, a, 0, 0, st === 'quay' ? 0xcdb795 : 0xe0bd90, R()); if (st === 'quay') { W.add(p[0], p[1] + 68, p[2], 15, 4, 15, a, 0, 0, 0xf2e6cf, R()); } }
       if (e0 === 2 || e1 === 2) { for (let k = 0; k < 3; k++) bar(PT, q + k * D / 3, Math.min(n, q + (k + 1) * D / 3), s * (w - 3), s * (w + 10), .5, 4.4, k + q / D & 1 ? 0xd8242c : 0xf4f1ea, 0); continue; } if (e0 || e1) continue;
       if (stone) { for (let k = 0; k < 2; k++) bar(PT, q + k * D / 2, q + (k + 1) * D / 2, s * (w + 3), s * (w + 15), .5, 13, k ? 0xe3b021 : 0x26272a, 0); bar(ST, q, q1, s * (w + 1.5), s * (w + 4.5), 25, 32, 0xd3d8dd, 0); bar(ST, q, q1, s * (w - 1), s * (w + 2), 30, 40, 0xc3c9cf, 0); bar(ST, q, q1, s * (w + 1.5), s * (w + 4.5), 38, 46, 0xd3d8dd, 0); }
+      else if (plate) { for (const [a, b] of [[24, 30], [50, 57]]) bar(ST, q, q1, s * (w + 6), s * (w + 12), a, b, b > 40 ? 0xd9a514 : 0x8a5a3c, 0); bar(PT, q, q1, s * (w + 1), s * (w + 5), .5, 15, (q / D | 0) & 1 ? 0xe3b021 : 0x26272a, 0); }
       else if (st === 'wood') { bar(W, q, q1, s * (w + 1), s * (w + 16), 62, 69, tint(), R()); bar(W, q, q1, s * (w + 4), s * (w + 9), 30, 42, tint(), R()); bar(W, q, q1, s * (w + 3), s * (w + 9), .5, 15, tint(), R()); }
       else if (st === 'quay') { bar(W, q, q1, s * (w + 3), s * (w + 10), .5, 13, tint(), R()); for (const h of [56, 32]) RO.add(sagged(P(q, s * (w + 9), h), P(q1, s * (hw(q1 - .01) + 9), h), 8), 3.1); }
       else { bar(W, q, q1, s * (w + 3), s * (w + 10), .5, 12, tint(), R()); RO.add(sagged(P(q, s * (w + 14), 40), P(q1, s * (hw(q1 - .01) + 14), 40), 3), 2.4); }
@@ -85,7 +86,7 @@ function buildSpans(tr) {
     if (st === 'hang') hangCables(tr, P, hw, n, edge, W, RO, R, dir);
     if (stone) for (let q = 10; q < n - 12; q += 26) bar(PT, q, q + 11, -5, 5, .5, 1, 0xdedbd0, 0);
   }
-  if (W.n) g.add(W.mesh(stone ? LAND.beton || (LAND.beton = real('beton.jpg', '#a9a49a', { vertexColors: true })) : m.wood)); if (PT.n) g.add(PT.mesh(LAND.paint || (LAND.paint = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x222222, shininess: 24 })))); if (ST.n) g.add(ST.mesh(LAND.steel || (LAND.steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .65, envMapIntensity: .9 })))); if (RO.n) g.add(RO.mesh(LAND.rope || (LAND.rope = real('corde.jpg', '#b79c70', { roughness: .95 }))));
+  if (W.n) g.add(W.mesh(stone ? LAND.beton || (LAND.beton = real('beton.jpg', '#a9a49a', { vertexColors: true })) : plate ? LAND.tole || (LAND.tole = real('platelage.jpg', '#7a4a30', { vertexColors: true, roughness: .9, envMapIntensity: .35 })) : m.wood)); if (PT.n) g.add(PT.mesh(LAND.paint || (LAND.paint = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x222222, shininess: 24 })))); if (ST.n) g.add(ST.mesh(LAND.steel || (LAND.steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .65, envMapIntensity: .9 })))); if (RO.n) g.add(RO.mesh(LAND.rope || (LAND.rope = real('corde.jpg', '#b79c70', { roughness: .95 }))));
 }
 /* Pont suspendu : deux portiques en rondins à chaque bout, deux gros câbles qui plongent au milieu, des suspentes. */
 function hangCables(tr, P, hw, n, edge, W, RO, R, dir) {

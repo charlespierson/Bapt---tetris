@@ -2,8 +2,8 @@
 /* Les canalisations : de gros tuyaux de béton à demi enterrés que la piste traverse. Dehors, un mur percé et un talus ; dedans, il fait noir :
    la lumière n'entre que par les bouts et par des grilles au plafond, les phares éclairent la paroi, et le fond humide reflète la sortie. Les très longs ont leur propre éclairage, un par monde. Les formes utiles au jeu (pipeDip, pipe) sont dans tracks.js. */
 const PIPES = { sky: { value: new THREE.Color(.8, .92, 1.1) }, car: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -1e5, 0, 0)) }, dir: { value: Array.from({ length: 4 }, () => new THREE.Vector3(1, 0, 0)) }, top: [], mats: [], fall: 150, lamps: null, fog: { value: new THREE.Vector2(4500, 26000) }, echo: null };
-/* Éclairage des très longs tuyaux : 1 anneaux de néon (parking), 2 hublots de mine (canyon), 3 grilles et peinture lumineuse (plage), 4 grilles sous les feuillages (jardin), 5 guirlande (aire de jeux). 0 : un tuyau ordinaire. */
-const PIPE_STYLE = { parking: 1, dirt: 2, sand: 3, garden: 4, park: 5 }, pipeStyle = (tr, q) => q.style === undefined ? q.style = q.len > 1900 ? PIPE_STYLE[tr.def.key] || 0 : 0 : q.style;
+/* Éclairage des très longs tuyaux : 1 anneaux de néon (parking), 2 hublots de mine (canyon), 3 grilles et peinture lumineuse (plage), 4 grilles sous les feuillages (jardin), 5 guirlande (aire de jeux), 6 gyrophares dans la tôle rouillée (casse). 0 : un tuyau ordinaire. */
+const PIPE_STYLE = { parking: 1, dirt: 2, sand: 3, garden: 4, park: 5, casse: 6 }, pipeStyle = (tr, q) => q.style === undefined ? q.style = q.len > 1900 ? PIPE_STYLE[tr.def.key] || 0 : 0 : q.style;
 /* Nombre de grilles au plafond, réparties sur la longueur. */
 const GRATE_R = 47, pipeGrate = q => q.style === 3 || q.style === 4 ? Math.round(q.len / 900) : q.style ? 0 : q.len > 1100 ? 1 : 0;
 /* Clarté au point (x, z) : 1 dehors, presque 0 au fond du tuyau. */
@@ -21,7 +21,7 @@ function pipeCovers(tr, x, z, h) {
 /* Paroi intérieure. aS = avancée depuis l'entrée ; vA = angle (0 en bas). */
 function pipeMat(tr, q) {
   const N = tr.N, A = (i, d) => ({ value: new THREE.Vector4(tr.tx[i] * d, tr.sx[i], tr.sz[i], tr.tz[i] * d) }), a = q.i0, b = (q.i0 + q.n) % N, straight = Math.hypot(tr.sx[a] - tr.sx[b], tr.sz[a] - tr.sz[b]) / q.len > .985 ? 1 : 0, R = PIPE.R.toFixed(1);
-  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { STYLE: pipeStyle(tr, q) }, uniforms: { map: { value: matTex('beton.jpg', '#8f8b82') }, uSky: PIPES.sky, uCar: PIPES.car, uDir: PIPES.dir, uA: A(a, -1), uB: A(b, 1), uLen: { value: new THREE.Vector3(q.len, straight, pipeGrate(q)) }, uTime: WIND, uFogC: SKYU.uFogC, uFog: PIPES.fog },
+  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { STYLE: pipeStyle(tr, q) }, uniforms: { map: { value: pipeStyle(tr, q) === 6 ? matTex('tole.jpg', '#5a3022') : matTex('beton.jpg', '#8f8b82') }, uSky: PIPES.sky, uCar: PIPES.car, uDir: PIPES.dir, uA: A(a, -1), uB: A(b, 1), uLen: { value: new THREE.Vector3(q.len, straight, pipeGrate(q)) }, uTime: WIND, uFogC: SKYU.uFogC, uFog: PIPES.fog },
     vertexShader: 'attribute float aS, aA; attribute vec2 aT; varying vec3 vW, vN; varying float vS, vA; varying vec2 vUv, vT;\nvoid main() { vW = position; vN = normal; vT = aT; vS = aS; vA = aA; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: MBVIEW + SOIL_V + `uniform sampler2D map; uniform vec3 uSky, uDir[4], uLen; uniform vec4 uCar[4], uA, uB; uniform vec3 uFogC; uniform vec2 uFog; uniform float uTime; varying vec3 vW, vN; varying float vS, vA; varying vec2 vUv, vT;
 // Les lampes du tuyau. lamp : ce qu'on voit en regardant la paroi au point (s = avancée, a = angle), adouci sur w. glow : la lumière que ce point en reçoit.
@@ -45,6 +45,12 @@ float wind(float s, float a) { float d = a - s * 0.0068; return (d - 3.14159 * f
 float beat(float k) { return 0.45 + 0.55 * smoothstep(-0.2, 0.7, sin(k * 1.2566 - uTime * 4.2)); }
 vec3 lamp(float s, float a, float w) { float k = floor(s / 34.0 + 0.5), x = s - k * 34.0, y = wind(k * 34.0, a), d = length(vec2(x, y)) * 0.8; return k * 34.0 < 90.0 || k * 34.0 > uLen.x - 60.0 ? vec3(0.0) : mix(tint(k), vec3(1.0), 0.35 * (1.0 - smoothstep(0.0, 4.0, d))) * beat(k) * 6.0 * (1.0 - smoothstep(4.5, 6.5 + w, d)) * 20.0 / (20.0 + w * w); }
 vec3 glow(float s, float a) { vec3 c = vec3(0.0); float k = floor(s / 34.0 + 0.5); for (int i = -2; i <= 2; i++) { float q = k + float(i), x = s - q * 34.0, y = wind(q * 34.0, a); c += tint(q) * beat(q) * (0.8 * exp(-length(vec2(x, y)) / 28.0) + 0.03 + 0.13 * exp(-abs(y) / 90.0)); } return c * smoothstep(0.0, 260.0, s) * smoothstep(0.0, 200.0, uLen.x - s); }
+#elif STYLE == 6
+// casse : des gyrophares au plafond ; leurs faisceaux orange balaient la tôle
+  const float P = 620.0;
+float turn(float k) { return uTime * 4.6 + k * 1.9; }
+vec3 lamp(float s, float a, float w) { float k = floor(s / P); if (k < 0.0 || (k + 0.5) * P > uLen.x - 60.0) return vec3(0.0); float d = length(vec2(s - (k + 0.5) * P, (3.14159 - abs(a)) * 195.0)), b = pow(0.5 + 0.5 * cos(turn(k) * 2.0), 3.0); return vec3(1.0, 0.36, 0.03) * (1.2 + 9.0 * b) * (1.0 - smoothstep(13.0, 15.0 + w, d)) * 14.0 / (14.0 + w); }
+vec3 glow(float s, float a) { float k = floor(s / P), c = 0.0; for (int i = -1; i <= 1; i++) { float q = k + float(i); if (q < 0.0 || (q + 0.5) * P > uLen.x - 60.0) continue; float ds = s - (q + 0.5) * P, la = 195.0 * sin(a), h = 195.0 * (1.0 + cos(a)), d2 = ds * ds + la * la + h * h, b = abs(cos(atan(la, ds) - turn(q))); c += (1.5 * pow(b, 16.0) * smoothstep(8.0, 70.0, h) + 0.05) / (1.0 + d2 / 52000.0) + 0.5 * exp(-d2 / 1800.0); } return vec3(1.0, 0.4, 0.05) * c; }
 #else
 vec3 lamp(float s, float a, float w) { return vec3(0.0); }
 vec3 glow(float s, float a) { return vec3(0.0); }
@@ -56,7 +62,12 @@ float mouth(vec4 m, vec3 p, vec3 r, float soft) { vec2 ax = vec2(m.x, m.w), o = 
 float barsAt(vec2 p) { float d = length(p); return (1.0 - smoothstep(${GRATE_R - 3}.0, ${GRATE_R}.0, d)) * smoothstep(2.0, 3.6, abs(mod(p.x + 6.5, 13.0) - 6.5)); }
 void main() {
   vec3 n = normalize(vN), v = normalize(vW - cameraPosition); float lat = vA * ${R}, up = cos(vA), low = 1.0 - smoothstep(0.0, 1.5, abs(vA));
-  vec3 al = pow(texture2D(map, vUv).rgb, vec3(2.2)) * 0.95; float big = soilN(vec2(vS * 1.7, lat * 2.3)), fine = soilN(vec2(vS * 9.0 + 40.0, lat * 11.0));
+#if STYLE == 6
+  vec3 al = pow(texture2D(map, vec2(vUv.y * 1.6, vUv.x)).rgb, vec3(2.2)); al = mix(vec3(dot(al, vec3(0.3, 0.6, 0.1))), al, 0.7) * 2.6;
+#else
+  vec3 al = pow(texture2D(map, vUv).rgb, vec3(2.2)) * 0.95;
+#endif
+  float big = soilN(vec2(vS * 1.7, lat * 2.3)), fine = soilN(vec2(vS * 9.0 + 40.0, lat * 11.0));
   // joints entre les tronçons, coulures sombres, dépôt verdâtre au-dessus de l'eau
   float j = abs(mod(vS, 168.0) - 84.0), joint = smoothstep(80.0, 83.0, j); al *= 1.0 - 0.72 * joint; al *= 1.0 + 0.16 * smoothstep(74.0, 79.0, j) * (1.0 - joint);
   al *= 0.78 + 0.22 * big; float drip = smoothstep(0.1, 0.9, soilN(vec2(vS * 22.0, 3.0))) * smoothstep(-0.9, 0.5, -up) ; al *= 1.0 - 0.45 * drip;
@@ -91,7 +102,7 @@ void main() {
   float rip = 0.035 * sin(vS * 0.11 - uTime * 5.0 + 2.0 * sin(lat * 0.21)) + 0.03 * sin(vS * 0.27 + lat * 0.4 - uTime * 7.0); rip /= 1.0 + distance(vW, cameraPosition) / 260.0; vec3 nw = normalize(n + vec3(rip, 0.0, rip * 0.7) * wet + vec3(0.03 * fine, 0.0, 0.03 * big) * (1.0 - wet)), r = reflect(v, nw);
   float f = 0.05 + 0.95 * pow(clamp(1.0 + dot(v, nw), 0.0, 1.0), 4.0), rough = mix(0.5, 0.06, wet), see = mix(0.16, 1.0, uLen.y);
   float m = mouth(uA, vW, r, rough) * mix(ea, 1.0, see) + mouth(uB, vW, r, rough) * mix(eb, 1.0, see); c += uSky * 1.7 * m * f * max(wet, 0.5 * damp + 0.05) * (1.0 - 0.72 * smoothstep(500.0, 1500.0, min(vS, uLen.x - vS)));
-#if STYLE == 1 || STYLE == 2 || STYLE == 5
+#if STYLE == 1 || STYLE == 2 || STYLE == 5 || STYLE == 6
   // les lampes se reflètent dans l'eau du fond et, plus floues, sur le béton humide : on suit le rayon jusqu'à la paroi d'en face
   { vec2 sd = vec2(-vT.y, vT.x), p = ${R} * vec2(sin(vA), -cos(vA)), e = vec2(dot(r.xz, sd), r.y); float t = -2.0 * dot(p, e) / max(dot(e, e), 0.02); vec2 h = p + e * t; vec3 q = lamp(vS + t * dot(r.xz, vT), atan(h.x, -h.y), 9.0 + abs(t) * mix(0.2, 0.05, wet)); c += q * f * max(wet, 0.42 * damp + 0.1) * step(0.0, t); }
 #endif
@@ -138,9 +149,9 @@ void main() {
 function buildPipes(tr) {
   PIPES.top = []; PIPES.mats = [];      // sous un tuyau, la route s'enfonce : elle ne doit pas dépasser du béton
   worldGroup.traverse(o => { const A = o.geometry && o.geometry.attributes, u = A && A.aRut, p = A && A.position; if (!u || !tr.pipes.length) return; let hit = false; for (let k = 0; k < p.count; k++) if (tr.pipe[(Math.round(u.getY(k) * tr.N) % tr.N + tr.N) % tr.N] >= 1) { p.setY(k, p.getY(k) - 9); hit = true; } if (hit) p.needsUpdate = true; });
-  const city = tr.def.key === 'parking', step = tr.L / tr.N;
+  const city = tr.def.key === 'parking', scrap = tr.def.key === 'casse', step = tr.L / tr.N;
   for (const q of tr.pipes) {
-    const R = PIPE.R, Ro = R + 23, mat = PIPES.mats[PIPES.mats.push(pipeMat(tr, q)) - 1], add = (g, m, cast) => { const o = own(new THREE.Mesh(g, m), cast); o.frustumCulled = false; worldGroup.add(o); return o; }, half = Math.PI * .56, B = 175, con = matCache.pipeS || (matCache.pipeS = pipeCon({ color: 0xbdb8ac })), N = tr.N;
+    const R = PIPE.R, Ro = R + 23, mat = PIPES.mats[PIPES.mats.push(pipeMat(tr, q)) - 1], add = (g, m, cast) => { const o = own(new THREE.Mesh(g, m), cast); o.frustumCulled = false; worldGroup.add(o); return o; }, half = Math.PI * .56, B = 175, con = scrap ? matCache.pipeR || (matCache.pipeR = real('tole.jpg', '#5a3022', { color: 0xffe9da, roughness: .78, side: THREE.DoubleSide, shadowSide: THREE.BackSide })) : matCache.pipeS || (matCache.pipeS = pipeCon({ color: 0xbdb8ac })), N = tr.N;
     add(pipeSkin(tr, q, -half, half, 22), mat, false); PIPES.top.push(add(pipeSkin(tr, q, half, TAU - half, 16), mat, false));
     // dehors : la coque avec ses colliers, puis la terre remontée contre ses flancs
     PIPES.top.push(add(ribbon(tr, q.i0, q.n, i => { const k = (i - q.i0 + N) % N, r = Ro + (k % 21 < 3 ? 9 : 0); return Array.from({ length: 19 }, (_, j) => { const b = (j / 18 * 2 - 1) * 1.95; return [Math.sin(b) * r, R + Math.cos(b) * r, b * r / 306]; }); }, 306), con, true));
@@ -170,8 +181,8 @@ function syncLamps() {
 /* À chaque image : où sont les voitures qui roulent dans un tuyau, et combien de jour elles reçoivent. */
 function syncPipes(tr, dt) {
   let n = 0; for (const c of cars) {
-    const v = c.vis; c.shade = tr.pipes.length && (c.y < 380 || c.tube) ? pipeShade(tr, c.x, c.z) : 1; if (v && v.modelMat) { const s = .15 + .85 * c.shade; v.modelMat.userData.u.uShade.value = v.wheelMat.userData.u.uShade.value = s; }
-    if (n < 4 && tr.pipes.length) { const lit = c.dead > 0 ? 0 : clamp((.8 - c.shade) * 2.4, 0, 1), V = PIPES.car.value[n], D = PIPES.dir.value[n]; if (c.tube && v) { _p.set(30, 19, 0).applyQuaternion(v.root.quaternion).add(v.root.position); V.set(_p.x, _p.y, _p.z, lit); D.set(1, -.07, 0).applyQuaternion(v.root.quaternion).normalize(); } else { V.set(c.x + Math.cos(c.a) * 30, c.y + 19, c.z + Math.sin(c.a) * 30, lit); D.set(Math.cos(c.a), -.07, Math.sin(c.a)).normalize(); } n++; }
+    const v = c.vis; c.shade = c.y < 380 || c.tube ? darkAt(tr, c.x, c.z, c.y) : 1; if (v && v.modelMat) { const s = .15 + .85 * c.shade; v.modelMat.userData.u.uShade.value = v.wheelMat.userData.u.uShade.value = s; }
+    if (n < 4 && (tr.pipes.length || tr.caves.length)) { const lit = c.dead > 0 ? 0 : clamp((.8 - c.shade) * 2.4, 0, 1), V = PIPES.car.value[n], D = PIPES.dir.value[n]; if (c.tube && v) { _p.set(30, 19, 0).applyQuaternion(v.root.quaternion).add(v.root.position); V.set(_p.x, _p.y, _p.z, lit); D.set(1, -.07, 0).applyQuaternion(v.root.quaternion).normalize(); } else { V.set(c.x + Math.cos(c.a) * 30, c.y + 19, c.z + Math.sin(c.a) * 30, lit); D.set(Math.cos(c.a), -.07, Math.sin(c.a)).normalize(); } n++; }
   }
   for (; n < 4; n++) PIPES.car.value[n].w = 0; syncLamps(); PIPES.fog.value.set(scene.fog.near, scene.fog.far); let k = 0; if (gstate === 'race') for (const c of cars) if (c.human && c.dead <= 0) k = Math.max(k, 1 - c.shade); pipeEcho(clamp(k * 1.25 - .15, 0, 1));
 }
