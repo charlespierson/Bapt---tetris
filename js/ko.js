@@ -105,7 +105,7 @@ function drawPow(c, V) {
   if (!cine) return false;
   const q = clamp(Math.min(t / .18, (POW_T - .3 - t) / .25), 0, 1), h = V.h * (V.w > V.h ? .1 : .075) * q + 1; c.fillStyle = '#080a12'; c.fillRect(0, 0, V.w, h); c.fillRect(0, V.h - h, V.w, h);
   const s = V.w < V.h ? clamp(V.w * .058, 16, 34) : clamp(V.w * .042, 15, 32), a = clamp((t - .5) * 6, 0, 1) * q; if (a > 0) {
-    c.globalAlpha = a; c.font = `italic 900 ${Math.round(s)}px ${FONT}`; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.textAlign = 'left'; const t1 = T('powOn') + ' ', t2 = K.who, t3 = K.n > 1 ? '  ×' + K.n : '', w1 = c.measureText(t1).width, w2 = c.measureText(t2).width, w3 = c.measureText(t3).width; let x = V.w / 2 - (w1 + w2 + w3) / 2 + (1 - a) * 60; const y = V.h - h - s * 1.05;
+    c.globalAlpha = a; c.font = `italic 900 ${Math.round(s)}px ${FONT}`; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.textAlign = 'left'; const t1 = T('powOn') + ' ', t2 = K.who.toUpperCase(), t3 = K.n > 1 ? '  ×' + K.n : '', w1 = c.measureText(t1).width, w2 = c.measureText(t2).width, w3 = c.measureText(t3).width; let x = V.w / 2 - (w1 + w2 + w3) / 2 + (1 - a) * 60; const y = V.h - h - s * 1.05;
     for (const [tx, col, w] of [[t1, '#fff', w1], [t2, K.col, w2], [t3, '#ffd24a', w3]]) { c.lineWidth = s * .3; c.strokeStyle = '#141726'; c.strokeText(tx, x, y); if (col === K.col) { c.lineWidth = s * .12; c.strokeStyle = '#fff'; c.strokeText(tx, x, y); } c.fillStyle = col; c.fillText(tx, x, y); x += w; } c.globalAlpha = 1;
   }
   return t < POW_T - .3;

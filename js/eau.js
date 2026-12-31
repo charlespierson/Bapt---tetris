@@ -56,7 +56,7 @@ function waterUnder(c, sp) {
 /* L'eau soulevée par c retombe sur ceux qui roulent juste derrière. k : force ; far : portée. */
 function soakBehind(c, k, far, dt, tell) {
   const s = Math.hypot(c.vx, c.vz) || 1, ux = c.vx / s, uz = c.vz / s; for (const o of cars) { if (o === c || o.dead > 0) continue; const dx = o.x - c.x, dz = o.z - c.z, u = dx * ux + dz * uz; if (u > -45 || u < -far || Math.abs(-dx * uz + dz * ux) > 74 || Math.abs(o.y - c.y) > 70) continue;
-    o.drops = Math.min(1.7, Math.max(o.drops || 0, .3) + dt * k * 9 * (1 + u / far * .5)); o.mud = Math.max(0, o.mud - dt * .6 * k); if (tell && k > .3 && o.human && gstate === 'race' && !(simTime - (o.soakT === undefined ? -99 : o.soakT) < 6)) { o.soakT = simTime; say(o, 'soak'); wxShout('gerbe', .5, 1.15); } }
+    o.drops = Math.min(1.7, Math.max(o.drops || 0, .3) + dt * k * 9 * (1 + u / far * .5)); o.mud = Math.max(0, o.mud - dt * .6 * k); if (tell && k > .3 && o.human && gstate === 'race' && !(simTime - (o.soakT === undefined ? -99 : o.soakT) < 6)) { o.soakT = simTime; wxShout('gerbe', .5, 1.15); } }
 }
 function syncEau(tr, dt) {
   EAU.t.value = lifeT % 600; EAU.rain.value = WX.w.rain ? .35 + .65 * WX.w.rain : 0; EAU.sun.value.set(SUNX, SUNY, SUNZ, 9 * Math.max(0, WX.w.sun - .3)); let n = 0;

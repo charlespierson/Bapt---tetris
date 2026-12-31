@@ -31,7 +31,6 @@ const wrapPi = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TA
 const rnd = k => (Math.random() - .5) * k;
 function carKey(c) { return c.lap * track.N + c.prog; }
 function trackLat(x, z, y) { nearestOn(track, x, z, y); const i = NEAR.i; return { i, lat: -(x - track.sx[i]) * track.tz[i] + (z - track.sz[i]) * track.tx[i] }; }
-function say(c, k) { if (c.human && k) c.msg = { k, t: 1.7 }; }   // message affiché sur l'écran du joueur
 function tell(k, c) { news = { k, c, t: 2.6 }; }                    // annonce affichée à tout le monde
 /* Ralenti sur les gros chocs : seulement quand on joue seul (à plusieurs, le temps est le même pour tous). */
 function slowmo(d) { if (NET.on || gstate !== 'race' || views.length !== 1 || simTime - slowAt < 7) return; slowT = d; slowAt = simTime; sfx.slow(); }
@@ -113,7 +112,7 @@ function startRace(nHumans, newState, on) {
     const vis = carVis[k], g = track.grid(order[k]), human = on ? k === on.seat : k < nHumans, U = human && up ? up : { p: 1, h: 1, l: 1, a: 1, b: 1, s: 0, w: 0, t: 1 }; ghostLook(vis, false); resetCarVis(vis); undent(vis, 0); dynGroup.add(vis.root, vis.ring);
     // human : joueur sur cet appareil ; pl : voiture pilotée par une personne (ici ou à distance) ; net : voiture simulée sur un autre appareil
     cars.push({ id: k, human, pl: on ? !!on.pl[k] : human, inp: on ? 0 : k, net: on ? !on.local[k] : false, nt: null, auto: !human, color: colOf(k), vis,
-      x: g.x, z: g.z, a: g.a, vx: 0, vz: 0, y: g.y, vy: 0, gy: g.y, gy0: null, vg: 0, slope: 0, pitchG: 0, rollG: 0, airT: 0, carry: null, hand: 0, drift: 0, driftT: 0, driftOff: 0, spin: 0, air: false, ramp: null, loop: null, tube: null, tumble: 0, tumbleRate: 0, sus: 0, susV: 0, pitchV: 0, rollV: 0, steerV: 0, steerH: 0, slip: 0,
+      x: g.x, z: g.z, a: g.a, vx: 0, vz: 0, y: g.y, vy: 0, gy: g.y, gy0: null, vg: 0, slope: 0, pitchG: 0, rollG: 0, airT: 0, carry: null, hand: 0, handT: 0, handUp: false, signs: null, drift: 0, driftT: 0, driftOff: 0, spin: 0, air: false, ramp: null, loop: null, tube: null, tumble: 0, tumbleRate: 0, sus: 0, susV: 0, pitchV: 0, rollV: 0, steerV: 0, steerH: 0, slip: 0,
       prog: g.i, lap: 0, hp: 100, stage: 0, wheelOff: -1, wing: 0, wrongT: 0, wrongA: 0, hist: [], histK: -1, badWheel: Math.floor(Math.random() * 4), zone: [0, 0, 0, 0], mud: 0, mudC: 0x6b4a2c, item: null, pending: null, roul: 0, itemT: 0, boost: 0, boostPow: 0, gauge: .3, cleanT: 0, cut: null, rampA: 0,
       off: 0, pace: 0, tow: 0, towN: 0, cutLap: -9, aiErr: 6 + Math.random() * 12, shield: 0, spinOut: 0, spinDir: 1, oilImm: 0, dead: 0, inv: 0, hitT: 0, wallCd: 0, msg: null, lastLapSaid: false,
       finished: false, time: 0, rank: k + 1, offT: 0, stuckT: 0, revN: 0, dustT: 0, smokeT: 0, skidT: 0,
@@ -205,7 +204,7 @@ function respawn(c, repaired) {
   const N = track.N, q = c.carry ? c.carry.p1 : respawnSpot(c), j = q.j;
   if ((j - c.prog + N * 1.5) % N - N / 2 < 0 && j > c.prog) c.lap--;       // il a reculé de l'autre côté de la ligne d'arrivée : pas de tour gratuit en la repassant
   c.x = q.x; c.z = q.z; c.a = q.a; c.prog = j; c.vx = c.vz = c.vy = 0; c.y = c.gy = q.y; c.gy0 = null; c.vg = 0; c.spin = 0; c.tumble = 0; c.tumbleRate = 0; c.air = false; c.airT = 0; c.ramp = null; c.loop = c.tube = null; c.cut = null; c.drift = c.driftT = 0;
-  c.offT = c.stuckT = 0; c.revN = 0; c.aiRev = 0; c.dead = 0; c.inv = 2; c.steerH = 0; c.aiPlan = -1; if (c.carry) c.hand = .001; c.carry = null;
+  c.offT = c.stuckT = 0; c.revN = 0; c.aiRev = 0; c.dead = 0; c.handT = 0; c.handUp = false; c.inv = 2; c.steerH = 0; c.aiPlan = -1; if (c.carry) c.hand = .001; c.carry = null;
   if (repaired) { healCar(c, 100, true); c.stage = 0; c.wheelOff = -1; refreshVis(c); if (c.human) sfx.repair(); }
 }
 /* Rend des points de vie. full : voiture remise à neuf ; sinon (cadeau de réparation) les bosses et les rayures s'atténuent seulement, on garde les traces de la course. */
@@ -295,7 +294,7 @@ function prankTarget(c) {
 function prank(o, it, by) {
   if (by) zap(by, o); if (inSight(o.x, o.z)) sfx.prank(it); if (o.net || o.dead > 0 || o.out) return; if (o.shield > 0) { o.shield = 0; sfx.shieldPop(); puff(o.x, o.y + 24, o.z, 0x9fe8ff, 10, 170, 6, .4, 80, 300); return; } if (o.inv > 0) return;
   if (by) { o.lastBy = by; o.lastByT = simTime; } say(o, 'p_' + it);
-  if (it === 'jam') o.jam = PRANK_T.jam; else if (it === 'battery') { o.flat = PRANK_T.battery; o.gauge = 0; o.boost = 0; } else { o.gauge = Math.min(o.gauge, .5); pickUp(o, false, 0, MODE === 'arena' ? 0 : 150); }
+  if (it === 'jam') o.jam = PRANK_T.jam; else if (it === 'battery') { o.flat = PRANK_T.battery; o.gauge = 0; o.boost = 0; } else { o.handT = HAND_T; }      // l'ombre de la main d'abord, la main ensuite (stepHand)
 }
 /* Une onde radio part de l'antenne de la voiture qui fait la farce. */
 function zap(a, b) { if (!inSight(a.x, a.z) && !inSight(b.x, b.z)) return; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1, n = Math.min(26, Math.round(d / 34)); for (let i = 0; i <= n; i++) { const f = i / n; puff(a.x + dx * f + rnd(14), a.y + 60 + (b.y - a.y) * f + Math.sin(f * Math.PI) * 60, a.z + dz * f + rnd(14), i % 2 ? 0xb57bff : 0x9fe8ff, 1, 20, 6, .3 + .3 * f, 0, 0); } flash(b.x, b.y + 5, b.z, 90, 0xb57bff, .45, true); }
@@ -444,7 +443,7 @@ const PACE = .4;                                  // élan maximal : +40 % de vi
 /* Aspiration : juste derrière une autre voiture, on roule un peu plus vite et la jauge se remplit mieux. */
 function slipstream(c, dt, sp, fx, fz) {
   let on = false; if (sp > 300 && c.off < .3) for (const o of cars) { if (o === c || o.dead > 0 || o.loop) continue; const dx = o.x - c.x, dz = o.z - c.z, u = dx * fx + dz * fz; if (u > 70 && u < 520 && Math.abs(-dx * fz + dz * fx) < 46 && Math.abs(o.y - c.y) < 50 && o.vx * fx + o.vz * fz > 220) { on = true; break; } }
-  c.tow = clamp(c.tow + dt * (on ? 1.8 : -2.4), 0, 1); if (c.tow >= 1 && on && !(c.towN > simTime - 7 && c.towN <= simTime)) { c.towN = simTime; say(c, 'tow'); stats.tows++; if (c.human) sfx.whoosh(); }
+  c.tow = clamp(c.tow + dt * (on ? 1.8 : -2.4), 0, 1); if (c.tow >= 1 && on && !(c.towN > simTime - 7 && c.towN <= simTime)) { c.towN = simTime; stats.tows++; if (c.human) sfx.whoosh(); }
 }
 const LPO = {};
 /* Dans le looping : la voiture suit la bande, essieux posés dessus. On ne s'y double pas : celle de derrière reste derrière. */
@@ -605,7 +604,7 @@ function trackProgress(c, dt, go) {
   if (gstate === 'race' && !c.finished) {
     if (c.lap > c.lapMax) { c.lapMax = c.lap; const t = raceTime - c.lapT0; c.lapT0 = raceTime; c.laps.push(t); if (MODE === 'time' && c.human) ghostLap(c, t); }
     if (c.lap === LAPS && MODE !== 'elim' && !c.lastLapSaid) { c.lastLapSaid = true; say(c, 'lastLap'); if (c.human) sfx.lastLap(); }
-    if (c.lap > LAPS) { c.finished = true; c.time = raceTime; if (c.human) sfx.finish(); c.auto = true; c.jam = 0; c.power = c.base = Math.min(c.base, .8); }
+    if (c.lap > LAPS) { c.finished = true; c.time = raceTime; if (c.human) sfx.finish(); say(c, 'finish'); c.auto = true; c.jam = 0; c.power = c.base = Math.min(c.base, .8); }
   }
 }
 /* À contresens depuis un moment ? wrongT > .6 affiche la flèche « demi-tour » ; wrongA = angle à rattraper (positif : tourner à droite). */
@@ -624,21 +623,21 @@ function gapTime(a, b) {
 }
 /* Entrée dans un raccourci : avec assez de jauge, on le traverse à fond ; sinon on y roule moins vite, d'autant moins qu'il en manque. */
 function enterCut(c, cu, j) {
-  const fwd = c.vx * cu.tx[j] + c.vz * cu.tz[j] > 40 && j < cu.M * .55, e = fwd ? Math.min(1, (c.gauge + .02) / cu.cost) : 0, ok = e >= 1;
+  const fwd = c.vx * cu.tx[j] + c.vz * cu.tz[j] > 40 && j < cu.M * .55, e = fwd ? Math.min(1, (c.gauge + .02) / cu.cost) : 0, ok = e >= 1, g0 = c.gauge;
   c.cut = { k: cu.k, on: ok, j, e }; onCut = cu.k; if (fwd) { c.gauge = Math.max(0, c.gauge - cu.cost); c.cutLap = c.lap; }
-  if (ok) { stats.cuts++; say(c, 'cutOk'); if (c.human) sfx.cut(); } else if (fwd) { say(c, 'cutNo'); if (c.human) sfx.deny(); }
+  if (ok) { stats.cuts++; say(c, 'cutOk'); if (c.human) sfx.cut(); } else if (fwd) { say(c, 'cutNo', [g0, cu.cost]); if (c.human) sfx.deny(); }
 }
 /* La voiture cachée vit plus vite que les autres : son temps est multiplié par uT, en deux petits pas pour rester précis. */
 function runCar(c, dt, go) { const n = c.uT > 1 ? 2 : 1, q = dt * c.uT / n; for (let k = 0; k < n; k++) { tubeIn(c); stepCar(c, n > 1 ? q : dt, go); tubeOut(c); } }
 function stepCar(c, dt, go) {
   const tr = track;
-  const rt = dt / SPD / c.uT; if (c.msg && (c.msg.t -= rt) <= 0) c.msg = null; for (const f of c.figs) f.t -= rt; if (c.figs.length && c.figs[c.figs.length - 1].t <= 0) c.figs.pop();
+  const rt = dt / SPD / c.uT; stepSigns(c, rt); for (const f of c.figs) f.t -= rt; if (c.figs.length && c.figs[c.figs.length - 1].t <= 0) c.figs.pop();
   if (c.out) { if (c.carry) stepCarry(c, dt); return; }
   if (c.dead > 0) { if (c.carry) stepCarry(c, dt); if ((c.dead -= dt) <= 0) respawn(c, !c.carry || c.carry.fix); return; }
-  if (c.hand > 0 && (c.hand += dt) > .7) c.hand = 0;
+  stepHand(c, dt); if (c.dead > 0) return; if (c.hand > 0 && (c.hand += dt) > .7) c.hand = 0;
   if (c.inv > 0) c.inv -= dt; if (c.shield > 0) c.shield -= dt; if (c.boost > 0) c.boost -= dt; if (c.spinOut > 0) c.spinOut -= dt; if (c.oilImm > 0) c.oilImm -= dt; if (c.hitT > 0) c.hitT -= dt; if (c.wallCd > 0) c.wallCd -= dt; if (c.itemT > 0) c.itemT -= dt; if (c.jam > 0) c.jam -= dt; if (c.flat > 0) c.flat -= dt;
   if (c.boost <= 0) c.boostPow = 0;
-  if (c.roul > 0 && (c.roul -= dt) <= 0) { c.item = c.pending; c.pending = null; c.itemT = 1.8; c.aiItemT = (.6 + Math.random() * 2.2) * lvl().aim; if (c.human) sfx.itemReady(); }
+  if (c.roul > 0 && (c.roul -= dt) <= 0) { c.item = c.pending; c.pending = null; c.itemNew = c.human && firstTime(c, c.item); c.itemT = c.itemNew ? 2.6 : 0; c.aiItemT = (.6 + Math.random() * 2.2) * lvl().aim; if (c.human) sfx.itemReady(); }
   c.susV += (-c.sus * 260 - c.susV * 14) * dt; c.sus += c.susV * dt;
   // jauge de boost : elle se remplit seule, et deux fois plus vite après 5 s sans toucher de mur
   c.cleanT += dt;

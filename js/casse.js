@@ -131,7 +131,10 @@ function dogYard(tr, g) {
   // panneau : une tête de chien, pas besoin de mots
   const s = canvasTex(256, 232, (c, S, H) => { const tri = (d, f) => { c.fillStyle = f; c.beginPath(); c.moveTo(128, 8 + d * 2); c.lineTo(250 - d * 1.75, 224 - d); c.lineTo(6 + d * 1.75, 224 - d); c.closePath(); c.fill(); }; c.fillStyle = '#1c1b19'; c.lineJoin = 'round'; tri(0, '#1c1b19'); tri(11, '#f2c21c'); c.fillStyle = '#1c1b19'; c.beginPath(); c.moveTo(98, 212); c.lineTo(92, 170); c.lineTo(66, 178); c.lineTo(58, 168); c.lineTo(84, 158); c.lineTo(60, 156); c.lineTo(56, 142); c.lineTo(92, 124); c.lineTo(112, 112); c.lineTo(116, 78); c.lineTo(134, 104); c.lineTo(142, 84); c.lineTo(152, 114); c.lineTo(166, 150); c.lineTo(182, 212); c.closePath(); c.fill(); c.fillStyle = '#f2c21c'; c.beginPath(); c.ellipse(108, 128, 5, 3.4, .3, 0, TAU); c.fill(); for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(64 + k * 7, 157); c.lineTo(70 + k * 7, 157); c.lineTo(67 + k * 7, 164); c.fill(); } });
   for (const [x, a] of [[Y.x + 560, .5], [Y.x - 560, -.5]]) { let z = 0; { const i = nearestOn(tr, x, 1440).i; z = tr.sz[i] + tr.half[i] + 46; } const q = own(new THREE.Mesh(new THREE.PlaneGeometry(132, 120), new THREE.MeshStandardMaterial({ map: s, alphaTest: .5, transparent: false, side: THREE.DoubleSide, roughness: .5 })), true); q.position.set(x, 150, z); q.rotation.y = Math.PI + a; if (a > 0) q.material.userData.ownMap = true; g.add(q); const p = put(g, new THREE.CylinderGeometry(3.4, 3.4, 190, 8), st, x, 95, z + 3); p.userData.own = true; }
-  D.links = own(new THREE.InstancedMesh(new THREE.TorusGeometry(6.2, 1.9, 6, 12), pbr(0x8d8b88, .35, .85), 44), true); D.links.frustumCulled = false; g.add(D.links); casseSounds();
+  D.links = own(new THREE.InstancedMesh(new THREE.TorusGeometry(6.2, 1.9, 6, 12), pbr(0x8d8b88, .35, .85), 44), true); D.links.frustumCulled = false; g.add(D.links);
+  // réveillé, il met le sol en alerte : une lueur rouge le suit et bat plus vite quand il charge
+  { const t = canvasTex(256, 256, c => { const G = c.createRadialGradient(128, 128, 10, 128, 128, 126); G.addColorStop(0, 'rgba(255,40,24,.95)'); G.addColorStop(.45, 'rgba(255,26,16,.5)'); G.addColorStop(1, 'rgba(255,16,10,0)'); c.fillStyle = G; c.fillRect(0, 0, 256, 256); }), q = own(new THREE.Mesh(new THREE.PlaneGeometry(430, 430), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0, toneMapped: false })), true); q.material.userData.ownMap = true; q.rotation.x = -Math.PI / 2; q.renderOrder = 1; q.visible = false; D.glow = q; D.gk = 0; g.add(q); }
+  casseSounds();
 }
 
 /* ---------- ce que fait le chien ---------- */
@@ -170,7 +173,7 @@ function dogMeet(c, D, R) {
 function dogBite(D, c) {
   D.m = 'mord'; D.t = 0; c.dogT = simTime + 3.2; dogShout('mord', 1, 1); dogShout('grogne', .8, 1.25); if (c.net) return; const mx = c.x + (D.x - c.x) * .3, mz = c.z + (D.z - c.z) * .3;
   if (c.inv > 0) return; if (c.shield > 0) { damageCar(c, 8, mx, mz); return; }      // le bouclier lui casse les dents
-  const fast = c.boost > 0; if (c.uA !== 0) damageCar(c, fast ? 5 : 10, mx, mz); if (c.dead > 0) return; if (c.human) { shake = Math.max(shake, .3); sfx.crash && sfx.crash(); } for (let k = 0; k < 7; k++) clod(mx + rnd(20), c.y + 26, mz + rnd(20), rnd(260), 120 + Math.random() * 200, rnd(260), 2 + Math.random() * 3, .8, k & 1 ? 0x2a2a2c : 0x8d8b88, 700); if (!fast) c.bitT = .5;      // en plein boost, il ne peut pas la retenir
+  const fast = c.boost > 0; if (c.uA !== 0) damageCar(c, fast ? 5 : 10, mx, mz); if (c.dead > 0) return; if (c.human) { shake = Math.max(shake, .3); sfx.crash && sfx.crash(); } for (let k = 0; k < 7; k++) clod(mx + rnd(20), c.y + 26, mz + rnd(20), rnd(260), 120 + Math.random() * 200, rnd(260), 2 + Math.random() * 3, .8, k & 1 ? 0x2a2a2c : 0x8d8b88, 700); say(c, 'croc'); if (!fast) c.bitT = .5;      // en plein boost, il ne peut pas la retenir
 }
 /* La voiture mordue : retenue une demi-seconde, secouée, puis relâchée vers le milieu de la piste. */
 function bittenCar(c, dt) {
@@ -215,7 +218,9 @@ function dogPose(D, dt) {
 /* À chaque image : le chien, sa chaîne, la voiture sous l'aimant. */
 function syncCasse(tr, dt) {
   if (tr.def.deco !== 'casse' || !CAS.g) return; if (CAS.hung) { const h = CAS.hung; h.rotation.set(Math.sin(lifeT * .9) * .05, .5 + Math.sin(lifeT * .23) * .35, Math.sin(lifeT * .74 + 1) * .06); }
-  const D = CAS.dog; if (!D || !D.root) return; const Y = D.Y, on = views.some(V => Math.hypot(V.cam.position.x - D.x, V.cam.position.z - D.z) < 4200); D.root.visible = D.links.visible = on; if (!on) return; dogPose(D, Math.min(dt, .05));
+  const D = CAS.dog; if (!D || !D.root) return; const Y = D.Y, on = views.some(V => Math.hypot(V.cam.position.x - D.x, V.cam.position.z - D.z) < 4200); D.root.visible = D.links.visible = on; if (!on) { D.glow.visible = false; return; }
+  { const w = { guet: .5, charge: 1, tire: .8, mord: 1 }[D.m] || 0, G = D.glow; D.gk += (w - D.gk) * Math.min(1, dt * 9); G.visible = D.gk > .02; if (G.visible) { G.position.set(D.x, 3, D.z); G.material.opacity = D.gk * (calm() ? .8 : .72 + .28 * Math.sin(simTime * (w === 1 ? 26 : 11))); G.scale.setScalar(.8 + .35 * D.gk); } }
+  dogPose(D, Math.min(dt, .05));
   // il saute par-dessus la bordure
   const u = (D.z - (Y.z - 200)) / 78, hop = D.v > 80 ? 62 * Math.exp(-u * u) : 14 * Math.exp(-u * u); D.root.position.set(D.x, hop, D.z); D.root.rotation.y = Math.PI / 2 - D.a; D.root.updateMatrixWorld(true);
   const C = _s.set(0, .15 * DOGK - (.2 * DOGK), (.6 - .42) * DOGK).applyMatrix4(D.B.cou.matrixWorld), n = D.links.count, x0 = Y.x, z0 = Y.z, y0 = 46, dx = C.x - x0, dz = C.z - z0, d = Math.hypot(dx, dz), full = Y.r - 60, slack = clamp(1 - d / full, 0, 1), ux = d > 1 ? dx / d : 1, uz = d > 1 ? dz / d : 0, cx = C.x, cy = C.y, cz = C.z; let px = x0, py = y0, pz = z0; const P = [];

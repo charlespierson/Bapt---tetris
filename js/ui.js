@@ -5,7 +5,6 @@ const $ = id => document.getElementById(id);
 const FONT = '"Kanit",system-ui,sans-serif';
 const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const ITEM_COL = { recharge: '#12b5f5', missile: '#e5383b', oil: '#30323c', mine: '#565c6b', shield: '#1fb7b0', shock: '#a04be0', jam: '#7a3bdc', battery: '#c2452a', hand: '#d98a4a' };
-const MSG_COL = { full: '#4fd8ff', cutOk: '#4be08a', cutNo: '#ff5b5b', lastLap: '#ffd24a', wreck: '#ff8a5b', near: '#ffe08a', tow: '#9fe8ff', shower: '#9fe0ff', soak: '#9fe0ff', fall: '#ff8a5b', wing: '#ff8a5b', shell: '#ff8a5b', wheel: '#ff8a5b', drift1: '#ffb04a', drift2: '#c79bff', spray: '#9fe0ff', tide: '#9fe0ff', sent: '#c79bff', p_jam: '#c79bff', p_battery: '#ff8a5b', p_hand: '#ffcf9a', danger: '#ff5b5b', elim: '#ff5b5b', ko: '#7dffb0', life: '#ff8a5b', record: '#ffd24a', flop: '#ff8a5b', gift: '#4be08a', giftShell: '#4be08a', giftNew: '#4be08a', giftGauge: '#4fd8ff' };
 let CW = 1, CH = 1, dpr = 1, dprCap = 2, safe = { t: 0, r: 0, b: 0, l: 0 };
 let lang = 'fr', humans = 1, online = false, lowShadow = false, liteCars = false, perfT = 0, perfN = 0, lastSorted = null, cardKind = null, setOpen = false;
 const cardHtml = ['', ''];
@@ -18,12 +17,12 @@ function setLaps(n) { lapsSet = n; if (gstate === 'menu') LAPS = n; try { localS
 
 /* ---------- langue ---------- */
 const I18N = {
-  fr: { sub: 'Buggies télécommandés : 4 voitures, tous les coups sont permis', laps: 'Tours', uturn: 'DEMI-TOUR !', sec: ',', players: 'Joueurs', p1: '1 joueur', p2: '2 face à face', decor: 'Décor', language: 'Langue', gfx: 'Image', gfxPhoto: 'Photo', gfxFast: 'Rapide', next: 'Continuer',
+  fr: { sub: 'Buggies télécommandés : 4 voitures, tous les coups sont permis', laps: 'Tours', sec: ',', players: 'Joueurs', p1: '1 joueur', p2: '2 face à face', decor: 'Décor', language: 'Langue', gfx: 'Image', gfxPhoto: 'Photo', gfxFast: 'Rapide', next: 'Continuer',
     help: 'Pour tourner, appuie à gauche ou à droite de ton écran. La jauge de boost se remplit toute seule, et deux fois plus vite si tu ne touches pas les murs. Plus elle est pleine, plus le boost est fort. Tiens un virage serré : la voiture dérape et charge un turbo, qui part quand tu redresses. Un raccourci coûte 50 %, 75 % ou 100 % de la jauge : avec assez de jauge tu le traverses à fond, sinon tu y roules moins vite. En ligne droite, la voiture prend de l\'élan ; colle une autre voiture pour profiter de l\'aspiration. Dans le gravier, tu ralentis, mais tu ne tapes pas tout de suite le mur. Les caisses « ? » donnent un objet, les cadeaux verts réparent la voiture et lui rendent sa carrosserie. Suis une voiture dans une flaque et tu te fais arroser : l\'eau coule sur l\'écran.',
     keys: 'Clavier : J1 ← → tourner, ↑ boost, Espace objet, ↓ marche arrière · J2 A D, W, E, S (positions d\'un clavier QWERTY).',
     player: 'Joueur', cpu: 'Ordi', ctrl: 'Commandes', arrows: 'Flèches ◀ ▶', arrowsSub: 'débutant', stick: 'Volant', stickSub: 'expert', side: 'Boost', left: 'À droite', right: 'À gauche', assist: 'Aide', aOn: 'Oui', aOnSub: 'garde l\'axe', aOff: 'Non', size: 'Taille', cam: 'Caméra', near: 'Proche', far: 'Lointaine', top: 'Dessus',
-    ready: 'Prêt', readyOk: 'Prêt ✓', waiting: 'En attente de l\'autre joueur…', tall: 'Astuce : à deux, tiens le téléphone à la verticale pour avoir plus de place.', menu: 'Menu', lap: 'Tour', finished: 'Arrivé', start: 'Partez !',
-    m_full: 'Boost plein !', m_cutOk: 'Raccourci !', m_cutNo: 'Jauge trop basse : moins vite', m_tow: 'Aspiration !', m_lastLap: 'Dernier tour !', m_wreck: 'En miettes !', m_near: 'Frôlé ! +12 %', m_shower: 'Douche ! +12 %', m_fall: 'Tombé du pont !', m_wing: 'Aileron arraché !', m_shell: 'Carrosserie arrachée !', m_gift: 'Réparée !', m_giftShell: 'Carrosserie réparée !', m_giftNew: 'Comme neuve !', m_giftGauge: 'Cadeau ! +25 %', m_wheel: 'Roue perdue !', m_drift1: 'Super dérapage !', m_drift2: 'Dérapage de fou !',
+    ready: 'Prêt', readyOk: 'Prêt ✓', waiting: 'En attente de l\'autre joueur…', tall: 'Astuce : à deux, tiens le téléphone à la verticale pour avoir plus de place.', menu: 'Menu', lap: 'Tour', start: 'À FOND !', pause: 'Pause', resume: 'Reprendre', quit: 'Quitter la course', paused: 'Pause',
+    m_cutOk: 'MALIN !', m_lastLap: 'DERNIER TOUR !', m_wreck: 'EXPLOSÉ !', m_fall: 'OUPS !', m_giftNew: 'COMME NEUVE !',
     i_recharge: 'Recharge', i_missile: 'Missile', i_oil: 'Huile', i_mine: 'Mine', i_shield: 'Bouclier', i_shock: 'Onde de choc',
     pOn: 'En ligne', onCreate: 'Créer une partie', onJoin: 'Rejoindre', onType: 'Tape le code de la partie', onHint: 'Chacun joue sur son téléphone : un joueur crée la partie et donne son code aux autres.', onConnecting: 'Création de la partie…', onJoining: 'Connexion à la partie…',
     onTitle: 'Partie en ligne', onCode: 'Code', onShare: 'Donne ce code aux autres joueurs : dans leur menu, « En ligne », puis « Rejoindre ».', onCopy: 'Copier', onCopied: 'Copié ✓',
@@ -36,13 +35,13 @@ const I18N = {
     onKeep: 'Reviens vite ici après avoir envoyé le code, et laisse le jeu à l\'écran.', onTooMany: 'Vous êtes déjà {n} : ce choix ne laisse que {c} places.', onUnlink: 'Connexion perdue : les autres ne peuvent pas te trouver pour l\'instant. Je me reconnecte…', onBadV: 'Un joueur essaie d\'entrer avec une autre version du jeu : installez tous la dernière.',
     e_net: 'Le serveur qui met les joueurs en relation ne répond pas. Vérifie ta connexion internet, puis réessaie.', e_preview: 'Le jeu en ligne ne marche pas dans l\'aperçu sur claude.ai : utilise l\'appli ou l\'adresse web du jeu.',
     install: 'Installer l\'appli', iosHint: 'Pour installer le jeu sur iPhone ou iPad : dans Safari, touche le bouton Partager, puis « Sur l\'écran d\'accueil ».',
-    win: 'Victoire !', again: 'Rejouer', settings: 'Réglages', racing: 'en course', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
-  en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', uturn: 'U-TURN!', sec: '.', players: 'Players', p1: '1 player', p2: '2 face to face', decor: 'Scenery', language: 'Language', gfx: 'Picture', gfxPhoto: 'Photo', gfxFast: 'Fast', next: 'Continue',
+    win: 'ROI DE LA PISTE !', again: 'Rejouer', settings: 'Réglages', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
+  en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', sec: '.', players: 'Players', p1: '1 player', p2: '2 face to face', decor: 'Scenery', language: 'Language', gfx: 'Picture', gfxPhoto: 'Photo', gfxFast: 'Fast', next: 'Continue',
     help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. A shortcut costs 50%, 75% or 100% of the gauge: with enough gauge you fly through it, otherwise you go slower. On straights the car builds up speed; tuck in behind another car to use its slipstream. Gravel slows you down before you reach the wall. "?" crates give an item, green gifts repair the car and put its bodywork back. Follow a car through a puddle and you get splashed: water runs down your screen.',
     keys: 'Keyboard: P1 ← → steer, ↑ boost, Space item, ↓ reverse · P2 A D, W, E, S.',
     player: 'Player', cpu: 'CPU', ctrl: 'Controls', arrows: 'Arrows ◀ ▶', arrowsSub: 'beginner', stick: 'Wheel', stickSub: 'expert', side: 'Boost', left: 'On the right', right: 'On the left', assist: 'Assist', aOn: 'On', aOnSub: 'keeps you on track', aOff: 'Off', size: 'Size', cam: 'Camera', near: 'Close', far: 'Far', top: 'Top',
-    ready: 'Ready', readyOk: 'Ready ✓', waiting: 'Waiting for the other player…', tall: 'Tip: for two players, hold the phone upright to get more room.', menu: 'Menu', lap: 'Lap', finished: 'Finished', start: 'Go!',
-    m_full: 'Boost full!', m_cutOk: 'Shortcut!', m_cutNo: 'Low gauge: slower', m_tow: 'Slipstream!', m_lastLap: 'Final lap!', m_wreck: 'Wrecked!', m_near: 'Close call! +12%', m_shower: 'Shower! +12%', m_fall: 'Off the bridge!', m_wing: 'Wing torn off!', m_shell: 'Bodywork gone!', m_gift: 'Repaired!', m_giftShell: 'Bodywork repaired!', m_giftNew: 'Good as new!', m_giftGauge: 'Gift! +25%', m_wheel: 'Lost a wheel!', m_drift1: 'Super drift!', m_drift2: 'Crazy drift!',
+    ready: 'Ready', readyOk: 'Ready ✓', waiting: 'Waiting for the other player…', tall: 'Tip: for two players, hold the phone upright to get more room.', menu: 'Menu', lap: 'Lap', start: 'FLAT OUT!', pause: 'Pause', resume: 'Resume', quit: 'Leave the race', paused: 'Paused',
+    m_cutOk: 'SNEAKY!', m_lastLap: 'FINAL LAP!', m_wreck: 'BLOWN UP!', m_fall: 'OOPS!', m_giftNew: 'GOOD AS NEW!',
     i_recharge: 'Refill', i_missile: 'Missile', i_oil: 'Oil', i_mine: 'Mine', i_shield: 'Shield', i_shock: 'Shockwave',
     pOn: 'Online', onCreate: 'Create a game', onJoin: 'Join', onType: 'Type the game code', onHint: 'Everyone plays on their own phone: one player creates the game and gives the code to the others.', onConnecting: 'Creating the game…', onJoining: 'Joining the game…',
     onTitle: 'Online game', onCode: 'Code', onShare: 'Give this code to the other players: in their menu, "Online", then "Join".', onCopy: 'Copy', onCopied: 'Copied ✓',
@@ -55,7 +54,7 @@ const I18N = {
     onKeep: 'Come straight back here after sending the code, and keep the game on screen.', onTooMany: 'There are already {n} of you: this choice only leaves {c} seats.', onUnlink: 'Connection lost: the others cannot find you right now. Reconnecting…', onBadV: 'A player is trying to join with another version of the game: everyone install the latest one.',
     e_net: 'The server that connects players is not answering. Check your internet connection, then try again.', e_preview: 'Online play does not work in the claude.ai preview: use the app or the game\'s web address.',
     install: 'Install the app', iosHint: 'To install the game on iPhone or iPad: in Safari, tap the Share button, then "Add to Home Screen".',
-    win: 'You win!', again: 'Play again', settings: 'Settings', racing: 'racing', sndOn: 'Sound: on', sndOff: 'Sound: off', nogl: 'This browser cannot display 3D (WebGL unavailable). Try a recent version of Chrome or Safari.' },
+    win: 'KING OF THE TRACK!', again: 'Play again', settings: 'Settings', sndOn: 'Sound: on', sndOff: 'Sound: off', nogl: 'This browser cannot display 3D (WebGL unavailable). Try a recent version of Chrome or Safari.' },
 };
 for (const l in TXT) Object.assign(I18N[l], TXT[l]);
 const T = k => I18N[lang][k] || k;
@@ -147,7 +146,7 @@ hud.addEventListener('pointerup', releasePointer); hud.addEventListener('pointer
 hud.addEventListener('contextmenu', e => e.preventDefault());
 
 const KEYS = { ArrowLeft: [0, 'kl'], ArrowRight: [0, 'kr'], ArrowDown: [0, 'kb'], ArrowUp: [0, 'boost'], Space: [0, 'fire'], KeyA: [1, 'kl'], KeyD: [1, 'kr'], KeyS: [1, 'kb'], KeyW: [1, 'boost'], KeyE: [1, 'fire'], KeyQ: [1, 'fire'] };
-addEventListener('keydown', e => { const k = KEYS[e.code]; if (!k || gstate === 'menu' || gstate === 'done' || gstate === 'setup') return; e.preventDefault(); const i = input[humans === 1 ? 0 : k[0]]; if (k[1] === 'boost' || k[1] === 'fire') { if (!e.repeat) i[k[1]] = true; } else i[k[1]] = true; });
+addEventListener('keydown', e => { if (e.code === 'Escape' && !topbar.hidden && !e.repeat) { setPause($('pause').hidden); return; } const k = KEYS[e.code]; if (!k || gstate === 'menu' || gstate === 'done' || gstate === 'setup') return; e.preventDefault(); const i = input[humans === 1 ? 0 : k[0]]; if (k[1] === 'boost' || k[1] === 'fire') { if (!e.repeat) i[k[1]] = true; } else i[k[1]] = true; });
 addEventListener('keyup', e => { const k = KEYS[e.code]; if (k && k[1][0] === 'k') { input[k[0]][k[1]] = false; if (humans === 1) input[0][k[1]] = false; } });
 
 /* ---------- dessin de l'affichage ---------- */
@@ -197,27 +196,18 @@ function drawButtons(c, V) {
     }
     let it = car.item; if (car.roul > 0) it = ITEMS[Math.floor(simTime * 14) % ITEMS.length];
     const down = b.act === 'left' ? (inp.kl || inp.tl) : b.act === 'right' ? (inp.kr || inp.tr) : b.act === 'back' ? (inp.kb || inp.tb) : b.act === 'boost' ? car.boost > 0 : false, full = car.gauge >= .995;
-    c.save(); c.translate(b.x, b.y);
-    c.globalAlpha = b.act === 'item' && it ? .82 : 1; c.fillStyle = b.act === 'item' ? (it ? ITEM_COL[it] : 'rgba(14,16,22,.36)') : b.act === 'boost' && full ? 'rgba(214,140,20,.78)' : 'rgba(14,16,22,.44)';
+    const miss = b.act === 'item' && signOf(car, 'noTarget'), jam = car.jam > 0 ? ease((PRANK_T.jam - car.jam) / .35) * ease(car.jam / .35) : 0; c.save(); c.translate(b.x + (miss && !calm() ? Math.sin(miss.t * 62) * 5 : 0), b.y); if (b.act === 'boost' && full && !(car.boost > 0)) { const s = signOf(car, 'full'); drawFire(c, b.r, simTime + b.x, s ? 1 + .55 * (1 - ease(s.t / s.T)) : 1); }
+    c.globalAlpha = b.act === 'item' && it ? .82 : 1; c.fillStyle = b.act === 'item' ? (miss ? '#5b6070' : it ? ITEM_COL[it] : 'rgba(14,16,22,.36)') : b.act === 'boost' && full ? 'rgba(206,92,10,.72)' : 'rgba(14,16,22,.44)';
     c.beginPath(); c.arc(0, 0, b.r, 0, TAU); c.fill(); if (down && b.act !== 'boost') { c.globalAlpha = .62; c.fillStyle = col; c.fill(); } c.globalAlpha = 1; c.lineWidth = 1.6; c.strokeStyle = down ? '#fff' : 'rgba(255,255,255,.55)'; c.stroke(); c.fillStyle = 'rgba(255,255,255,.94)';
     if (b.act === 'boost') {                     // l'anneau montre le niveau de la jauge
       c.lineWidth = b.r * .13; c.strokeStyle = full ? '#fff3b0' : '#6cc6ee'; c.beginPath(); c.arc(0, 0, b.r * .78, -Math.PI / 2, -Math.PI / 2 + TAU * car.gauge); c.stroke();
       c.fillStyle = car.gauge >= .12 ? '#fff' : 'rgba(255,255,255,.4)'; bolt(c, b.r / 19);
-    } else if (b.act === 'item') { if (it) itemIcon(c, it, b.r * .82); else { c.globalAlpha = .5; c.font = `800 ${Math.round(b.r)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 0, 2); c.globalAlpha = 1; } }
-    else if (b.act === 'back') { c.font = `800 ${Math.round(b.r * .95)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('R', 0, 2); }
-    else { const s = b.act === 'left' ? -1 : 1, q = b.r * .38; c.beginPath(); c.moveTo(s * q, 0); c.lineTo(-s * q * .7, -q); c.lineTo(-s * q * .7, q); c.closePath(); c.fill(); }
-    if (b.act === 'item' && car.item && car.itemT > 0) { const nm = T('i_' + car.item); c.globalAlpha = Math.min(1, car.itemT * 2.5); c.translate(0, -b.r - 15); c.font = `800 13px ${FONT}`; const tw = c.measureText(nm).width + 18; c.fillStyle = ITEM_COL[car.item]; rr(c, -tw / 2, -11, tw, 22, 11); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nm, 0, 1); c.globalAlpha = 1; }
+    } else if (b.act === 'item') { if (it) { itemIcon(c, it, b.r * .82); if (miss) { c.lineCap = 'round'; c.lineWidth = b.r * .3; c.strokeStyle = ENCRE; c.beginPath(); c.moveTo(-b.r * .62, -b.r * .62); c.lineTo(b.r * .62, b.r * .62); c.stroke(); c.lineWidth = b.r * .17; c.strokeStyle = '#ff3b3b'; c.stroke(); } } else { c.globalAlpha = .5; c.font = `800 ${Math.round(b.r)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 0, 2); c.globalAlpha = 1; } }
+    else if (b.act === 'back') backIcon(c, b.r * .56);
+    else { if (jam > 0) { c.fillStyle = `rgba(122,59,220,${(.7 * jam).toFixed(2)})`; c.beginPath(); c.arc(0, 0, b.r, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.rotate(Math.PI * jam + (calm() ? 0 : Math.sin(simTime * 30) * .1 * jam)); } arrowTri(c, b.act === 'left' ? -1 : 1, b.r * .38); }      // commandes brouillées : la flèche se retourne pour de vrai
+    if (b.act === 'item' && car.item && car.itemNew && car.itemT > 0) { const nm = T('i_' + car.item); c.globalAlpha = Math.min(1, car.itemT * 2.5); c.translate(0, -b.r - 15); c.font = `800 13px ${FONT}`; const tw = c.measureText(nm).width + 18; c.fillStyle = ITEM_COL[car.item]; rr(c, -tw / 2, -11, tw, 22, 11); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nm, 0, 1); c.globalAlpha = 1; }
     c.restore();
   }
-}
-/* Flèche de demi-tour, du côté où il faut tourner. */
-function drawUturn(c, V, car) {
-  const t = car.wrongT - .6; if (t <= 0 && car.wrongT < .6) return; const s = Math.min(V.w, V.h) * .17 * (1 + .07 * Math.sin(simTime * 9)), dir = car.wrongA >= 0 ? 1 : -1, y = V.h * .37;
-  c.save(); c.globalAlpha = clamp(t * 5 + .2, 0, 1); c.translate(V.w / 2, y); c.save(); c.scale(dir, 1); c.lineJoin = 'round'; c.lineCap = 'round';
-  const path = () => { c.beginPath(); c.moveTo(-s * .52, s * .62); c.lineTo(-s * .52, -s * .1); c.arc(0, -s * .1, s * .52, Math.PI, 0); c.lineTo(s * .52, s * .12); }, head = () => { c.beginPath(); c.moveTo(s * .08, s * .1); c.lineTo(s * .96, s * .1); c.lineTo(s * .52, s * .68); c.closePath(); };
-  c.strokeStyle = 'rgba(15,18,30,.85)'; c.lineWidth = s * .5; path(); c.stroke(); c.lineWidth = s * .2; head(); c.stroke();
-  c.strokeStyle = c.fillStyle = Math.floor(simTime * 4) % 2 ? '#ffd24a' : '#ff5b3a'; c.lineWidth = s * .3; path(); c.stroke(); head(); c.fill(); c.restore();
-  outlined(c, T('uturn'), 0, s * 1.12, Math.min(V.h * .1, V.w * .08), '#fff'); c.restore();
 }
 /* Schéma de la voiture vue de dessus : chaque côté passe du vert au rouge avec les chocs reçus ; pièces arrachées en pointillé. h = hauteur. */
 function drawCarState(c, car, x, y, h) {
@@ -286,25 +276,27 @@ function drawViewHud(V) {
   if (V.pow && drawPow(c, V)) { c.restore(); return; }
   if (gstate === 'race' || gstate === 'done') { drawSpeed(c, V, car); drawTags(c, V, car); }
   drawDrops(c, V, car); drawJam(c, V, car); drawSlow(c, V);
-  if (own && !car.out) drawButtons(c, V); else if (!own) { const s = clamp(V.w * .026, 12, 18), t = Tn('outMe', { c: carName(car) }); c.font = `800 ${Math.round(s)}px ${FONT}`; const w = c.measureText(t).width + s * 1.8; c.fillStyle = 'rgba(15,18,30,.8)'; rr(c, V.w / 2 - w / 2, V.h - V.ins.b - s * 5.2, w, s * 2.1, s); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, V.w / 2, V.h - V.ins.b - s * 4.1); }
+  if (own && !car.out) drawButtons(c, V); else if (!own) { const s = clamp(V.w * .026, 13, 19), t = carName(car); c.font = `800 ${Math.round(s)}px ${FONT}`; const w = c.measureText(t).width + s * 4.5, x = V.w / 2 - w / 2, y = V.h - V.ins.b - s * 5.2; c.fillStyle = 'rgba(15,18,30,.8)'; rr(c, x, y, w, s * 2.1, s * 1.05); c.fill(); eyeIcon(c, x + s * 1.45, y + s * 1.05, s * .72); c.fillStyle = car.color.css; c.beginPath(); c.arc(x + s * 2.95, y + s * 1.05, s * .36, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.4; c.stroke(); c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, x + s * 3.6, y + s * 1.1); }
   if (gstate !== 'setup') {
     const ins = V.ins, u = clamp(Math.min(V.w, V.h * 1.6) / 420, .8, 1.25), fs = Math.round(14 * u), ch = fs * 1.8; let y = ins.t + 10, x0 = hudMargin(V, -1, 74 * u);
     // en haut à gauche : le tour, l'état de la voiture, jauge de boost avec les repères 50 % et 75 % (coût des raccourcis)
     drawLapChip(c, V, car, x0, y, fs, ch); y += ch + 7;
-    const ih = 40 * u, iw = 30 * u; c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, iw + 6, ih + 4, 8 * u); c.fill(); drawCarState(c, car, x0 + iw / 2, y, ih * .92); x0 += iw + 11;
+    const zm = own ? stateZoom(car) : 1, ih = 40 * u * zm, iw = 30 * u * zm; c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, iw + 6, ih + 4, 8 * u); c.fill(); drawCarState(c, car, x0 + iw / 2, y, ih * .92); const sx = x0 + iw / 2, sy = y, sh = ih * .92; x0 += iw + 11;
     const bw = 124 * u, hp = Math.max(0, car.hp) / 100, hh = 7 * u, gh = 14 * u, g = car.gauge, full = g >= .995;
     c.fillStyle = 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, bw + 6, hh + 6, (hh + 6) / 2); c.fill();
     c.fillStyle = car.hitT > 0 ? '#fff' : hp > .5 ? '#35d873' : hp > .25 ? '#ffc23d' : '#ff4b4b'; if (hp > 0) { rr(c, x0, y, Math.max(hh, bw * hp), hh, hh / 2); c.fill(); } y += hh + 8;
     c.fillStyle = car.flat > 0 ? (Math.floor(simTime * 3) % 2 ? 'rgba(176,34,34,.9)' : 'rgba(90,20,24,.9)') : 'rgba(15,18,30,.74)'; rr(c, x0 - 3, y - 3, bw + 6, gh + 6, (gh + 6) / 2); c.fill();
     c.fillStyle = full ? (Math.floor(simTime * 6) % 2 ? '#ffd24a' : '#fff3b0') : '#12b5f5'; if (g > .01) { rr(c, x0, y, Math.max(gh, bw * g), gh, gh / 2); c.fill(); }
+    V.gp = [x0 + bw * clamp(g, .08, .92), y + gh / 2]; for (const k in VOLS) { const s = own && signOf(car, k); if (s && s.t > 1.02) { c.globalAlpha = 1 - (s.t - 1.02) / .28; c.fillStyle = '#fff'; rr(c, x0 - 2, y - 2, bw + 4, gh + 4, gh / 2 + 2); c.fill(); c.globalAlpha = 1; } }
     c.fillStyle = 'rgba(255,255,255,.95)'; for (const q of [.5, .75]) c.fillRect(x0 + bw * q - 1, y - 2, 2, gh + 4);
     c.fillStyle = full ? '#7a4a00' : '#fff'; c.save(); c.translate(x0 + gh * .75, y + gh / 2); bolt(c, gh / 24); c.restore();
     if (car.cleanT > 5 && !full && car.boost <= 0) { c.font = `800 ${Math.round(12 * u)}px ${FONT}`; c.fillStyle = '#9fe8ff'; c.textAlign = 'left'; c.strokeStyle = 'rgba(15,18,30,.8)'; c.lineWidth = 3; c.strokeText('×2', x0 + bw + 9, y + gh / 2 + 1); c.fillText('×2', x0 + bw + 9, y + gh / 2 + 1); }
     if (own) drawFigs(c, V, car, u); drawMini(c, V, drawRank(c, V, car, u)); drawKmh(c, V, car, u); drawNews(c, V); drawLapTime(c, V, car);
-    if (gstate === 'countdown') outlined(c, String(Math.ceil(countT)), V.w / 2, V.h * .36, Math.min(V.h * .3, V.w * .22), '#fff'); if (gstate === 'countdown') drawMeteo(c, V);
-    else if (goT > 0) outlined(c, T(SPEED === 'crazy' ? 'startCrazy' : 'start'), V.w / 2, V.h * .36, Math.min(V.h * .18, V.w * .12), SPEED === 'crazy' ? '#ffb04a' : '#fff');
+    if (own) { drawStateFx(c, car, sx, sy, sh); drawSigns(c, V, car); }
+    if (gstate === 'countdown') drawMeteo(c, V, drawLights(c, V, 4 - Math.ceil(countT), false, 0));
+    else if (goT > 0) { drawLights(c, V, 3, true, .9 - goT); claque(c, V, T(SPEED === 'crazy' ? 'startCrazy' : 'start'), V.h * .47, Math.min(V.h * .2, V.w * .14), SPEED === 'crazy' ? '#ffb04a' : '#fff', .9 - goT); }
     else if (!own) {} else if (car.wrongT > .6) drawUturn(c, V, car);
-    else if (car.msg && !V.pow) { const ms = Math.min(V.h * .11, V.w * .08); c.globalAlpha = Math.min(1, car.msg.t * 3); outlined(c, T('m_' + car.msg.k), V.w / 2, Math.max(V.h * .3, V.w > 560 ? 0 : V.top + ms * .7 + (news ? 34 : 0)), ms, MSG_COL[car.msg.k] || '#fff'); c.globalAlpha = 1; }
+    else if (car.msg && !V.pow) { const ms = Math.min(V.h * .13, V.w * .095); drawMot(c, V, car, Math.max(V.h * .3, V.w > 560 ? 0 : V.top + ms * .8 + (news ? 34 : 0)), ms); }
   }
   c.restore();
 }
@@ -363,7 +355,7 @@ function fmt(t, sp) { t /= sp || SPD; const m = Math.floor(t / 60), s = t - m * 
 function applyLang() {
   document.documentElement.lang = lang; document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T(el.dataset.t); }); if (cardKind) renderCards(cardKind);
   $('lang-fr').setAttribute('aria-pressed', lang === 'fr'); $('lang-en').setAttribute('aria-pressed', lang === 'en');
-  $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); THEMES.forEach(q => { if (q.label) q.label.textContent = q.name[lang]; }); refreshMenu(); majPaint();
+  paintSnd(); THEMES.forEach(q => { if (q.label) q.label.textContent = q.name[lang]; }); refreshMenu(); majPaint();
 }
 function refreshPlayers() {
   $('row-next').hidden = online; $('row-online').hidden = !online; $('on-hint').hidden = !online; if (!online) onMsg(''); if (!modeOk(uiMode)) setMode('race'); else refreshMenu();
@@ -379,13 +371,18 @@ function buildTrackButtons() {
     box.appendChild(b);
   });
 }
-function toMenu() { if (NET.tx) netLeave(); clearTouches(); topbar.hidden = true; menu.hidden = false; showPrep(false); menuScene(); refreshMenu(); renderCards(null); }
+function toMenu() { setPause(false); if (NET.tx) netLeave(); clearTouches(); topbar.hidden = true; menu.hidden = false; showPrep(false); menuScene(); refreshMenu(); renderCards(null); }
 /* Sur la grille : les voitures en place, les réglages des joueurs par-dessus. Un allègement lourd resté en attente (voir EASE) se fait ici, à l'abri derrière l'animation. */
 function toSetup() { if (NET.tx) netLeave(); clearTouches(); swapTrack(menuTrack(), toGrid, null, easeDue || wxDue()); }
 function toGrid() {
   menu.hidden = true; topbar.hidden = true; READY[0] = READY[1] = false; easeNow(); setShadowSize(humans === 2 || eased > 2 ? 1024 : 2048); prepare();
   startRace(humans, 'setup'); renderCards('setup'); for (const V of views) V.snap = true; loadFoule();
 }
+/* La pause : le jeu s'arrête net, le son aussi. En ligne, les autres continuent : seul le panneau s'ouvre. */
+let paused = false;
+function setPause(on) { on = on && !topbar.hidden; paused = on && !NET.on; $('pause').hidden = !on; if (on) { clearTouches(); $('pause-t').textContent = T(NET.on ? 'menu' : 'paused'); paintSnd(); $('resume').focus({ preventScroll: true }); } if (actx) try { paused ? actx.suspend() : actx.resume(); } catch (e) {} }
+function paintSnd() { for (const id of ['snd', 'snd2']) { const b = $(id); b.innerHTML = svg(soundOn ? SND_ON : SND_OFF); b.setAttribute('aria-label', T(soundOn ? 'sndOn' : 'sndOff')); b.title = T(soundOn ? 'sndOn' : 'sndOff'); } $('pause-b').setAttribute('aria-label', T('pause')); $('pause-b').title = T('pause'); }
+const SND_ON = '<path d="M4 9.5h3.5L12.500 5v14l-5-4.500H4z" fill="currentColor"/><path d="M16 9a4.200 4.200 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/>', SND_OFF = '<path d="M4 9.5h3.5L12.500 5v14l-5-4.500H4z" fill="currentColor"/><path d="M16.500 9.500l5 5M21.500 9.500l-5 5"/>';
 /* À faire sur un appui du joueur : débloquer le son, passer en plein écran, garder l'écran allumé. */
 function armDevice() {
   initAudio();
@@ -397,7 +394,7 @@ function go() {
   armDevice(); wxStart(); topbar.hidden = false; perfT = perfN = 0; gstate = 'countdown'; countT = 3; WAIT.late = 0; renderCards(null);
 }
 function again() { clearTouches(); armDevice(); swapTrack(menuTrack(), () => { easeNow(); prepare(); startRace(humans, 'setup'); for (const V of views) V.snap = true; go(); }, null, easeDue || wxDue()); }
-onRaceEnd = sorted => { lastSorted = sorted; slowT = 0; powClear(); crowdHit(3, WW / 2, WH / 2, 1); settle(sorted); topbar.hidden = true; clearTouches(); renderCards('results'); if (NET.on && NET.host) netHostDone(sorted); };
+onRaceEnd = sorted => { lastSorted = sorted; slowT = 0; powClear(); crowdHit(3, WW / 2, WH / 2, 1); settle(sorted); setPause(false); topbar.hidden = true; clearTouches(); renderCards('results'); if (NET.on && NET.host) netHostDone(sorted); };
 
 /* ---------- partie en ligne : ce que le module réseau demande à l'interface ---------- */
 function onlineLobby() {                          // salon : les voitures sont sur la grille, chacun règle ses commandes
@@ -425,8 +422,8 @@ for (const m of UMODES) $('mode-' + m).onclick = () => setMode(m);
 for (const l of LV) $('lv-' + l).onclick = () => setLevel(l); for (const n of LIFE_CHOICES) $('lf-' + n).onclick = () => setLives(n); for (const n of CAR_CHOICES) $('cn-' + n).onclick = () => setCars(n); for (const k of SPEED_LIST) $('sp-' + k).onclick = () => pickSpeed(k); for (const k of ['auto', ...METEO_LIST]) $('wx-' + k).onclick = () => pickMeteo(k); $('garage-open').onclick = () => { initAudio(); openGarage(); }; stageInput();
 for (const n of LAP_CHOICES) $('laps-' + n).onclick = () => setLaps(n);
 setLaps(lapsSet);
-$('profil-open').onclick = () => openProfil(0); $('mic').onclick = voxToggle; $('next').onclick = toSetup; $('quit').onclick = toMenu;
-$('snd').onclick = () => { setSound(!soundOn); $('snd').textContent = soundOn ? T('sndOn') : T('sndOff'); };
+$('profil-open').onclick = () => openProfil(0); $('mic').onclick = voxToggle; $('next').onclick = toSetup; $('quit').onclick = () => { setPause(false); toMenu(); }; $('pause-b').onclick = () => setPause(true); $('resume').onclick = () => setPause(false);
+$('snd').onclick = $('snd2').onclick = () => { setSound(!soundOn); paintSnd(); };
 $('pl-1').onclick = () => { initAudio(); openPrep(1, false); }; $('pl-2').onclick = () => { initAudio(); openPrep(2, false); };      // le son se prépare ici, pas au moment du départ
  homeInput();
 $('pl-on').onclick = () => openPrep(1, true);
@@ -444,8 +441,11 @@ for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { l
 /* ---------- boucle principale ---------- */
 let lastTs = 0, simAcc = 0;
 function frame(ts) {
-  const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; const slow = timeScale(dt); simAcc += dt * slow * SPD; const sdt = dt * SPD * slow, most = Math.ceil(8 * SPD);
+  const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; const slow = paused ? 1 : timeScale(dt); simAcc += dt * slow * SPD; const sdt = dt * SPD * slow, most = Math.ceil(8 * SPD);
   if (WAIT.on && !waitFrame()) { netFrame(dt); simAcc = 0; requestAnimationFrame(frame); return; }
+  if (paused) {                                  // image figée ; on ne la redessine que si l'écran a tourné
+    simAcc = 0; const s = CW + 'x' + CH + 'x' + dpr; if (paused !== s) { if (paused !== true) { hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH); for (const V of views) { const car = viewCar(V); if (!car) continue; placeCamera(V, car, PSET[V.p].cam, 1e-4, false); renderView(V, CH, false); drawViewHud(V); } } paused = s; } requestAnimationFrame(frame); return;
+  }
   if (garageOpen && webglOk) { netFrame(dt); hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH); engineSound([], false); stageFrame(dt); simAcc = 0; requestAnimationFrame(frame); return; }
   netFrame(dt); if (NET.dirty) { NET.dirty = false; if (cardKind === 'lobby' || cardKind === 'wait') renderCards(cardKind); }
   if (gstate === 'countdown' && !NET.on && countT > 2.9 && !gridReady()) countT = 3; if (WARM.q.length && gstate !== 'race' && !WAIT.on) warmStep(5);

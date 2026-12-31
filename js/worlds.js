@@ -24,7 +24,7 @@ function surpriseCar(c, dt) {
 function tideCar(c, dt, sp) {
   if (!track.tide || c.air) return 0; const d = waterDepth(c.x, c.z, lifeT); if (d <= 0) return 0;
   if (sp > 90) { c.mud = Math.max(0, c.mud - dt * .9); if (d > .12 && sp > 260) c.drops = Math.max(c.drops || 0, 1.1); }
-  if (d > .3 && !(simTime - (c.seaT === undefined ? -99 : c.seaT) < 12)) { c.seaT = simTime; say(c, 'tide'); } return d;
+  return d;
 }
 /* L'ordinateur reste au sec quand la marée monte. */
 function aiTide(c, want) {
