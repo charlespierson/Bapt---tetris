@@ -34,6 +34,7 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 # Garage, accueil et police
 
 - Coques des voitures (`js/gens/coque_*.js`) : modèles 3D imaginaires générés par IA pour ce jeu (Higgsfield), puis allégés et repeints par `scripts/buggy/`. Aucune marque ni modèle réel.
+- Logo (`logo.webp`) : généré par IA pour ce jeu (Higgsfield), puis nettoyé et recadré.
 - Atelier (`garage/atelier.jpg`) : image générée par IA pour ce jeu (Higgsfield), étiquettes effacées.
 - Cartes des circuits (`pistes/*.jpg`) : photos prises dans le jeu.
 - Pneus, jantes, ailerons, moteurs, batteries, amortisseurs, protections, peintures et décos : dessinés par `js/pieces.js`, `js/formes.js` et `js/world.js`.

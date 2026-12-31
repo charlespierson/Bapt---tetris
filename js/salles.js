@@ -94,11 +94,14 @@ function floorMesh(tr, H) {
   m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = 'varying vec2 vQ;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vQ = position.xz;'); sh.fragmentShader = FLOOR_FS + sh.fragmentShader.replace('#include <map_fragment>', ice ? ICE_MAP : STEEL_MAP).replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', (ice ? ICE_REF : STEEL_REF) + '\n gl_FragColor = vec4( outgoingLight, diffuseColor.a );'); };
   const M = own(new THREE.Mesh(roomPlate(Y, 6, 0), m), false, true); M.position.set(Y.cx, .7, Y.cz); M.frustumCulled = false; worldGroup.add(M); return M;
 }
+/* Dessine le logo du jeu, centré en (x, y), large de w ; s'il n'est pas encore chargé, il le sera plus tard. */
+const LOGO_IM = document.querySelector('#logo img');
+function logoOn(c, x, y, w, late) { const h = w * 389 / 1200, go = () => { c.drawImage(LOGO_IM, x - w / 2, y - h / 2, w, h); if (late) late(); }; if (LOGO_IM && LOGO_IM.complete) { if (LOGO_IM.naturalWidth) go(); } else if (LOGO_IM && late) LOGO_IM.addEventListener('load', go, { once: true }); }
 /* Le rond central, peint sous la glace. */
 function iceLogo() {
   return SALLE.logo || (SALLE.logo = canvasTex(1024, 1024, (c, W) => { c.translate(W / 2, W / 2); c.textAlign = 'center'; c.lineJoin = 'round'; c.fillStyle = '#16337e'; c.beginPath(); c.arc(0, 0, 410, 0, TAU); c.fill(); c.fillStyle = '#f0f4f6'; c.beginPath(); c.arc(0, 0, 384, 0, TAU); c.fill(); c.strokeStyle = '#c3232c'; c.lineWidth = 10; c.beginPath(); c.arc(0, 0, 366, 0, TAU); c.stroke();
-    c.fillStyle = '#c3232c'; for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(s * 330, 18 + k * 34); c.lineTo(s * 330, 36 + k * 34); c.lineTo(s * (150 - k * 30), 36 + k * 34 - 6); c.closePath(); c.fill(); }
-    c.fillStyle = '#16337e'; c.font = `italic 900 176px ${FONT}`; c.fillText('MINI', -10, -40); c.fillStyle = '#c3232c'; c.font = `italic 900 150px ${FONT}`; c.strokeStyle = '#f0f4f6'; c.lineWidth = 22; c.strokeText('BOLIDES', 0, 112); c.fillText('BOLIDES', 0, 112); c.fillStyle = '#16337e'; c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 30 : 72; c.lineTo(Math.cos(a) * r, 236 + Math.sin(a) * r); } c.fill(); }));
+    const star = () => { c.fillStyle = '#16337e'; for (const [x, y, q] of [[0, 214, 62], [-112, 196, 34], [112, 196, 34], [0, -214, 40]]) { c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? q * .42 : q; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.fill(); } }; star(); logoOn(c, -8, -12, 672, () => { if (SALLE.logo) SALLE.logo.needsUpdate = true; });
+  }));
 }
 
 /* ---------- la patinoire ---------- */
@@ -154,7 +157,7 @@ function buildRoof(Y, d1) {
   const J = SALLE.jumbo || (SALLE.jumbo = { t: canvasTex(768, 448, () => {}), key: '' }); J.key = ''; const box = own(new THREE.Mesh(new THREE.BoxGeometry(430, 262, 430), pbr(0x14161b, .5, .4)), false, false); box.position.set(Y.cx, 905, Y.cz); G.add(box); for (let k = 0; k < 4; k++) { const s = own(new THREE.Mesh(new THREE.PlaneGeometry(404, 236), new THREE.MeshBasicMaterial({ map: J.t })), false, false), a = k * Math.PI / 2; s.position.set(Y.cx + Math.sin(a) * 217, 905, Y.cz + Math.cos(a) * 217); s.rotation.y = a; G.add(s); } const cab = barBag(); for (const [x, z] of [[-190, -190], [190, -190], [-190, 190], [190, 190]]) cab.bar([Y.cx + x, 1036, Y.cz + z], [Y.cx + x * .8, K.roof - 60, Y.cz + z * .8], 5, .5); G.add(cab.mesh(matCache.acierR));
 }
 function drawJumbo() {
-  const J = SALLE.jumbo; if (!J || track.def.salle !== 'glace') return; const run = gstate === 'race' || gstate === 'countdown' || gstate === 'done', n = alive().length, s = Math.floor(raceTime), key = run ? n + ':' + s : 'x'; if (J.key === key) return; J.key = key; const c = J.t.image.getContext('2d'), W = 768, H = 448; c.fillStyle = '#05070c'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; c.fillStyle = '#ffc21f'; c.font = `italic 900 92px ${FONT}`; c.fillText('MINI BOLIDES', W / 2, 112);
+  const J = SALLE.jumbo; if (!J || track.def.salle !== 'glace') return; const run = gstate === 'race' || gstate === 'countdown' || gstate === 'done', n = alive().length, s = Math.floor(raceTime), key = run ? n + ':' + s : 'x'; if (J.key === key) return; J.key = key; const c = J.t.image.getContext('2d'), W = 768, H = 448; c.fillStyle = '#05070c'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; logoOn(c, W / 2, 78, 440);
   if (run) { c.fillStyle = '#ff3b30'; c.font = `900 178px ${FONT}`; c.fillText(Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'), W / 2, 300); c.fillStyle = '#e9f2ff'; c.font = `800 66px ${FONT}`; c.fillText(n + (lang === 'fr' ? ' EN PISTE' : ' LEFT'), W / 2, 398); } else { c.fillStyle = '#e9f2ff'; c.font = `italic 900 150px ${FONT}`; c.fillText(lang === 'fr' ? 'À FOND !' : 'FLAT OUT!', W / 2, 310); }
   c.fillStyle = 'rgba(0,0,0,.34)'; for (let x = 0; x < W; x += 6) c.fillRect(x, 0, 2, H); for (let y = 0; y < H; y += 6) c.fillRect(0, y, W, 2); J.t.needsUpdate = true;
 }

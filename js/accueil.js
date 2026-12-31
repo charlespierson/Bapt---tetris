@@ -43,7 +43,8 @@ function eggInput() {
 }
 /* Où l'interface laisse de la place : à côté ou au-dessus des plaques de l'accueil, ou dans la partie image de l'écran de préparation. */
 function heroFree(V, dt) {
-  const H = HERO; if (menu.hidden) return; const box = id => $(id).getBoundingClientRect(); let l = 0, t = 0, r = CW, b = CH; V.x = V.y = 0; V.w = CW; V.h = CH; const tall = CH > CW;
+  const H = HERO; if (menu.hidden) return; if (!H.pret && !WAIT.on) { H.pret = true; document.body.classList.add('pret'); }      // le chargement est fini : le logo peut s'animer
+  const box = id => $(id).getBoundingClientRect(); let l = 0, t = 0, r = CW, b = CH; V.x = V.y = 0; V.w = CW; V.h = CH; const tall = CH > CW;
   if (!$('prep').hidden) { const q = box('p-view'), s = box('p-side'), n = box('p-name'); if (tall) { V.h = Math.min(CH, Math.round(s.top + 30)); b = n.top; t = 50; } else { V.w = Math.min(CW, Math.round(s.left + 34)); r = q.right; t = 30; b = n.top + 8; } }
   else if (tall) { t = box('logo').bottom; b = box('h-nav').top; } else { l = box('h-nav').right + 6; t = 40; b = box('h-day').top; }
   const G = [(l + r) / 2 / V.w, (t + b) / 2 / V.h, (r - l) / V.w, (b - t) / V.h], k = H.set && !calm() ? 1 - Math.exp(-dt * 6) : 1; H.set = true; H.fx += (G[0] - H.fx) * k; H.fy += (G[1] - H.fy) * k; H.fw += (G[2] - H.fw) * k; H.fh += (G[3] - H.fh) * k;
