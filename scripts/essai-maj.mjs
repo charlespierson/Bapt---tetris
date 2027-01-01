@@ -28,6 +28,8 @@ const photo = nom => { try { writeFileSync(join(images, nom + '.png'), execFileS
 const etat = () => { const x = chez('cat shared_prefs/maj.xml 2>/dev/null || true'), n = k => Number((x.match(new RegExp(`name="${k}" value="(\\d+)"`)) || [])[1] || 0); return { version: n('version'), lancements: n('lancements'), mauvaise: n('mauvaise') }; };
 const lancer = () => adb('shell', 'am', 'start', '-n', `${APPLI}/.MainActivity`);
 const fermer = () => adb('shell', 'am', 'force-stop', APPLI);
+/* La fenêtre qui reçoit les touches : ce doit être celle du jeu. */
+const foyer = () => adb('shell', 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true').trim().replace(/\s+/g, ' ');
 const reseau = on => { for (const q of ['wifi', 'data']) adb('shell', 'svc', q, on ? 'enable' : 'disable'); };
 
 /* Exécute du code dans la page du jeu, par les outils de développement de la WebView. */
@@ -59,6 +61,8 @@ const pret = v => `typeof MAJ !== 'undefined' && MAJ.v === ${v} && !WAIT.on`;
 
 try {
   adb('install', '-r', apk); adb('logcat', '-c');
+  // au premier plein écran, Android affiche une bulle d'explication qui prend les touches à la place du jeu
+  adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed');
   // Le téléphone virtuel n'a pas de carte graphique, et la 3D du jeu le fait planter : on la coupe dans sa WebView. Tout le reste tourne normalement.
   adb('shell', `echo '_ --disable-3d-apis --disable-webgl' > /data/local/tmp/webview-command-line`);
 
@@ -74,10 +78,12 @@ try {
   await page(`localStorage.setItem('essai', 'gardé')`); await pause(1500);
 
   dire('1 bis. les boutons du téléphone arrivent au jeu quand le joueur les a choisis');
+  dire('  ', foyer()); dire('   la page parle à l\'appli :', await page(`TCH.P ? TCH.P.ecouter({ tout: false, codes: [] }).then(() => 'oui', e => 'non, ' + e.message) : 'module absent'`));
   await page(`window.vu = []; TCH.P.addListener('touche', e => vu.push(e.id + (e.bas ? '+' : '-'))); openTouches(0); 1`);
   for (const [action, code] of [['boost', 24], ['item', 137], ['left', 102]]) {
     await page(`document.querySelector('#touches [data-tc="set"][data-v="${action}"]').click(); nativeKeys(); 1`); await pause(400); adb('shell', 'input', 'keyevent', String(code));
-    await attendre(`le bouton ${code} sert à « ${action} »`, `PSET[0].keys.${action} === 'n:${code}'`, 20, `JSON.stringify(PSET[0].keys)`);
+    try { await attendre(`le bouton ${code} sert à « ${action} »`, `PSET[0].keys.${action} === 'n:${code}'`, 12, `JSON.stringify([PSET[0].keys, TCH.act, TCH.sent, vu])`); }
+    catch (e) { dire('  ', foyer()); console.log(adb('logcat', '-d', '-t', '300').split('\n').filter(l => /Touches|KeyEvent|minibolides|InputDispatcher/i.test(l)).slice(-25).join('\n')); throw e; }
   }
   await page(`vu.length = 0; nativeKeys(); 1`); await pause(400); for (const code of [24, 25, 137, 102]) adb('shell', 'input', 'keyevent', String(code)); await pause(800);
   const vu = await page(`vu.join(' ')`); dire('  ', vu); verifier('seuls les boutons choisis sont pris, appui et relâchement', vu === 'n:24+ n:24- n:137+ n:137- n:102+ n:102-');

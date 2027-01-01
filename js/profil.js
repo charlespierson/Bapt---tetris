@@ -48,7 +48,7 @@ function syncFace(c, dt) {
 function placeFaces(V) {
   let cam = null; for (const c of cars) {
     const F = FACES[c.id]; if (!F || !F.T) continue; const v = c.vis, T = F.T, R = T.root; const grip = handGrip(c); if (F.grip > .5 && grip <= .5) F.vs += 5; F.grip = grip; F.vis = R.visible = F.on && c.pl && V.p >= 0 && v.root.visible && grip < .93; if (!F.vis) continue;      // tenue par la main géante, la tête rentre dans la voiture, puis ressort d'un coup
-    if (!cam) { cam = V.cam; cam.updateMatrixWorld(); } if (V.pow && V.pow.cine && V.pow.by === c && V.pow.k > .6) { V.pow.face = true; powFace(V, F); continue; } const own = v.ci === V.ci, top = PSET[V.p].cam === 'top', d = cam.position.distanceTo(v.root.position), k = (own ? top ? 1.95 : 1.62 : clamp(1.45 + d * .0023, 1.7, 3.4)) * (1 - grip);
+    if (!cam) { cam = V.cam; cam.updateMatrixWorld(); } if (V.pow && V.pow.cine && V.pow.by === c && V.pow.k > .6) { V.pow.face = true; powFace(V, F); continue; } F.T.mat.emissiveIntensity = 1; const own = v.ci === V.ci, top = PSET[V.p].cam === 'top', d = cam.position.distanceTo(v.root.position), k = (own ? top ? 1.95 : 1.62 : clamp(1.45 + d * .0023, 1.7, 3.4)) * (1 - grip);
     _fb.set(own && !top ? -14 : -6, 31, 0).applyQuaternion(v.root.quaternion).add(v.root.position); _fu.set(F.tx, 1, F.tz).normalize().applyQuaternion(v.root.quaternion); if (_fu.y < -.2 && !c.loop && !c.tube && !tubeFlying(c)) _fu.y = Math.abs(_fu.y);
     /* repère du ressort : sa direction, et le devant tourné vers la caméra */
     _fd.copy(cam.position).sub(_fb).normalize(); const el = Math.asin(clamp(_fd.dot(_fu), -1, 1)); _fc.copy(_fd).addScaledVector(_fu, -_fd.dot(_fu)); if (_fc.lengthSq() < 1e-4) _fc.set(0, 0, 1); _fc.normalize(); _fx.crossVectors(_fu, _fc); _fm.makeBasis(_fx, _fu, _fc); R.quaternion.setFromRotationMatrix(_fm); R.position.copy(_fb); R.scale.setScalar(k);
@@ -58,7 +58,7 @@ function placeFaces(V) {
 
 /* Pendant le ralenti du K.-O., la tête du vainqueur surgit en grand dans un coin de l'image et se marre. */
 function powFace(V, F) {
-  const K = V.pow, cam = V.cam, T = F.T, d = 62, hh = Math.tan(cam.fov * Math.PI / 360) * d, hw = hh * V.w / V.h, k = Math.min(hh * 1.32 / (COIL + T.tall), hw * (V.w > V.h ? .72 : .6) / 15), a = clamp((K.t - .3) / .3, 0, 1), z = clamp((K.t - (POW_T - POW_BACK - .12)) / .18, 0, 1), up = (a < 1 ? 1 + 2.7 * Math.pow(a - 1, 3) + 1.7 * Math.pow(a - 1, 2) : 1) * (1 - z * z), R = T.root;
+  const K = V.pow, cam = V.cam, T = F.T, d = 62, hh = Math.tan(cam.fov * Math.PI / 360) * d, hw = hh * V.w / V.h, k = Math.min(hh * 1.32 / (COIL + T.tall), hw * (V.w > V.h ? .72 : .6) / 15), a = clamp((K.t - .3) / .3, 0, 1), z = clamp((K.t - (POW_T - POW_BACK - .12)) / .18, 0, 1), up = (a < 1 ? 1 + 2.7 * Math.pow(a - 1, 3) + 1.7 * Math.pow(a - 1, 2) : 1) * (1 - z * z), R = T.root; T.mat.emissiveIntensity = 1.9;
   _fx.setFromMatrixColumn(cam.matrixWorld, 0); _fu.setFromMatrixColumn(cam.matrixWorld, 1); _fc.setFromMatrixColumn(cam.matrixWorld, 2); R.position.copy(cam.position).addScaledVector(_fc, -d).addScaledVector(_fx, -hw + Math.min(hw * .8, 23 * k)).addScaledVector(_fu, -hh * 1.03 - (1 - up) * hh * 1.5);
   _fm.makeBasis(_fx, _fu, _fc); R.quaternion.setFromRotationMatrix(_fm); R.scale.setScalar(k); const L = COIL * (1 + F.s * 1.6); T.coil.scale.set(1, L, 1); T.body.position.y = L; T.body.scale.set(1 - F.s * .3, 1 + F.s * .6, 1 - F.s * .3); T.body.rotation.set(.04 + .07 * Math.sin(F.t * 12), .34 + .16 * Math.sin(F.t * 5), .1 * Math.sin(F.t * 7.5), 'YXZ');
 }
