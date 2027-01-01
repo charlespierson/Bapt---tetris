@@ -46,12 +46,15 @@ function tubeHold(c) {
 }
 /* La pesanteur ramène vers le bas, d'autant moins qu'on va vite (vf, vl : vitesse vers l'avant et vers la droite de la voiture). */
 function tubePull(c, sp) { const g = track.grav * (1 - .9 * clamp((sp - 190) / 230, 0, 1)); return -g * Math.sin(c.tube.ph); }
+/* Le plus grand angle entre le nez de la voiture et l'axe du tunnel. */
+const TUBE_MAX = .95;
 /* Avance sur la paroi déroulée. Dans une courbe, la voiture continue tout droit : elle monte d'elle-même vers l'extérieur. */
 function tubeMove(c, dt) {
   tubeRead(c); const T = c.tube, tr = track, q = T.q, R = T.R = tubeAt(tr, q, T.u).R, k = Math.cos(T.ph), lat = R * Math.sin(T.ph), a0 = T.a0; tubeAt(tr, q, T.u); T.u += T.vs * dt / Math.max(.4, 1 - tubeBend(tr, TB.i) * lat); tubeAt(tr, q, T.u);
   const da = wrapPi(TB.a - a0) * k, vs = T.vs; T.vs += T.ve * da; T.ve -= vs * da; T.b = wrapPi(T.b - da); let d = T.ve * dt / R;
   if (q.calm && T.vs > 0) { const f = clamp((T.u - q.len + 950) / 300, 0, 1), o = Math.abs(T.ph) - .55; if (f > 0 && o > 0) d -= Math.sign(T.ph) * Math.min(o, 2.5 * f * dt); }      // un virage ou un obstacle attend juste derrière la sortie : la paroi ramène doucement en bas
   T.ph = wrapPi(T.ph + d); T.tot += d;
+  { const o = Math.abs(T.b) - TUBE_MAX; if (o > 0 && !(c.spinOut > 0)) T.b -= Math.sign(T.b) * Math.min(o, (4.5 + 4 * o) * dt); }      // on ne peut pas faire demi-tour dans un tunnel sans s'en rendre compte : le nez revient toujours vers la sortie
   if (!T.top && Math.abs(T.ph) > 2.55) { T.top = true; figure(c, 'ceil'); if (c.human) sfx.whoosh(); } if (Math.abs(T.tot) >= TAU) { T.tot -= Math.sign(T.tot) * TAU; T.top = false; figure(c, 'spin'); }
   for (const p of q.pads) if (Math.abs(T.u - p.u) < 52 && Math.abs(wrapPi(T.ph - p.ph)) * R < 50) { if (c.boost < .4 && c.human) sfx.pad(); c.boost = Math.max(c.boost, .95); c.boostPow = Math.max(c.boostPow, 1.9); }
   const s = Math.sin(T.ph); c.x = TB.x - TB.tz * R * s; c.z = TB.z + TB.tx * R * s; c.y = c.gy = TB.y + R * (1 - Math.cos(T.ph));
@@ -77,8 +80,8 @@ const tubeFlying = c => c.air && !!c.flipA && c.flipA.k === 'tube';
 /* ---------- conduite ---------- */
 /* Braquage pour rejoindre l'angle w : on vise un cap d'autant plus incliné qu'on en est loin. */
 function tubeSteer(c, w) { const T = c.tube, d = wrapPi(w - T.ph), way = wrapPi(c.a - T.a0); return clamp((clamp(d * 1.15, -.72, .72) - way) * 3, -1, 1); }
-/* Ce que vise l'aide au pilotage : garder la hauteur choisie, et redescendre avant la sortie si un virage la suit. */
-function tubeKeep(c) { const T = c.tube, left = T.q.len - T.u; return T.q.calm && left < (Math.abs(T.ph) > 1.4 ? 1000 : 600) ? clamp(T.ph, -.5, .5) : T.ph; }
+/* Ce que vise l'aide au pilotage : garder la hauteur choisie tant qu'on tourne, puis redescendre doucement sur le chemin lumineux quand on lâche la direction ; redescendre aussi avant la sortie si un virage la suit. */
+function tubeKeep(c) { const T = c.tube, left = T.q.len - T.u; return T.q.calm && left < (Math.abs(T.ph) > 1.4 ? 1000 : 600) ? clamp(T.ph, -.5, .5) : simTime - (T.hold === undefined ? -9 : T.hold) < .9 ? T.ph : T.ph - clamp(T.ph, -.6, .6); }
 /* Ce que vise un ordinateur : rester en bas, grimper sur un côté, rouler au plafond ou faire des tours complets, selon son humeur à l'entrée. */
 function tubeWish(c) {
   const T = c.tube, q = T.q, left = q.len - T.u, sp = Math.hypot(c.vx, c.vz); let w = c.aiOff / 150;
@@ -118,12 +121,20 @@ function tubeAhead(c, q) { const T = c.tube; T.u1 = T.u; T.ph1 = T.ph; T.u += T.
 function tubeBack(c) { const T = c.tube; if (T && T.u1 !== undefined) { T.u = T.u1; T.ph = T.ph1; T.u1 = undefined; } }
 /* La caméra suit la voiture autour du tuyau : c'est le tunnel qui semble tourner. w = part de cette vue dans l'image, montée et descendue en douceur. */
 const _tp = new THREE.Vector3(), _tl = new THREE.Vector3(), _tu = new THREE.Vector3();
+/* La voiture serait-elle bien placée dans l'image si l'on tournait le regard vers elle d'une part k ? */
+const _tc = new THREE.Vector3(), _td = new THREE.Vector3(), _tf = new THREE.Vector3(), _tr = new THREE.Vector3();
+function tubeSees(cam, c, k) {
+  _tc.set(c.x, c.y, c.z); _tf.copy(_tl).lerp(_tc, k).sub(_tp).normalize(); _tr.crossVectors(_tf, _tu).normalize(); _td.copy(_tc).sub(_tp); const z = _td.dot(_tf), t = Math.tan(cam.fov * Math.PI / 360) * z; if (z <= 0) return false;
+  return Math.abs(_td.dot(_tr)) < .4 * t * cam.aspect && _td.dot(_tr.cross(_tf)) > -.5 * t;
+}
 function tubeCam(V, c, dt, snap, dist, h, ahead, lx, ly, lz) {
   const st = V.st, T = c.tube, cam = V.cam, ez = r => snap ? 1 : 1 - Math.exp(-dt * r);
   if (T) { if (!(st.tw > .02)) { st.tp = 0; st.tb = 0; } st.tq = T.q; st.tw = (st.tw || 0) + (1 - (st.tw || 0)) * ez(6); st.tp += wrapPi(T.ph - st.tp) * ez(5.5); st.tb += (clamp(Math.sin(T.b), -.8, .8) - st.tb) * ez(4); }
   else { if (!st.tw) return; const F = c.flipA, up = tubeFlying(c) ? wrapPi(-c.tumble) : 0; st.tw *= 1 - ez(tubeFlying(c) ? 1.6 : 4.5); st.tp += wrapPi(up - st.tp) * ez(6); st.tb *= 1 - ez(4); if (st.tw < .004 || snap || !st.tq) { st.tw = 0; return; } }
-  const tr = track, q = st.tq, N = tr.N, i = c.prog, u = T ? T.u : ((i - q.i0 + N * 1.5) % N - N / 2) * tr.L / N + (c.x - tr.sx[i]) * tr.tx[i] + (c.z - tr.sz[i]) * tr.tz[i], dir = Math.cos(st.a - tubeAt(tr, q, u).a) < 0 ? -1 : 1, w = st.tw, R = tubeAt(tr, q, u).R, base = T ? 0 : c.y - TB.y - R * (1 - Math.cos(st.tp));
+  const tr = track, q = st.tq, N = tr.N, i = c.prog, u = T ? T.u : ((i - q.i0 + N * 1.5) % N - N / 2) * tr.L / N + (c.x - tr.sx[i]) * tr.tx[i] + (c.z - tr.sz[i]) * tr.tz[i], dir = !T && Math.cos(st.a - tubeAt(tr, q, u).a) < 0 ? -1 : 1, w = st.tw, R = tubeAt(tr, q, u).R, base = T ? 0 : c.y - TB.y - R * (1 - Math.cos(st.tp));
   const at = (uu, p, r, o) => { tubeAt(tr, q, uu); r *= TB.R / R; const s = Math.sin(p) * r; return o.set(TB.x - TB.tz * s, TB.y + TB.R - Math.cos(p) * r + (T ? 0 : base * .5), TB.z + TB.tx * s); }, sh = st.tb * .5 / R;
-  at(u - dir * dist, st.tp - sh * dist, Math.max(12, R - h), _tp); at(u + dir * ahead, st.tp + sh * ahead, R - 26, _tl); tubeAt(tr, q, u); const s = Math.sin(st.tp), k = Math.cos(st.tp); _tu.set(TB.tz * s, k, -TB.tx * s);
+  at(u - dir * dist, st.tp - sh * dist, Math.max(12, R - h), _tp); ahead += T ? 90 : 0; at(u + dir * ahead, st.tp + sh * ahead, R - 26, _tl);      // dans un tunnel, on regarde plus loin dans le virage
+  tubeAt(tr, q, u); const s = Math.sin(st.tp), k = Math.cos(st.tp); _tu.set(TB.tz * s, k, -TB.tx * s);
+  if (T) { let a = 0, b = 1; if (!tubeSees(cam, c, 0)) { for (let n = 0; n < 7; n++) { const m = (a + b) / 2; if (tubeSees(cam, c, m)) b = m; else a = m; } _tl.lerp(_tc, b); } }      // jamais au point de perdre la voiture au bord de l'image
   cam.position.lerp(_tp, w); _tl.set(lx + (_tl.x - lx) * w, ly + (_tl.y - ly) * w, lz + (_tl.z - lz) * w); cam.up.set(_tu.x * w, 1 - w + _tu.y * w, _tu.z * w); if (cam.up.lengthSq() < .01) cam.up.copy(_tu); cam.up.normalize(); cam.lookAt(_tl);
 }

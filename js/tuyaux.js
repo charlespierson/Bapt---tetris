@@ -4,6 +4,8 @@
 const PIPES = { sky: { value: new THREE.Color(.8, .92, 1.1) }, car: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -1e5, 0, 0)) }, dir: { value: Array.from({ length: 4 }, () => new THREE.Vector3(1, 0, 0)) }, top: [], cut: [], mats: [], fall: 150, lamps: null, fog: { value: new THREE.Vector2(4500, 26000) }, echo: null };
 /* look : l'aspect d'une galerie ; 1 métro, 2 mine, 3 grotte, 4 terrier, 5 toboggan, 6 boyau d'épaves. */
 const PIPE_STYLE = { metro: 1, mine: 2, grotte: 3, terrier: 4, toboggan: 5, boyau: 6 }, pipeStyle = (tr, q) => PIPE_STYLE[q.look] || 1;
+/* Couleur du fléchage de chaque tunnel. */
+const PIPE_GUIDE = [null, [.12, .85, 1.25], [1.5, .98, .32], [.1, 1, .72], [.72, 1.05, .2], [1, 1, 1], [.42, .95, 1.3]];
 /* Ouvertures au plafond du terrier, réparties sur la longueur. */
 const GRATE_R = 47, pipeGrate = q => q.look === 'terrier' ? Math.round(q.len / 900) : 0;
 /* Clarté en un point de la galerie, à la distance s de l'entrée : 1 dehors, presque 0 au fond. */
@@ -25,9 +27,9 @@ const pipeCovers = () => false;
 function pipeMat(tr, q) {
   const N = tr.N, A = (i, d) => ({ value: new THREE.Vector4(tr.tx[i] * d, tr.sx[i], tr.sz[i], tr.tz[i] * d) }), a = q.i0, b = (q.i0 + q.n) % N, straight = Math.hypot(tr.sx[a] - tr.sx[b], tr.sz[a] - tr.sz[b]) / q.len > .985 ? 1 : 0, st = pipeStyle(tr, q), file = ['', 'beton', 'rock', 'rock', 'rock', 'bac', 'ferraille'][st] + '.jpg';
   const four = (L, f) => ({ value: Array.from({ length: 4 }, (_, k) => new THREE.Vector4(...(L && L[k] ? f(L[k]) : [-1e5, 0, 1, 1]))) });      // win : ouvertures sur la mer [avancée, côté, demi-longueur, demi-angle] ; sta : stations [avancée, demi-longueur]
-  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, extensions: { derivatives: true }, defines: { STYLE: st }, uniforms: { map: { value: matTex(file, '#8f8b82') }, nmap: { value: matNor(file) }, wood: { value: matTex('traverse.jpg', '#6a4c30') }, uWin: four(q.LY.win, w => [w[0] * q.len, w[1], w[2], w[3]]), uSta: four(q.LY.sta, w => [w[0] * q.len, 0, w[1], 1]), uM: { value: new THREE.Vector4(tr.sy[a] + tr.pr[a], tr.pr[a], tr.sy[b] + tr.pr[b], tr.pr[b]) }, uSun: { value: new THREE.Vector3(SUNX, SUNY, SUNZ) }, uIn: { value: 0 }, uSky: PIPES.sky, uCar: PIPES.car, uDir: PIPES.dir, uA: A(a, -1), uB: A(b, 1), uLen: { value: new THREE.Vector3(q.len, straight, pipeGrate(q)) }, uTime: WIND, uFogC: SKYU.uFogC, uFog: PIPES.fog },
+  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, extensions: { derivatives: true }, defines: { STYLE: st }, uniforms: { uGuide: { value: new THREE.Vector3(...PIPE_GUIDE[st]) }, map: { value: matTex(file, '#8f8b82') }, nmap: { value: matNor(file) }, wood: { value: matTex('traverse.jpg', '#6a4c30') }, uWin: four(q.LY.win, w => [w[0] * q.len, w[1], w[2], w[3]]), uSta: four(q.LY.sta, w => [w[0] * q.len, 0, w[1], 1]), uM: { value: new THREE.Vector4(tr.sy[a] + tr.pr[a], tr.pr[a], tr.sy[b] + tr.pr[b], tr.pr[b]) }, uSun: { value: new THREE.Vector3(SUNX, SUNY, SUNZ) }, uIn: { value: 0 }, uSky: PIPES.sky, uCar: PIPES.car, uDir: PIPES.dir, uA: A(a, -1), uB: A(b, 1), uLen: { value: new THREE.Vector3(q.len, straight, pipeGrate(q)) }, uTime: WIND, uFogC: SKYU.uFogC, uFog: PIPES.fog },
     vertexShader: 'attribute vec3 aP; attribute vec2 aT; varying vec3 vW, vN; varying float vS, vA, vR; varying vec2 vT;\nvoid main() { vW = position; vN = normal; vT = aT; vS = aP.x; vA = aP.y; vR = aP.z; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fragmentShader: MBVIEW + MBNOISE + SOIL_V + `uniform sampler2D map, nmap, wood; uniform vec3 uSky, uDir[4], uLen, uSun; uniform vec4 uCar[4], uA, uB, uM, uWin[4], uSta[4]; uniform vec3 uFogC; uniform vec2 uFog; uniform float uTime, uIn; varying vec3 vW, vN; varying float vS, vA, vR; varying vec2 vT;
+    fragmentShader: MBVIEW + MBNOISE + SOIL_V + `uniform sampler2D map, nmap, wood; uniform vec3 uSky, uDir[4], uLen, uSun, uGuide; uniform vec4 uCar[4], uA, uB, uM, uWin[4], uSta[4]; uniform vec3 uFogC; uniform vec2 uFog; uniform float uTime, uIn; varying vec3 vW, vN; varying float vS, vA, vR; varying vec2 vT;
 float wrapA(float a) { return a - 6.28318 * floor(a / 6.28318 + 0.5); }
 float station(float s) { float k = 0.0; for (int i = 0; i < 4; i++) k = max(k, 1.0 - smoothstep(uSta[i].z - 40.0, uSta[i].z + 20.0, abs(s - uSta[i].x))); return k; }
 // Les lampes du tuyau. lamp : ce qu'on voit en regardant la paroi au point (s = avancée, a = angle), adouci sur w. glow : la lumière que ce point en reçoit.
@@ -59,8 +61,10 @@ vec3 glow(float s, float a) { float k = floor(s / P), c = 0.0; for (int i = -1; 
 vec3 lamp(float s, float a, float w) { return vec3(0.0); }
 vec3 glow(float s, float a) { return vec3(0.0); }
 #endif
-// flèches peintes qui montent de chaque côté vers le plafond : le chemin des parois
-float arrows(float s, float a) { float x = clamp((s - 120.0) / 1050.0, 0.0, 1.0), ah = 0.42 + 2.72 * x * x * (3.0 - 2.0 * x), m = vR * 2.72 * 6.0 * x * (1.0 - x) / 1050.0, c = 1.0 / sqrt(1.0 + m * m), dl = (abs(a) - ah) * vR, u = c * (s + m * dl), v = abs(c * dl); return step(120.0, s) * (1.0 - step(1330.0, s)) * (1.0 - smoothstep(22.0, 23.5, v)) * smoothstep(0.0, 1.5, 19.0 - mod(u + v * 0.95, 66.0)); }
+// le fléchage : des chevrons qui pointent vers la sortie, à la distance d de leur ligne ; w : demi-largeur, e : épaisseur. Le loin se fond en une bande unie.
+float chev(float s, float d, float gap, float w, float e, float px) { float m = mod(s + abs(d) * 0.85, gap), k = smoothstep(0.0, 1.0 + px, m) * (1.0 - smoothstep(e, e + 1.0 + px, m)); return mix(k, e / gap, smoothstep(gap * 0.2, gap * 0.6, px)) * (1.0 - smoothstep(w, w + 1.5, abs(d))); }
+// une vague de lumière les parcourt, plus vite que les voitures : elle file vers la sortie
+float wave(float s, float d, float gap) { return pow(0.5 + 0.5 * cos(6.28318 * (floor((s + abs(d) * 0.85) / gap) / 6.0 - uTime * 1.7)), 3.0); }
 // la bouche m vue dans la direction r depuis le point p : 1 si le regard sort par là
 float mouth(vec4 m, vec2 q, vec3 p, vec3 r, float soft) { vec2 ax = vec2(m.x, m.w), o = m.yz - p.xz; float k = dot(r.xz, ax); if (k < 0.02) return 0.0; float t = dot(o, ax) / k; if (t < 0.0) return 0.0; vec3 h = p + r * t; vec2 l = h.xz - m.yz; float lat = -l.x * ax.y + l.y * ax.x, d = length(vec2(lat, h.y - q.x)); return 1.0 - smoothstep(q.y * (0.98 - soft), q.y * (1.0 + soft), d); }
 float barsAt(vec2 p) { return 1.0 - smoothstep(${GRATE_R - 5}.0, ${GRATE_R}.0, length(p) + 9.0 * (mbNoise(p * 0.09) - 0.5)); }
@@ -115,16 +119,6 @@ void main() {
   wet = 1.0 - smoothstep(0.1, 0.34, abs(wa) + 0.09 * big);
 #endif
   al *= mix(1.0, 0.55, damp) * mix(1.0, 0.62, wet);
-#if STYLE == 1 || STYLE == 3 || STYLE == 6
-  float pa = arrows(vS, vA) * smoothstep(-0.75, -0.1, fine + 0.35 * big + 0.3 * soilN(vec2(vS * 63.0, lat * 57.0)));
-  #if STYLE == 3
-  al = mix(al, vec3(0.32, 0.5, 0.42), 0.8 * pa);
-  #elif STYLE == 1
-  al = mix(al, vec3(0.62), 0.8 * pa);
-  #else
-  al = mix(al, vec3(0.62, 0.4, 0.045), 0.82 * pa);
-  #endif
-#endif
   // lumière du jour qui entre par les bouts ; le plafond en reçoit moins que le bas
   float ea = exp(-max(vS, 0.0) / ${PIPES.fall}.0), eb = exp(-max(uLen.x - vS, 0.0) / ${PIPES.fall}.0); vec3 li = uSky * ((ea + eb) * (0.5 + 0.3 * up) + 0.0035);
   float gs = uLen.x / (uLen.z + 1.0); vec2 g = vec2(vS - gs * clamp(floor(vS / gs + 0.5), 1.0, max(uLen.z, 1.0)), sin(vA) * vR); float hole = 0.0; vec3 day = uSky;
@@ -141,10 +135,11 @@ void main() {
     li += uSky * b * (vec3(0.17, 0.18, 0.165) + vec3(0.1, 0.24, 0.24) * c) + uSky * vec3(0.05, 0.062, 0.064); }
 #endif
   if (uLen.z > 0.5) { if (up < -0.2) hole = barsAt(g); else li += day * 2.1 * barsAt(g * 0.86) * max(up, 0.0); li += day * exp(-g.x * g.x / 26000.0) * (0.05 + 0.17 * smoothstep(-1.0, 1.0, up)); }
+  li += uGuide * 0.085 * exp(-abs(abs(lat) - 54.0) / 46.0); float shade = 1.0;      // les filets éclairent un peu la paroi
   // phares : un cône chaud devant chaque voiture, et l'ombre de la caisse
   for (int i = 0; i < 4; i++) { if (uCar[i].w < 0.01) continue; vec3 d = vW - uCar[i].xyz; float l = length(d); if (l > 1500.0) continue; d /= max(l, 1.0); float c = dot(d, uDir[i]);
     li += vec3(1.0, 0.86, 0.62) * uCar[i].w * (smoothstep(0.74, 0.985, c) * (STYLE > 0 ? 5.0 : 7.5) / (1.0 + l * l / 30000.0) * (0.35 + 0.65 * max(0.0, dot(n, -d))) + 0.16 * exp(-l / 90.0));
-    vec2 q = vec2(dot(vW.xz - uCar[i].xz, uDir[i].xz), dot(vW.xz - uCar[i].xz, vec2(-uDir[i].z, uDir[i].x))) / vec2(60.0, 44.0); if (vW.y < uCar[i].y + 40.0) li *= 1.0 - 0.72 * (1.0 - smoothstep(0.45, 1.15, length(q))); }
+    vec2 q = vec2(dot(vW.xz - uCar[i].xz, uDir[i].xz), dot(vW.xz - uCar[i].xz, vec2(-uDir[i].z, uDir[i].x))) / vec2(60.0, 44.0); if (vW.y < uCar[i].y + 40.0) shade *= 1.0 - 0.72 * (1.0 - smoothstep(0.45, 1.15, length(q))); } li *= shade;
   vec3 c = al * li;
   // l'eau du fond et le béton mouillé renvoient la lumière de la sortie
   float rip = 0.035 * sin(vS * 0.11 - uTime * 5.0 + 2.0 * sin(lat * 0.21)) + 0.03 * sin(vS * 0.27 + lat * 0.4 - uTime * 7.0); rip /= 1.0 + distance(vW, cameraPosition) / 260.0; vec3 nw = normalize(n + vec3(rip, 0.0, rip * 0.7) * wet + vec3(0.03 * fine, 0.0, 0.03 * big) * (1.0 - wet)), r = reflect(v, nw);
@@ -159,9 +154,16 @@ void main() {
   { float k = floor(vS / 260.0), e = min(mod(vS, 260.0), 260.0 - mod(vS, 260.0)), su = max(0.0, dot(-normalize(vN), uSun)), sw = mbNoise(vec2(vS * 0.02, lat * 0.011)), sc = smoothstep(0.62, 0.7, mbNoise(vec2(vS * 0.018, lat * 0.9))) * (1.0 - smoothstep(0.35, 0.8, abs(wa))); vec3 t = tint(k);
     c = t * uSky * (0.34 + 0.95 * su * su + 0.16 * up + 0.1 * sw) + t * li * 0.35; c += vec3(1.0) * uSky * (0.02 + 0.05 * sc); c *= 1.0 - 0.72 * (1.0 - smoothstep(3.0, 5.5, e)); c *= 1.0 - 0.35 * (1.0 - smoothstep(5.0, 22.0, e));
     float bo = length(vec2(e - 12.0, mod(lat + 800.0, 62.0) - 31.0)); c = mix(c, vec3(0.5) * uSky, 0.8 * (1.0 - smoothstep(2.6, 3.8, bo))); float fr = pow(clamp(1.0 + dot(v, nw), 0.0, 1.0), 4.0); c += uSky * fr * (0.1 + 0.5 * (ea + eb)); }
-#elif STYLE == 3
-  c += vec3(0.05, 0.95, 0.62) * pa * (0.5 + 0.22 * sin(vS * 0.02 - uTime * 5.0)) * (1.0 - 0.8 * ea);      // peinture qui luit dans le noir
 #endif
+  // la piste au fond du tunnel : deux filets de lumière et de grands chevrons ; sur les parois et au plafond, des chevrons plus petits
+  { float px = fwidth(vS), ql = fwidth(vA) * vR, sec = floor(wa / 1.0472 + 0.5), dw = (wa - sec * 1.0472) * vR, road = chev(vS, lat, 150.0, 36.0, 24.0, px), side = abs(sec) > 0.5 ? chev(vS, dw, 200.0, 27.0, 19.0, px) : 0.0, edge = 1.0 - smoothstep(2.4, 3.6 + ql, abs(abs(lat) - 54.0)), far = smoothstep(20.0, 110.0, px);
+    float g = (road * (0.34 + 1.1 * mix(wave(vS, lat, 150.0), 0.31, far)) + side * (0.24 + 0.75 * mix(wave(vS, dw, 200.0), 0.31, far)) + edge * 0.5) * (0.45 + 0.55 * shade);
+  #if STYLE == 5
+    c *= 1.0 - 0.2 * (1.0 - smoothstep(52.0, 54.0, abs(lat))); c = mix(c, uGuide * uSky, clamp(g * 1.15, 0.0, 0.95));
+  #else
+    c = c * (1.0 - 0.8 * min(1.0, g * 1.7)) + uGuide * g;      // la peinture couvre la paroi : elle se lit aussi en pleine lumière
+  #endif
+  }
   c = mix(c, day * 2.4, hole); c = mbView(c);
   // brume : seulement sur le trajet du regard à l'air libre, jusqu'à la bouche la plus proche ; rien quand on regarde de l'intérieur
   float out0 = uIn > 0.5 ? 0.0 : min(distance(vW, cameraPosition), min(distance(cameraPosition.xz, uA.yz), distance(cameraPosition.xz, uB.yz)));

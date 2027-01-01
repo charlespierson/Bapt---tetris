@@ -670,6 +670,7 @@ function stepCar(c, dt, go) {
         c.steerH += (raw - c.steerH) * Math.min(1, dt * (up ? 7 - 3 * clamp((Math.hypot(c.vx, c.vz) - 300) / 350, 0, 1) : 16)); active = raw !== 0;      // plus on va vite, plus le volant est doux
       }
       steer = c.steerH;
+      if (c.tube && active) c.tube.hold = simTime;
       if (c.tube && i.assist && active) { const w = wrapPi(c.a - c.tube.a0); if (steer * w > 0) steer *= 1 - clamp((Math.abs(w) - .6) / .35, 0, 1); }      // sur la paroi, l'aide empêche de se mettre en travers
       if (i.assist && throttle > 0 && !c.air && !(c.tube && active)) { const as = assistSteer(c); steer = active ? (steer * as > 0 ? steer * .62 + as * .38 : clamp(steer + as * .22, -1, 1)) : as * .8 + steer * .2; }
     }
