@@ -36,7 +36,8 @@ function trellis(B, a, b, y0, y1, e, step, c) {
 }
 
 /* ---------- images ---------- */
-function crowdImage(then) { if (themeAsked.crowd) { if (IMG.props[ARENA_I]) then(); else themeAsked.crowd.push(then); return; } themeAsked.crowd = [then]; loadImg('props', ARENA_I, 'props.webp', () => { for (const f of themeAsked.crowd) f(); }); }
+/* Déjà chargée : on attend que le nouveau décor soit construit avant de la poser. */
+function crowdImage(then) { if (themeAsked.crowd) { if (IMG.props[ARENA_I]) setTimeout(then); else themeAsked.crowd.push(then); return; } themeAsked.crowd = [then]; loadImg('props', ARENA_I, 'props.webp', () => { for (const f of themeAsked.crowd) f(); }); }
 function salleImages(i, apply) {
   crowdImage(apply); for (const [k, f] of [['sky', 'sky.jpg'], ['env', 'env.jpg']]) loadImg(k, i, f, apply);
   const im = (k, f, wrap) => { const t = SALLE.tex[i + k] = blankTex(k === 'road' ? THEMES[i].theme.road : k === 'gradins' ? '#10141c' : '#3a332c'), q = new Image(), free = q.onerror = hold(); q.onload = () => { free(); t.image = q; t.wrapS = wrap || THREE.RepeatWrapping; t.wrapT = k === 'road' || k === 'plafond' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = maxAniso; t.needsUpdate = true; apply(); }; q.src = f; };

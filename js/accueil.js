@@ -13,9 +13,13 @@ function heroCamera(V, dt) {
   cam.fov = 2 * Math.atan(clamp(V.h * p / 2, .12, .85)) * 180 / Math.PI; cam.aspect = wide; cam.setViewOffset(V.w, V.h, V.w * (.5 - H.fx), V.h * (.5 - H.fy), V.w, V.h); cam.up.set(0, 1, 0);
   cam.position.set(H.x + Math.cos(a) * D, H.y + up, H.z + Math.sin(a) * D); cam.lookAt(H.x, H.y + 24, H.z); V.fx = H.x; V.fy = H.y; V.fz = H.z; V.sb = 420; V.focus = [D - 90, D + 190, .8, .8]; V.blur = 0; V.lens = 1.3;
 }
-/* Un ballon ou un cône poussé par les autres ne reste jamais devant l'image : il roule vers le milieu de la piste. */
+/* Rien ne reste devant l'image : un ballon ou un cône poussé par les autres roule vers le milieu de la piste, les autres voitures contournent la nôtre, et les débris s'effacent vite. */
 function heroClear(dt) {
-  const H = HERO, ca = Math.cos(H.az), sa = Math.sin(H.az); if (H.on) for (const p of props) { const x = p.x - H.x, z = p.z - H.z, u = x * ca + z * sa, l = (z * ca - x * sa) * H.side; if (!p.alive || u < -70 || u > 450 || l > p.r + 95 || l < -p.r - 95) continue; p.x += sa * H.side * 420 * dt; p.z -= ca * H.side * 420 * dt; }
+  const H = HERO, ca = Math.cos(H.az), sa = Math.sin(H.az); if (!H.on) return; for (const p of props) { const x = p.x - H.x, z = p.z - H.z, u = x * ca + z * sa, l = (z * ca - x * sa) * H.side; if (!p.alive || u < -70 || u > 450 || l > p.r + 95 || l < -p.r - 95) continue; p.x += sa * H.side * 420 * dt; p.z -= ca * H.side * 420 * dt; }
+  for (const c of cars) { if (c.parked || c.dead > 0 || c.out || c.loop || c.tube) continue; const x = c.x - H.x, z = c.z - H.z, d = Math.hypot(x, z) || 1; if (d < 125) { c.x += x / d * (125 - d); c.z += z / d * (125 - d); }
+    if (!track.arena) continue; const u = x * ca + z * sa, l = (z * ca - x * sa) * H.side; if (u < -90 || u > 430 || l < -210 || l > 400) continue;      // dans une arène, elles roulent partout : on les écarte vers le milieu, en tournant leur course
+    const k = l > -150 ? 1 : .35, ix = sa * H.side, iz = -ca * H.side, v = c.vx * ix + c.vz * iz, want = 340 * k; if (v < want) { const q = Math.min(want - v, 2600 * dt); c.vx += ix * q; c.vz += iz * q; } c.a += clamp(wrapPi(Math.atan2(iz, ix) - c.a), -1, 1) * 5 * dt * k; if (l > -150) { c.x += ix * 170 * dt; c.z += iz * 170 * dt; } }
+  for (let i = debris.length - 1; i >= 0; i--) { const b = debris[i], o = b.o.position, x = o.x - H.x, z = o.z - H.z, u = x * ca + z * sa; if (b.age > .45 && u > -60 && u < 400 && Math.abs(z * ca - x * sa) < 190) { dynGroup.remove(b.o); debris.splice(i, 1); } }
 }
 /* ---------- la surprise ----------
    Tout au fond de l'accueil, une voiture inconnue est garée. Rien ne le dit : il faut la voir, et la toucher. Elle demande alors son code ; ensuite, la toucher change de voiture (celle qu'on ne conduit pas attend au fond).
