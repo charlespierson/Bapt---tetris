@@ -25,7 +25,8 @@ function photoInit() {
 void main() {
   // cette passe est deux fois plus petite que l'image : sans ce recalage sur le milieu d'un point, la profondeur saute d'une ligne à l'autre et raye le sol
   vec2 at = (floor(vUv / uD + 0.25) + 0.5) * uD; vec3 p = spot(at); float d = -p.z, a = 0.0; vec3 n = normalize(cross(dFdx(p), dFdy(p)));
-  float turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), R = 44.0, r = min(R / (d * uL.y), 0.16);
+  // seize orientations rangées par carrés de 4 × 4 points : le tirage final fait la moyenne d'un carré entier, il ne reste aucun grain sur la neige
+  float turn = 6.2832 * fract((mod(floor(gl_FragCoord.x), 4.0) + 4.0 * mod(floor(gl_FragCoord.y), 4.0)) * 0.4375), R = 44.0, r = min(R / (d * uL.y), 0.16);
   if (d < 4200.0) for (int i = 0; i < 10; i++) {
     float k = (float(i) + 0.5) / 10.0, w = turn + float(i) * 2.4; vec2 q = inView(vUv + vec2(cos(w) * uL.y / uL.x, sin(w)) * r * k * uRect.zw * 0.5); vec3 v = spot((floor(q / uD + 0.25) + 0.5) * uD) - p; float vv = dot(v, v);
     a += max(0.0, dot(v, n) - 0.9 - 0.004 * d) * pow(max(0.0, 1.0 - vv / (R * R)), 2.0) / (vv + 90.0) * R;
@@ -57,7 +58,7 @@ void main() {
   vec2 U = vUv; vec4 W = vec4(0.0); if (uWet.x > 0.004) { float asp = uL.x / uL.y; W = lensDrops((vUv - uRect.xy) / uRect.zw * vec2(asp, 1.0), uWet.x, uWet.y); U = inView(vUv + W.xy / vec2(asp, 1.0) * uRect.zw); }
   vec4 c0 = texture2D(tC, U); vec3 c = c0.rgb; vec2 e = ndc(vUv); float edge = dot(e, e) * 0.5;
   if (uQ > 1.5) {
-    vec2 h = uPx * 2.0; float a = 0.25 * (texture2D(tA, U + vec2(h.x, h.y)).r + texture2D(tA, U + vec2(-h.x, h.y)).r + texture2D(tA, U + vec2(h.x, -h.y)).r + texture2D(tA, U - vec2(h.x, h.y)).r);
+    vec2 h = uPx * 2.0, g = floor(U / h + 0.5) * h; float a = 0.25 * (texture2D(tA, g + h).r + texture2D(tA, g + vec2(-h.x, h.y)).r + texture2D(tA, g + vec2(h.x, -h.y)).r + texture2D(tA, g - h).r);
     vec4 b = texture2D(tB, U); c = mix(c, b.rgb, b.a); c *= mix(vec3(0.16, 0.15, 0.17), vec3(1.0), a);
   }
   if (uMove > 0.0) {
