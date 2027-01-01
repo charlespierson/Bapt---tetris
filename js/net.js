@@ -194,11 +194,11 @@ function netResults(res) {
 const CARD_BIT = 12000, CARD_BITS = 11;
 function netCard(P, now) { const C = NET.cards.get(P.id), r = P.g.cr; if (!fin(r) || (C && C.r === r) || now - (P.cardT || -1e9) < 1500) return; P.cardT = now; const B = P.bits, m = B && B.r === r ? B.L.map((d, i) => d === null ? i : -1).filter(i => i >= 0) : null; NET.tx.tell(m ? { y: 'card?', m } : { y: 'card?' }, P.id); }
 function netNote(id, q) {
-  if (q.y === 'card?') { const C = PROF[0], hd = C.on && C.f && C.g ? C.g + C.f : '', all = hd + C.v, t = Math.max(1, Math.ceil(all.length / CARD_BIT)); for (let i = 0; i < t; i++) if (!Array.isArray(q.m) || q.m.includes(i)) NET.tx.tell({ y: 'card', r: NET.cr, n: C.n, h: C.h, m: C.m, e: C.e, l: hd.length, k: myLook(), i, t, d: all.substr(i * CARD_BIT, CARD_BIT) }, id); }
+  if (q.y === 'card?') { const C = PROF[0], hd = C.on && C.f && C.g ? C.g + C.f : '', all = hd + C.v, t = Math.max(1, Math.ceil(all.length / CARD_BIT)); for (let i = 0; i < t; i++) if (!Array.isArray(q.m) || q.m.includes(i)) NET.tx.tell({ y: 'card', r: NET.cr, n: C.n, h: C.h, m: C.m, c: C.c, b: C.b, e: C.e, l: hd.length, k: myLook(), i, t, d: all.substr(i * CARD_BIT, CARD_BIT) }, id); }
   else if (q.y === 'card') {
     const P = NET.peers.get(id); if (!fin(q.r) || !P) return; if (typeof q.d !== 'string') { NET.cards.set(id, { r: q.r, n: cleanName(q.n), f: goodFace(q.f), g: '', h: 'casque', m: 'patate', v: '', e: 'normal', on: true }); NET.dirty = true; return; }      // carte d'une ancienne version : la photo reste dans les listes
     if (!Number.isInteger(q.t) || q.t < 1 || q.t > CARD_BITS || !Number.isInteger(q.i) || q.i < 0 || q.i >= q.t || q.d.length > CARD_BIT) return; let B = P.bits; if (!B || B.r !== q.r || B.L.length !== q.t) B = P.bits = { r: q.r, L: new Array(q.t).fill(null) }; B.L[q.i] = q.d; if (B.L.includes(null)) return;
-    const all = B.L.join(''), l = Number.isInteger(q.l) ? clamp(q.l, 0, all.length) : 0, g = goodRelief(all.slice(0, Math.min(l, 3960))); P.bits = null; NET.cards.set(id, { r: q.r, n: cleanName(q.n), f: g ? goodFace(all.slice(3960, l)) : '', g, h: goodHat(q.h), m: goodMug(q.m), v: goodCri(all.slice(l)), e: goodFx(q.e), k: cleanLook(q.k), on: true }); NET.dirty = true; if (NET.on) dressAll();
+    const all = B.L.join(''), l = Number.isInteger(q.l) ? clamp(q.l, 0, all.length) : 0, g = goodRelief(all.slice(0, Math.min(l, 3960))); P.bits = null; NET.cards.set(id, { r: q.r, n: cleanName(q.n), f: g ? goodFace(all.slice(3960, l)) : '', g, h: goodHat(q.h), m: goodMug(q.m), c: goodCoif(q.c), b: goodBarbe(q.b), v: goodCri(all.slice(l)), e: goodFx(q.e), k: cleanLook(q.k), on: true }); NET.dirty = true; if (NET.on) dressAll();
   } else voxNote(id, q);
 }
 
