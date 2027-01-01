@@ -220,7 +220,7 @@ function drawButtons(c, V) {
 function drawCarState(c, car, x, y, h) {
   const k = h / 40, col = z => `hsl(${Math.round(135 * (1 - z))},78%,${Math.round(52 - 4 * z)}%)`, Z = car.zone, lost = car.stage >= 2, box = (a, b, w, l, r, f) => { c.fillStyle = f; rr(c, a, b, w, l, r); c.fill(); };
   c.save(); c.translate(x, y); c.scale(k, k); if (car.hitT > 0) c.translate(rnd(2.4), rnd(2.4));
-  for (let i = 0; i < 4; i++) { const wx = i % 2 ? 9 : -14, wy = i < 2 ? 5 : 26; if (i === car.wheelOff) { c.strokeStyle = '#ff4b4b'; c.lineWidth = 1.4; c.setLineDash([2, 2]); rr(c, wx, wy, 5, 10, 2); c.stroke(); c.setLineDash([]); } else box(wx, wy, 5, 10, 2, i === car.badWheel && car.hp < 38 ? '#ff8a3a' : '#e9ecf4'); }
+  for (let i = 0; i < 4; i++) { const wx = i % 2 ? 9 : -14, wy = i < 2 ? 5 : 26; if (i === car.wheelOff) { c.strokeStyle = '#ff4b4b'; c.lineWidth = 1.4; c.setLineDash([2, 2]); rr(c, wx, wy, 5, 10, 2); c.stroke(); c.setLineDash([]); } else box(wx, wy, 5, 10, 2, i === car.badWheel && car.hp < 38 ? '#ff8a3a' : car.coat > .12 ? coatInk(car.coat) : '#e9ecf4'); }
   box(-5, 2, 10, 11, 3, col(Z[0])); box(-7, 13, 6.4, 14, 2, col(Z[2])); box(.6, 13, 6.4, 14, 2, col(Z[3])); box(-6, 27, 12, 8, 3, col(Z[1]));
   if (car.wing < 2) { c.save(); c.translate(0, 37); if (car.wing) c.rotate(.28); box(-10, -1.6, 20, 4, 1.6, car.wing ? '#ff8a3a' : '#e9ecf4'); c.restore(); }
   if (lost) { c.strokeStyle = '#ff4b4b'; c.lineWidth = 1.6; c.setLineDash([2.5, 2.5]); rr(c, -8, .5, 16, 35, 4); c.stroke(); }

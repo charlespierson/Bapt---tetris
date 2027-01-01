@@ -1,17 +1,17 @@
 'use strict';
 /* La météo. Elle change à chaque course et ne bouge plus pendant la course.
    sun, sky : force du soleil et du ciel ; gris : lumière qui vient de partout (nuages) ; hue, sunT : teintes ; cloud : part du ciel couverte, over : couleur des nuages, land : assombrissement de l'horizon ;
-   fog : [début, fin], fogC : couleur de la brume, haze : [force, hauteur en degrés] sur le ciel ; snow, wet, frost, leaf : état du sol ; rain, flakes, fall : ce qui tombe ; lamp : phares ; grip : adhérence ; spots : [sorte, nombre, rayon mini, maxi] ajoutés sur la piste. */
+   fog : [début, fin], fogC : couleur de la brume, haze : [force, hauteur en degrés] sur le ciel ; snow, wet, frost, leaf : état du sol ; rain, flakes, fall : ce qui tombe ; lamp : phares ; spots : [sorte, nombre, rayon mini, maxi] ajoutés sur la piste. */
 const METEO = {
   soleil: {},
-  pluie: { sun: .3, sky: 1.2, gris: .9, hue: [.95, 1, 1.07], cloud: 1, over: [1, 1.04, 1.1], land: [.74, .78, .82], fog: [900, 13000], fogC: [.7, .74, .78], haze: [.62, 7], wet: .7, rain: .42, grip: .93, dark: .22, spots: ['water', 5, 46, 62] },
-  orage: { sun: .1, sky: 1.12, gris: 1, hue: [.86, .96, 1.14], cloud: 1, over: [.68, .72, .8], land: [.52, .56, .62], fog: [320, 7600], fogC: [.5, .54, .6], haze: [.78, 9], wet: 1, rain: 1, grip: .86, lamp: .9, dark: .1, storm: true, spots: ['water', 9, 56, 84] },
-  brouillard: { sun: .08, sky: .98, gris: .95, hue: [1, 1.01, 1.03], cloud: 1, over: [.95, .97, 1], land: [.8, .82, .84], fog: [80, 1350], fogC: [.75, .78, .8], haze: [1, 30], wet: .34, lamp: .85, grip: .97, dark: .12 },
-  neige: { sun: .24, sky: .98, gris: .88, hue: [.95, 1, 1.08], cloud: 1, over: [1.06, 1.1, 1.16], land: [.8, .84, .9], fog: [420, 6200], fogC: [.79, .83, .88], haze: [.8, 9], snow: 1, flakes: 1, grip: .84, lamp: .25, dark: .2 },
-  verglas: { sun: .7, sunT: [1.02, .94, .84], sky: .98, gris: .3, hue: [.9, 1, 1.15], cloud: .3, over: [1.1, 1.15, 1.22], land: [.92, .97, 1.04], fog: [1500, 16000], fogC: [.79, .87, .94], haze: [.6, 6], frost: 1, grip: .92, dark: .46, spots: ['ice', 9, 58, 92] },
-  automne: { sun: .92, sunT: [1.07, .94, .74], sky: .92, gris: .25, hue: [1.06, 1, .9], cloud: .22, over: [1.16, 1.1, 1], land: [1, .96, .88], fog: [2300, 17000], fogC: [.88, .84, .76], haze: [.5, 6], leaf: 1, fall: 1, grip: .96, dark: .5 },
+  pluie: { sun: .3, sky: 1.2, gris: .9, hue: [.95, 1, 1.07], cloud: 1, over: [1, 1.04, 1.1], land: [.74, .78, .82], fog: [900, 13000], fogC: [.7, .74, .78], haze: [.62, 7], wet: .7, rain: .42, dark: .22, spots: ['water', 5, 46, 62] },
+  orage: { sun: .1, sky: 1.12, gris: 1, hue: [.86, .96, 1.14], cloud: 1, over: [.68, .72, .8], land: [.52, .56, .62], fog: [320, 7600], fogC: [.5, .54, .6], haze: [.78, 9], wet: 1, rain: 1, lamp: .9, dark: .1, storm: true, spots: ['water', 9, 56, 84] },
+  brouillard: { sun: .08, sky: .98, gris: .95, hue: [1, 1.01, 1.03], cloud: 1, over: [.95, .97, 1], land: [.8, .82, .84], fog: [80, 1350], fogC: [.75, .78, .8], haze: [1, 30], wet: .34, lamp: .85, dark: .12 },
+  neige: { sun: .24, sky: .98, gris: .88, hue: [.95, 1, 1.08], cloud: 1, over: [1.06, 1.1, 1.16], land: [.8, .84, .9], fog: [420, 6200], fogC: [.79, .83, .88], haze: [.8, 9], snow: 1, flakes: 1, lamp: .25, dark: .2 },
+  verglas: { sun: .7, sunT: [1.02, .94, .84], sky: .98, gris: .3, hue: [.9, 1, 1.15], cloud: .3, over: [1.1, 1.15, 1.22], land: [.92, .97, 1.04], fog: [1500, 16000], fogC: [.79, .87, .94], haze: [.6, 6], frost: 1, dark: .46, spots: ['ice', 9, 58, 92] },
+  automne: { sun: .92, sunT: [1.07, .94, .74], sky: .92, gris: .25, hue: [1.06, 1, .9], cloud: .22, over: [1.16, 1.1, 1], land: [1, .96, .88], fog: [2300, 17000], fogC: [.88, .84, .76], haze: [.5, 6], leaf: 1, fall: 1, dark: .5 },
 };
-const METEO_LIST = Object.keys(METEO); for (const k of METEO_LIST) METEO[k] = Object.assign({ k, sun: 1, sky: 1, gris: 0, hue: [1, 1, 1], cloud: 0, haze: [0, 8], snow: 0, wet: 0, frost: 0, leaf: 0, rain: 0, flakes: 0, fall: 0, lamp: 0, grip: 1, dark: .58 }, METEO[k]);
+const METEO_LIST = Object.keys(METEO); for (const k of METEO_LIST) METEO[k] = Object.assign({ k, sun: 1, sky: 1, gris: 0, hue: [1, 1, 1], cloud: 0, haze: [0, 8], snow: 0, wet: 0, frost: 0, leaf: 0, rain: 0, flakes: 0, fall: 0, lamp: 0, dark: .58 }, METEO[k]);
 /* k : le temps de la course en cours ; next : celui de la prochaine (en mode « surprise ») ; haz : flaques et plaques de glace du circuit. Les uniformes uT, uS et uDark sont partagés par les décors peints et leurs ombres. */
 const WX = { k: 'soleil', w: METEO.soleil, next: null, set: 'auto', lamp: 0, haz: [], obst: [], t: 0, uT: { value: new THREE.Color(1, 1, 1) }, uS: { value: new THREE.Vector2(0, 0) }, uDark: { value: .58 }, amb: null, env: {}, drops: null, rings: null, leaves: null, kick: [], kickM: null, tube: null, bolt: 0, ready: false };
 
@@ -60,8 +60,9 @@ function wxSky(tr) {
 function wxDress(tr) {
   const w = WX.w; WX.ready = true; WX.lamp = Math.max(w.lamp || 0, tr.def.lamp || 0); WX.bolt = 0; WX.t = 0; setSun(tr.def.theme, tr.index); if (!WX.amb) { WX.amb = new THREE.AmbientLight(0x000000, 1); scene.add(WX.amb); } const dry = tr.arena ? .8 : 1; WX.amb.color.setRGB(w.snow * dry, w.wet * dry, w.frost ? w.frost * dry : -w.leaf);
   const b = w.sun * .42 + w.sky * .58, g = w.gris * .5; WX.uT.value.setRGB(...w.hue.map((h, q) => Math.pow(clamp(b, .2, 1), .62) * (1 + (h - 1) * .7) * (w.sunT ? 1 + (w.sunT[q] - 1) * .5 : 1))); WX.uS.value.set(w.snow + .42 * w.frost, w.leaf); WX.uDark.value = w.dark; PIPES.sky.value.setRGB(...w.hue.map(h => clamp(b, .2, 1) * h)).multiply(_c.setRGB(.86 + .14 * g, .95, 1.06));
-  if (WX.group) { WX.group.parent && WX.group.parent.remove(WX.group); disposeGroup(WX.group); } WX.group = new THREE.Group(); worldGroup.add(WX.group); const S = w.spots && !tr.arena ? wxSpots(tr, w.spots) : [];
-  WX.haz = tr.hazards.concat(S); WX.obst = tr.obst.concat(S.map(h => ({ i: h.i, lat: h.lat }))); for (const h of S) WX.group.add(makePuddle(h, tr)); if (w.leaf) wxLitter(tr); WX.kick.length = 0; WX.kickM = null; wxFall(tr);
+  if (WX.group) { WX.group.parent && WX.group.parent.remove(WX.group); disposeGroup(WX.group); } WX.group = new THREE.Group(); worldGroup.add(WX.group); const late = LATE[w.k] || 0, S = w.spots && !tr.arena ? wxSpots(tr, [w.spots[0], w.spots[1] + late, w.spots[2], w.spots[3]]) : []; { const e = late ? Math.max(2, Math.round(S.length / late)) : 0; let n = 0; S.forEach((h, k) => { h.t0 = e && k % e === 1 ? 14 + 20 * n++ : 0; }); }      // certaines flaques n'apparaissent qu'au fil de la course
+  WX.pools = []; WX.haz = tr.hazards.concat(S); WX.obst = tr.obst.concat(S.map(h => ({ i: h.i, lat: h.lat }))); for (const h of S) { h.rM = h.r; h.mesh = makePuddle(h, tr); WX.group.add(h.mesh); if (h.kind === 'water') { h.aP0 = h.mesh.geometry.attributes.aP.array.slice(); WX.pools.push(h); } }
+  buildBanks(tr); if (w.leaf) wxLitter(tr); WX.kick.length = 0; WX.kickM = null; wxFall(tr);
 }
 /* Où poser flaques et plaques de glace : sur du plat, loin des sauts, des tuyaux et des autres obstacles, d'un côté ou de l'autre pour qu'on puisse passer à côté. Toujours aux mêmes places pour un circuit : tous les téléphones en ligne voient la même piste. */
 function wxSpots(tr, [kind, n, r0, r1]) {
@@ -148,8 +149,6 @@ function syncWx(tr, dt) {
     if (r > .28 && u > 0 && WX.bolt !== k) { WX.bolt = k; if (gstate !== 'menu') wxShout('tonnerre', .5 + .4 * r, .86 + .22 * r, .5 + r * 1.6); }
   } else if (SKYU.uFlash.value) { SKYU.uFlash.value = 0; skyLight.intensity = tr.def.theme.fill || 1; }
 }
-/* Adhérence là où se trouve la voiture : la glace glisse vraiment, le reste se sent sans piéger. */
-const wxGrip = c => !c.cut && (track.pipe[c.prog] > .5 || track.cave[c.prog]) ? 1 : WX.w.grip;
 /* Neige, feuilles et route mouillée projetées par les roues. */
 function wxWheels(c, sp, dt, fx, fz) {
   const w = WX.w; if (c.air || sp < 170 || (!c.cut && (track.pipe[c.prog] > 0 || track.cave[c.prog]))) return; const k = Math.min(1, sp / 700);

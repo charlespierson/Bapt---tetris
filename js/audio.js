@@ -75,6 +75,7 @@ const sfx = {
   itemReady: () => { bell(1175, .3, .24); bell(1760, .4, .24, .08); },
   nitro: h => { const k = h ? 1 : .3; play('boost', .42 * k, .8, 0, 6500); tone(95, 50, .3, 'sine', .4 * k); noise(.7, 350, 1100, .3 * k, 'bandpass', 0, .05); }, pad: () => { noise(.3, 500, 1900, .2, 'bandpass', 0, .04); lames([784, 988, 1175], .045, .2, .16); },
   bump: () => { clack(.75, 1.05); tone(190, 80, .07, 'sine', .25); }, crash: () => { clack(1.15, .92, 2 + Math.floor(Math.random() * 2)); clack(.6, 1.2, 4, .07); tone(170, 60, .1, 'sine', .4); },
+  poudre: k => { noise(.34, 1500, 420, .2 + .2 * k, 'lowpass', 0, .01); tone(92, 50, .12, 'sine', .22 * k); },
   jump: () => noise(.3, 500, 1100, .13, 'bandpass', 0, .08), land: () => { play('saut1', 1.1, .95); play('saut0', .4, 1.2, .13); tone(105, 48, .13, 'sine', .4); },
   finish: () => { lames([784, 988, 1175, 1568], .11, .4, .26); lames([1175, 1976], 0, .7, .18, .44); },
   lastLap: () => lames([1175, 1175, 1568], .14, .35, .28),

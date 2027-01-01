@@ -5,7 +5,7 @@
    mise en relation par un serveur public ; les messages des autres joueurs passent par l'appareil de l'hôte. */
 const NET = { on: false, host: false, code: '', me: '', hostId: '', seat: -1, ready: 0, phase: 'off', raceN: -1, hs: null, peers: new Map(), tx: null,
   off: 0, rtt: -1, samples: [], lastEcho: -1, ev: [], evSeq: 0, idN: 0, sendT: 0, propT: 0, dirty: false, scene: '', roster: '', tries: 0, link: true, back: 0, openAt: 0, badV: false, cards: new Map(), cr: 1 };
-const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 19;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
+const NET_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PEER_PREFIX = 'minibolides-', PEER_OLD = ['minibolides-v6-', 'minibolides-v5-'], NET_V = 20;   // NET_V : à augmenter quand un circuit ou les messages changent, deux versions différentes du jeu ne jouent pas ensemble
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const fin = v => typeof v === 'number' && isFinite(v);
 
@@ -286,7 +286,8 @@ function stepRemote(c, dt) {
   c.ramp = ramp; if (c.dead > 0) return;
   const fx = Math.cos(c.a), fz = Math.sin(c.a);
   const vl = -c.vx * fz + c.vz * fx, soil = soilOf(c); c.slip = c.air || !live ? 0 : Math.abs(vl); c.slipS = clamp(vl / 260, -1, 1);
-  if (live && !c.air) { muddy(c, soil, Math.hypot(c.vx, c.vz), clamp((c.slip - 60) / 170, 0, 1), dt); const k = Math.max(clamp((c.slip - 60) / 170, 0, 1), !soil.hard && Math.hypot(c.vx, c.vz) > 240 ? .1 : 0); if (k > 0) roost(c, soil, k, dt); gravelTurn(c, soil, Math.hypot(c.vx, c.vz), dt); if (soil.dig && !c.cut) rutCar(track, c, soil, dt); }
+  if (live && !c.air) { muddy(c, soil, Math.hypot(c.vx, c.vz), clamp((c.slip - 60) / 170, 0, 1), dt); const k = Math.max(clamp((c.slip - 60) / 170, 0, 1), !soil.hard && Math.hypot(c.vx, c.vz) > 240 ? .1 : 0); if (k > 0) roost(c, soil, k, dt); gravelTurn(c, soil, Math.hypot(c.vx, c.vz), dt); if (soil.dig && !c.cut) rutCar(track, c, soil, dt); if (BK.on) bankHit(c, bankCar(c, Math.hypot(c.vx, c.vz), dt), Math.hypot(c.vx, c.vz), dt); }
+  if (live) { if (soil.dig && !soil.hard && !c.air && !c.cut) c.rutD = rutUnder(c); coatStep(c, soil, Math.hypot(c.vx, c.vz), dt); }
   if (((f & 64) || c.boost > 0) && live && !c.air && (c.dustT -= dt) <= 0) {
     c.dustT = .05; if (c.boost > 0) puff(c.x - fx * 38, c.gy + 8, c.z - fz * 38, 0xffcf5a, 1, 40, 8, .5, 30, -30);
     if ((f & 64) && soil.hard) { const sv = Math.hypot(c.vx, c.vz), sa = sv > 30 ? Math.atan2(c.vz, c.vx) : c.a; for (const s of [-1, 1]) skidMark(c.x - fx * 30 - fz * 29 * s, c.z - fz * 30 + fx * 29 * s, 5.5, 0, sa, 13 + sv * .036, c.gy - Math.sin(c.pitchG) * 30 - Math.sin(c.rollG) * 29 * s, c.pitchG, c.rollG); }

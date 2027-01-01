@@ -16,7 +16,7 @@ float mbNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
 /* Le temps qu'il fait, posé sur chaque chose : w.x neige, w.y eau, w.z givre (positif) ou automne (négatif). Ces trois nombres voyagent dans la couleur d'une lampe d'ambiance qui n'éclaire rien (voir meteo.js).
    n, v : direction de la surface et du regard, vues de la caméra. k.x : part couverte de neige, k.y : part mouillée. mbBare : là où les roues ont dégagé le sol. */
 const MBWX = MBNOISE + `
-float mbBare = 0.0;
+float mbBare = 0.0, mbRel = 1.0, mbPool = 0.0;      // mbRel : ombre des sillons sur la neige ; mbPool : eau qui dort dans les ornières
 void mbWx(vec3 w, vec3 n, vec3 v, inout vec3 c, inout vec3 glow, out vec3 k) {
   vec3 up = viewMatrix[1].xyz, p = cameraPosition - v * mat3(viewMatrix); float u = dot(n, up), d = length(v), a = mbNoise(p.xz * 0.021), b = d < 1800.0 ? mbNoise(p.xz * 0.17) : 0.5, l = dot(c, vec3(0.3, 0.6, 0.1)); k = vec3(0.0);
   if (w.z < 0.0) { float g = smoothstep(-0.1, 0.16, (c.g - max(c.r, c.b)) / max(c.g, 1e-3)); c = mix(c, mix(vec3(1.75, 1.0, 0.2), vec3(1.8, 0.62, 0.14), smoothstep(0.35, 0.75, a)) * l, -0.55 * w.z * g); }
@@ -27,13 +27,18 @@ void mbWx(vec3 w, vec3 n, vec3 v, inout vec3 c, inout vec3 glow, out vec3 k) {
     glow += pow(fogColor, vec3(2.2)) * w.y * f * (0.1 * fl + 0.6 * film);
 #endif
     k.y = w.y * max(0.6 * fl, film);
+    if (mbPool > 0.0) { float g = pow(1.0 - clamp(dot(e, up), 0.0, 1.0), 2.3); c = mix(c, c * 0.34 + vec3(0.02, 0.013, 0.007), 0.85 * mbPool); k.y = max(k.y, mbPool);
+#ifdef USE_FOG
+      glow += pow(fogColor, vec3(2.2)) * mbPool * (0.05 + 0.66 * g);
+#endif
+    }
   }
   if (w.z > 0.0) {
     float s = w.z * smoothstep(-0.25, 0.9, u + (b - 0.5) * 0.9) * (0.1 + 0.42 * smoothstep(0.25, 0.8, a * 0.6 + b * 0.4)) * (1.0 - 0.8 * mbBare); c = mix(c, vec3(0.5, 0.58, 0.68), s);
     if (d < 800.0) { vec2 q = floor(p.xz * 0.5); float r = mbRnd(q); glow += vec3(0.9, 0.96, 1.0) * step(0.975, r) * s * pow(abs(sin(r * 900.0 + dot(normalize(v), vec3(41.0, 23.0, 0.0)))), 9.0) * (1.0 - d / 800.0); }
   }
   if (w.x > 0.0) {
-    float s = w.x * smoothstep(0.14, 0.48, u + (a - 0.5) * 0.45 + (b - 0.5) * 0.4) * (1.0 - 0.84 * mbBare); c = mix(c * (1.0 - 0.3 * w.x * mbBare), vec3(0.76, 0.82, 0.92) * (0.88 + 0.12 * b), s); k.x = s;
+    float s = w.x * smoothstep(0.14, 0.48, u + (a - 0.5) * 0.45 + (b - 0.5) * 0.4) * (1.0 - 0.84 * mbBare); vec3 sn = mix(vec3(0.66, 0.72, 0.82), vec3(0.3, 0.35, 0.43), smoothstep(0.03, 0.5, mbBare)) * (0.84 + 0.16 * b); c = mix(c * (1.0 - 0.3 * w.x * mbBare), sn * mix(vec3(0.5, 0.6, 0.78) * mbRel, vec3(mbRel), clamp(mbRel, 0.0, 1.0)), s); k.x = s;      // neige tassée plus sombre, creux bleutés
   }
 }
 `;

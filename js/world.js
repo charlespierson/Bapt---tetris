@@ -134,20 +134,22 @@ const RUT_FS = `#include <map_fragment>
   float far = 1.0 - smoothstep(1100.0, 2200.0, vRutD);
   if (far > 0.0) { vec2 rc = vec2(vRut.x / ${RUT.span.toFixed(1)} + 0.5, vRut.y); float r0 = texture2D(rutMap, rc).r, h = (r0 - 0.502) * 2.0 * far;
     float gl = (texture2D(rutMap, rc + vec2(${(1.5 / RUT.W).toFixed(7)}, 0.0)).r - r0) * far * 1.35, ga = (texture2D(rutMap, rc + vec2(0.0, ${(1.5 / RUT.H).toFixed(7)})).r - r0) * far * 0.4;
-    float dug = clamp(-h, 0.0, 1.0), heap = clamp(h * 1.6, 0.0, 1.0); mbBare = dug; float near = 1.0 - smoothstep(500.0, 1000.0, vRutD);
+    float dug = clamp(-h, 0.0, 1.0), heap = clamp(h * 1.6, 0.0, 1.0); mbBare = smoothstep(0.02, 0.62, dug); float near = 1.0 - smoothstep(500.0, 1000.0, vRutD);
     float bar = smoothstep(0.32, 0.5, abs(fract(vRut.y * rutP.w) - 0.5) * 2.0) * smoothstep(0.04, 0.2, dug) * (1.0 - smoothstep(0.55, 0.95, dug)) * near;
     diffuseColor.rgb *= mix(vec3(1.0), rutTint, min(1.0, dug * rutP.x)) * (1.0 + heap * rutP.y) * (1.0 - bar * 0.16);
-    diffuseColor.rgb *= clamp(1.0 - rutP.z * (gl * vRut.z + ga * vRut.w), 0.42, 1.6);
+    float rel = gl * vRut.z + ga * vRut.w; mbRel = clamp(1.0 - 7.0 * rel, 0.35, 1.3) * (1.0 - 0.2 * bar) * (1.0 - 0.1 * smoothstep(0.0, 0.25, dug));
+    if (rutWater > 0.0 && rutP.y > 0.0) { float lim = 1.0 - 0.66 * rutWater + 0.16 * (soilN(vec2(vRut.x * 3.0, vRut.y * rutP.w * 31.0))); mbPool = smoothstep(lim, lim + 0.1, dug + 0.05 * bar) * far; diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(lim - 0.3, lim, dug); }
+    diffuseColor.rgb *= clamp(1.0 - rutP.z * (1.0 + 0.5 * rutWater) * rel, 0.42, 1.6);
   }`;
 /* kind : 'dirt', 'sand', 'pale' (allée claire du jardin) (creux et bourrelets) ou 'road' (bitume : la gomme laisse seulement des traces sombres). */
 function rutMat(m, kind, L) {
   rutInit(); const P = { dirt: [1.25, .2, 5.4], pale: [1, .1, 4.6], sand: [1.05, .16, 5], road: [.75, 0, 0] }[kind], u = { rutMap: { value: RUT.tex }, rutP: { value: new THREE.Vector4(P[0], P[1], P[2], L / 9.5) }, rutTint: { value: new THREE.Color(kind === 'sand' ? 0xb08a58 : kind === 'road' ? 0x3a3a40 : kind === 'pale' ? 0xa78661 : 0x6d5138) } };
-  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); sh.vertexShader = 'attribute vec4 aRut; varying vec4 vRut; varying float vRutD;\n' + sh.vertexShader.replace('#include <begin_vertex>', RUT_VS); sh.fragmentShader = 'uniform sampler2D rutMap; uniform vec4 rutP; uniform vec3 rutTint; varying vec4 vRut; varying float vRutD;\n' + SOIL_V + sh.fragmentShader.replace('#include <map_fragment>', RUT_FS).replace('#include <normal_fragment_maps>', SOIL_N); };
+  u.rutWater = RUTU.water; m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); sh.vertexShader = 'attribute vec4 aRut; varying vec4 vRut; varying float vRutD;\n' + sh.vertexShader.replace('#include <begin_vertex>', RUT_VS); sh.fragmentShader = 'uniform sampler2D rutMap; uniform float rutWater; uniform vec4 rutP; uniform vec3 rutTint; varying vec4 vRut; varying float vRutD;\n' + SOIL_V + sh.fragmentShader.replace('#include <map_fragment>', RUT_FS).replace('#include <normal_fragment_maps>', SOIL_N); };
   return m;
 }
 /* Les roues d'une voiture marquent le sol. loose : sol meuble (terre, sable). */
 function rutCar(tr, c, soil, dt) {
-  const sp = Math.hypot(c.vx, c.vz), adv = sp * dt * RUT.H / tr.L; if (adv < .001) return; const ca = Math.cos(c.a), sa = Math.sin(c.a), side = Math.min(1, c.slip / 260), dig = Math.min(.9, adv * soil.dig * (1 + 1.6 * side) * (c.boost > 0 ? 1.25 : 1)), wide = 1 + side * .9;
+  const sp = Math.hypot(c.vx, c.vz), adv = sp * dt * RUT.H / tr.L; if (adv < .001) return; const ca = Math.cos(c.a), sa = Math.sin(c.a), side = Math.min(1, c.slip / 260), dig = Math.min(.9, adv * soil.dig * (soil.hard ? WX.w.wet > .6 ? .5 : 1 : CREUSE[WX.k] || 1) * (1 + 1.6 * side) * (c.boost > 0 ? 1.25 : 1)), wide = (WX.w.wet > .6 ? 1.3 : WX.w.snow ? 1.22 : 1) + side * .9;
   if (soil.hard && side < .3) return;
   for (const s of [-1, 1]) { rutStamp(tr, c.x - ca * 30 - sa * 29 * s, c.z - sa * 30 + ca * 29 * s, c.prog, dig, wide); if (side > .22) rutStamp(tr, c.x + ca * 30 - sa * 27 * s, c.z + sa * 30 + ca * 27 * s, c.prog, dig * .6, 1 + side * .5); }
 }
@@ -638,7 +640,7 @@ function loadTrackWorld(tr) {
 function resetTrackWorld(tr) {
   if (dynGroup) scene.remove(dynGroup);
   dynGroup = new THREE.Group(); scene.add(dynGroup);
-  puffs.length = 0; BRI.P.length = 0; debris.length = 0; flashes.length = 0; skidN = scorchN = 0; rutReset();
+  puffs.length = 0; BRI.P.length = 0; debris.length = 0; flashes.length = 0; skidN = scorchN = 0; rutReset(); terrainReset(tr);
   _m.makeScale(0, 0, 0); for (let i = 0; i < MAXSKID; i++) skidMesh.setMatrixAt(i, _m); for (let i = 0; i < MAXSCORCH; i++) scorchMesh.setMatrixAt(i, _m); skidMesh.instanceMatrix.needsUpdate = true; scorchMesh.instanceMatrix.needsUpdate = true;
   tr.blocks.forEach((b, i) => { b.alive = true; setBlockMatrix(tr, i); }); blockMesh.instanceMatrix.needsUpdate = true; if (blockMesh.instanceColor) blockMesh.instanceColor.needsUpdate = true;
 }
@@ -688,7 +690,7 @@ function updateWorldFx(dt, time, tr) {
   tr.bumpers.forEach((b, i) => { if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - dt * 4); const v = bumperVis[i]; if (!v) return; v.ring.scale.setScalar((v.big || 1) * (1 + b.pulse * .35)); v.cap.material.emissive.setScalar(b.pulse * .9); });
   rutSend(dt);
   WIND.value = time % 900; 
-  stepDecor(); syncPark(tr, dt); syncPipes(tr, dt); syncWx(tr, dt); syncSurprises(tr, dt); syncCasse(tr, dt); syncArena(tr, dt); syncSalle(tr, dt); syncCoins(time);
+  stepDecor(); syncPark(tr, dt); syncPipes(tr, dt); syncWx(tr, dt); syncTerrain(tr, dt); syncSurprises(tr, dt); syncCasse(tr, dt); syncArena(tr, dt); syncSalle(tr, dt); syncCoins(time);
 }
 
 /* ---------- caméras : une par joueur ----------
