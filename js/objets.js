@@ -71,7 +71,9 @@ function makeArch(A, k) {
     for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const z = (i - 1.5) * W * .27, l = put(G, new THREE.CylinderGeometry(4.6, 3.4, 11, 12), dark(), s * 15, top - 5, z); l.rotation.z = s * .75; const e = put(G, new THREE.CylinderGeometry(4, 4, 1, 12), lens, s * 18.4, top - 8.7, z, false); e.rotation.z = s * .75; }
     return G;
   });
-  g.position.set(A.x, 0, A.z); g.rotation.y = -A.a; return g;
+  /* posée sur la route, même en hauteur ; là où le sol descend plus bas, un plot porte le pied */
+  const y = A.y || 0; if (A.soil) A.soil.forEach((h, j) => { const s = j ? 1 : -1, d = y - h; if (d > 3) { const m = new THREE.Mesh(rbox(72, d + 14, 50, 2), matCache.plot || (matCache.plot = real('beton.jpg', '#a19c92', { roughness: .92 }))); m.position.set(0, -(d + 14) / 2 + 2, s * (A.w + 6)); m.castShadow = m.receiveShadow = true; g.add(m); } });
+  g.position.set(A.x, y, A.z); g.rotation.y = -A.a; return g;
 }
 /* Bandes jaunes et noires des pieds et des protections. */
 function hazMat() { return matCache.haz || (matCache.haz = new THREE.MeshStandardMaterial({ roughness: .5, map: (() => { const t = canvasTex(128, 128, (c, W) => { c.fillStyle = '#f7c021'; c.fillRect(0, 0, W, W); c.fillStyle = '#17181c'; for (let k = -2; k < 4; k++) { c.beginPath(); c.moveTo(k * 64, 0); c.lineTo(k * 64 + 32, 0); c.lineTo(k * 64 + 160, 128); c.lineTo(k * 64 + 128, 128); c.closePath(); c.fill(); } const R = seeded(14); for (let q = 0; q < 160; q++) { c.fillStyle = R() < .5 ? 'rgba(90,70,40,.18)' : 'rgba(255,255,255,.14)'; c.fillRect(R() * W, R() * W, 1 + R() * 9, 1 + R() * 2); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })() })); }

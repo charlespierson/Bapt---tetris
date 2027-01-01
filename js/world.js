@@ -569,7 +569,7 @@ function buildEdges(tr) {
     const M = own(new THREE.InstancedMesh(chevronGeo().clone(), chevronMat(s), L.length), true, false), P = own(new THREE.InstancedMesh(new THREE.CylinderGeometry(2.6, 2.6, 84, 10), alu(), L.length * 2), true, false); M.frustumCulled = P.frustumCulled = false;
     L.forEach(([x, z, a, , y], k) => { const r = -a - Math.PI / 2; M.setMatrixAt(k, _m.compose(_p.set(x, y + 62, z), _q.setFromEuler(_e.set(0, r, 0)), _s.set(1, 1, 1))); for (const e of [0, 1]) P.setMatrixAt(k * 2 + e, _m.compose(_p.set(x + Math.cos(r) * (e ? 34 : -34) + Math.cos(a) * 4, y + 42, z - Math.sin(r) * (e ? 34 : -34) + Math.sin(a) * 4), _q.set(0, 0, 0, 1), _s.set(1, 1, 1))); }); worldGroup.add(M, P);
   }
-  tr.arches.forEach((A, k) => worldGroup.add(makeArch(A, k)));
+  tr.arches.forEach((A, k) => { A.soil = [-1, 1].map(s => soilY(tr, A.x - A.sa * s * (A.w + 6), A.z + A.ca * s * (A.w + 6))); worldGroup.add(makeArch(A, k)); });
 }
 
 /* ---------- construction du monde d'un décor ---------- */
