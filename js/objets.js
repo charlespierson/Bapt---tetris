@@ -12,7 +12,7 @@ function onMat(file, then) {
 function blankTex(css) { const t = canvasTex(4, 4, c => { c.fillStyle = css; c.fillRect(0, 0, 4, 4); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 function matTex(file, css) { const k = 'mt' + file; if (matCache[k]) return matCache[k]; const t = matCache[k] = blankTex(css); onMat(file, im => { t.image = im; t.needsUpdate = true; }); return t; }
 /* Matières photographiées sur de vraies surfaces : leur relief a été relevé en même temps que leur couleur. */
-const REALMAT = new Set(['bois', 'traverse', 'brique', 'beton', 'vibreur', 'turbo', 'contreplaque', 'pierre', 'rock', 'slab', 'corde', 'gradin', 'tole', 'rouille', 'ferraille', 'platelage', 'bac'].map(n => n + '.jpg'));
+const REALMAT = new Set(['bois', 'traverse', 'brique', 'beton', 'vibreur', 'turbo', 'contreplaque', 'pierre', 'rock', 'slab', 'corde', 'gradin', 'tole', 'rouille', 'ferraille', 'platelage', 'bac', 'facade-brique', 'facade-crepi', 'haie', 'conteneur', 'etage'].map(n => n + '.jpg'));
 const real = (file, css, o) => new THREE.MeshStandardMaterial(Object.assign({ map: matTex(file, css), normalMap: matNor(file), roughness: .85 }, o));
 function matNor(file, force, n) {
   if (REALMAT.has(file)) return matTex(file.replace('.jpg', '_n.jpg'), 'rgb(128,128,255)');
@@ -234,9 +234,9 @@ function makeLoop(L) {
 /* L : points [x, z, i, côté] posés le long des lignes droites. Des piquets de bois reliés par une corde (ou un ruban de chantier) ; des cônes sur le bitume. */
 function edgeMarks(tr, L, every) {
   if (!L.length) return; const cone = tr.def.style === 'asphalt', R = seeded(91);
-  if (cone) { makePropVis('cone'); for (const [geo, mat, mx, cast] of COOK.propcone) { const M = own(new THREE.InstancedMesh(geo.clone(), mat, L.length), cast); M.frustumCulled = false; L.forEach(([x, z], k) => M.setMatrixAt(k, _m.compose(_p.set(x, 0, z), _q.setFromEuler(_e.set(0, k * 2.4, 0)), _s.setScalar(1.5)).multiply(mx))); worldGroup.add(M); } return; }
+  if (cone) { makePropVis('cone'); for (const [geo, mat, mx, cast] of COOK.propcone) { const M = own(new THREE.InstancedMesh(geo.clone(), mat, L.length), cast); M.frustumCulled = false; L.forEach(([x, z, , , y], k) => M.setMatrixAt(k, _m.compose(_p.set(x, y || 0, z), _q.setFromEuler(_e.set(0, k * 2.4, 0)), _s.setScalar(1.5)).multiply(mx))); worldGroup.add(M); } return; }
   const H = 58, tape = tr.def.deco === 'dirt' || tr.def.deco === 'casse', g = new THREE.CylinderGeometry(2.9, 3.3, H + 8, 9, 1), U = g.attributes.uv; for (let i = 0; i < U.count; i++) { const u = U.getX(i); U.setXY(i, U.getY(i) * .8, u * .24); } g.clearGroups(); g.translate(0, H / 2 - 4, 0);
-  const S = own(new THREE.InstancedMesh(g, real('bois.jpg', '#9a9282', { roughness: .92 }), L.length), true, false); S.frustumCulled = false; const top = L.map(([x, z], k) => { const a = (R() - .5) * .12, b = (R() - .5) * .12, h = .9 + R() * .16; S.setMatrixAt(k, _m.compose(_p.set(x, 0, z), _q.setFromEuler(_e.set(a, R() * 6, b)), _s.set(1, h, 1))); S.setColorAt(k, _c.setScalar(.82 + R() * .3)); return [x - b * H * .8, H * .84 * h, z + a * H * .8]; }); worldGroup.add(S);
+  const S = own(new THREE.InstancedMesh(g, real('bois.jpg', '#9a9282', { roughness: .92 }), L.length), true, false); S.frustumCulled = false; const top = L.map(([x, z, , , y = 0], k) => { const a = (R() - .5) * .12, b = (R() - .5) * .12, h = .9 + R() * .16; S.setMatrixAt(k, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(a, R() * 6, b)), _s.set(1, h, 1))); S.setColorAt(k, _c.setScalar(.82 + R() * .3)); return [x - b * H * .8, y + H * .84 * h, z + a * H * .8]; }); worldGroup.add(S);
   const P = [], N = [], T = [], I = [], F = [], seg = 9, near = new Map(); L.forEach((q, k) => near.set(q[2] + '_' + q[3], k));
   L.forEach((q, k) => {                                        // entre deux piquets voisins : une chaînette
     const o = near.get((q[2] + every) % tr.N + '_' + q[3]); if (o === undefined) return; const A = top[k], B = top[o], d = Math.hypot(B[0] - A[0], B[2] - A[2]); if (d > 460) return; const sag = d * (.045 + R() * .03), nx = (B[2] - A[2]) / d, nz = -(B[0] - A[0]) / d, base = P.length / 3, W = tape ? 2 : 5;

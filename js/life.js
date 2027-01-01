@@ -43,7 +43,7 @@ function respawnSpot(c, far) {
   } while (tr.noSpawn && tr.noSpawn[(c.prog - base + N) % N] && base < 400 + (far || 0)) base++;
   // la première place libre : au milieu, sur les côtés, sinon un peu plus en arrière
   search: for (let back = base; back < base + 60; back += 15) for (const w of spawnLats(tr, (c.prog - back + 2 * N) % N)) {
-    const q = (c.prog - back + 2 * N) % N, by = besideLoop(q); if ((by && w) || (tr.noSpawn && tr.noSpawn[q])) continue; const sl = by || clamp(w, -tr.half[q] + 50, tr.half[q] - 50), X = tr.sx[q] - tr.tz[q] * sl, Z = tr.sz[q] + tr.tx[q] * sl; if (tr.sy[q] < 60 && rampNear(tr, X, Z)) continue; j = q; x = X; z = Z;
+    const q = (c.prog - back + 2 * N) % N, by = besideLoop(q); if ((by && w) || (tr.noSpawn && tr.noSpawn[q])) continue; const sl = by || clamp(w, -tr.half[q] + 50, tr.half[q] - 50), X = tr.sx[q] - tr.tz[q] * sl, Z = tr.sz[q] + tr.tx[q] * sl; if ((tr.T || tr.sy[q] < 60) && rampNear(tr, X, Z)) continue; j = q; x = X; z = Z;
     if (!cars.some(o => o !== c && Math.abs(o.y - tr.sy[j]) < 90 && ((o.dead <= 0 && Math.hypot(o.x - x, o.z - z) < 122) || (o.carry && Math.hypot(o.carry.p1.x - x, o.carry.p1.z - z) < 122)))) break search;
   }
   return { j, x, z, y: groundY(tr, x, z, j), a: Math.atan2(tr.tz[j], tr.tx[j]) };

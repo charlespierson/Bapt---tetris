@@ -346,7 +346,7 @@ function aiControl(c, dt, go) {
     if (c.aiPlan < 0 && c.aiSave && c.cutLap !== c.lap) for (const cu of tr.cuts) if (c.gauge >= cu.cost && (cu.iA - c.prog + N) % N < 45) { c.aiPlan = cu.k; break; }
     if (c.aiPlan >= 0) {                          // il vise l'entrée du raccourci, et garde ce cap tant qu'il n'y est pas entré
       const cu = tr.cuts[c.aiPlan], d = (cu.iA - c.prog + N) % N, past = (c.prog - cu.iA + N) % N;
-      if (d >= 45 && past > (cu.fly ? cu.j1 + 12 : cu.g0 + 25)) c.aiPlan = -1; else { plan = cu; j = c.aiLook + (d < 45 ? -d : past) + 4; }
+      if (d >= 45 && (past > (cu.fly ? cu.j1 + 12 : cu.g0 + 25) || (tr.T && !cu.fly && past > cu.g0 - 4 && Math.hypot(cu.sx[Math.min(past, cu.M - 1)] - c.x, cu.sz[Math.min(past, cu.M - 1)] - c.z) > cu.half + 10))) { c.aiPlan = -1; c.cutLap = c.lap; } else { plan = cu; j = c.aiLook + (d < 45 ? -d : past) + 4; }
     }
   }
   if (plan && j >= 0) {
@@ -365,7 +365,7 @@ function aiControl(c, dt, go) {
     // il lui arrive de se rater : il sort large et mord dans le gravier
     if (go && (c.aiErr -= dt) < 0) { if (c.aiErr < -1.1 || nearLoop) c.aiErr = (9 + Math.random() * 14 * c.base) * lvl().err; else want = c.aiOff > 0 ? 400 : -400; }
     c.aiLat += (want - c.aiLat) * Math.min(1, dt * 4);
-    const q = (c.prog + Math.round(c.aiLook * (1 + Math.max(0, Math.hypot(c.vx, c.vz) - 420) / 900))) % N, lim = c.aiErr < 0 ? tr.half[q] - 58 : Math.min(tr.rd[q] - 46, tr.pipe[q] > 0 ? 84 : 999), lat = clamp(c.aiLat, -lim, lim);
+    const q = (c.prog + Math.round(c.aiLook * (1 + Math.max(0, Math.hypot(c.vx, c.vz) - 420) / 900))) % N, lim = c.aiErr < 0 ? tr.half[q] - 58 : Math.min(tr.rd[q] - 46, tr.pipe[q] > 0 ? tr.pr[q] * .43 : 999), lat = clamp(c.aiLat, -lim, lim);
     tgx = tr.sx[q] - tr.tz[q] * lat; tgz = tr.sz[q] + tr.tx[q] * lat;
   }
   const diff = c.tube ? 0 : wrapPi(Math.atan2(tgz - c.z, tgx - c.x) - wayOf(c));
@@ -406,8 +406,8 @@ function wetSoil(s) { if (s === SOIL.neige || s === SOIL.pipe) return s; if (!s.
 function soilOf(c) { const s = drySoil(c); return WX.w.wet > .5 ? wetSoil(s) : s; }
 function drySoil(c) {
   const tr = track, park = tr.def.deco === 'park', s = tr.surf[c.prog], key = tr.def.key; if (tr.arena || c.onDeck) return SOIL[tr.def.soil] || SOIL.wood; if (!c.cut && tr.pipe[c.prog] > .5) return SOIL.pipe; if (!c.cut && tr.cave[c.prog]) return c.off > .5 || key === 'parking' ? SOIL.pipe : SOIL.dirt; if (WX.w.snow) return SOIL.neige; if (onStreet(tr, c.x, c.z) && Math.abs(c.y) < 30) return SOIL.road;
-  if (c.off > .5) return !park ? SOIL.gravel : s === SURF.sand ? SOIL.sand : SOIL.chips; if (!c.cut && s !== SURF.dirt) return s === SURF.sand ? SOIL.sand : s === SURF.slide ? SOIL.slide : key === 'parking' ? SOIL.road : SOIL.wood;
-  return key === 'parking' ? SOIL.road : key === 'sand' ? SOIL.sand : SOIL.dirt;
+  if (tr.T && !(c.off > .5) && !c.cut && tr.tar[c.prog]) return SOIL.road; if (c.off > .5) return !park ? SOIL.gravel : s === SURF.sand ? SOIL.sand : SOIL.chips; if (!c.cut && s !== SURF.dirt) return s === SURF.sand ? SOIL.sand : s === SURF.slide ? SOIL.slide : key === 'parking' ? SOIL.road : SOIL.wood;
+  return key === 'parking' ? SOIL.road : key === 'sand' ? SOIL.sand : SOIL.dirt;      // raccourcis
 }
 /* La carrosserie se salit en roulant, surtout en dérapage. */
 function muddy(c, soil, sp, k, dt) { if (soil === SOIL.neige || soil.clean) c.mud = Math.max(0, c.mud - dt * .1); else if (soil.clod && sp > 120) { if (c.mud < .6) c.mud += dt * (.006 + .035 * k); c.mudC = soil === SOIL.sand || soil.sandy ? 0xb99055 : 0x6b4a2c; } }
@@ -481,7 +481,7 @@ function land(c, hit) {
   if (v > 150) { c.susV = -Math.min(v, 520) * .45 * (1 - .4 * c.uS); puff(c.x, c.gy + 4, c.z, dustOf(c), 8, 120, 8, .5, 40, 100); if (c.human) { sfx.land(); shake = Math.max(shake, .14); } const top = (track.relief ? 760 : 560) * (1 + .35 * c.uS); if (v > top) damageCar(c, 2 + (v - top) * .02); }
 }
 /* Couleur de la poussière selon le sol. */
-function dustOf(c) { const s = track.surf[c.prog]; return !track.relief || s === SURF.dirt || track.def.key === 'parking' ? track.def.theme.dust : s === SURF.sand ? 0xecd49c : s === SURF.wood ? 0xd9c3a2 : 0xfff2c0; }
+function dustOf(c) { const s = track.surf[c.prog]; return track.T && track.tar[c.prog] && !(c.off > .5) && !c.cut ? 0xd2cfc8 : !track.relief || s === SURF.dirt || track.def.key === 'parking' ? track.def.theme.dust : s === SURF.sand ? 0xecd49c : s === SURF.wood ? 0xd9c3a2 : 0xfff2c0; }
 /* Le sol sous la voiture, sur un circuit en relief : hauteur (GND.y), pente dans l'axe de la voiture et dévers, d'après ses quatre roues. off : elle est passée par-dessus un bord ouvert. */
 const GND = { y: 0, pitch: 0, roll: 0, off: false };
 /* Planche en hauteur sous la voiture : chaque essieu est à sa propre hauteur. Au bout de la planche, l'essieu avant déjà dans le vide prolonge la pente. */
@@ -493,11 +493,15 @@ function deckUnder(c) {
 /* Hauteur du sol ou de la planche, pour les objets. */
 function floorY(tr, x, z, i, y) { const g = groundY(tr, x, z, i), d = tr.decks && tr.decks.length ? deckY(tr, x, z, y === undefined ? 0 : y) : 0; return d > 0 ? Math.max(g, d) : g; }
 function groundUnder(c) {
-  c.onDeck = false; soilUnder(c); const r = c.y < GND.y + 70 ? onRamp(c) : null; c.ramp = r; if (r) { c.rampA = RMP.pitch; if (RMP.gh > 0) { GND.y += RMP.gh; GND.pitch = RMP.pitch; GND.roll = 0; } }
+  c.onDeck = false; soilUnder(c); const r = c.y < GND.y + 70 ? onRamp(c) : null; c.ramp = r; if (r) { c.rampA = RMP.pitch; if (RMP.gh > 0) { GND.y += RMP.gh; GND.pitch = RMP.pitch + (track.T ? GND.pitch : 0); GND.roll = 0; } }
+}
+/* Sur un raccourci de colline : le terrain lui-même, ou les planches posées dessus. */
+function cutUnder(c, tr, ca, sa) {
+  if (deckUnder(c) && DCK.y > landY(tr, c.x, c.z) - 2) { GND.y = DCK.y; GND.pitch = DCK.pitch; GND.roll = 0; GND.off = false; c.onDeck = true; return; } const at = (u, w) => landY(tr, c.x + ca * u - sa * w, c.z + sa * u + ca * w), f = at(AXLE, 0), r = at(-AXLE, 0), R = at(0, 30), L = at(0, -30); GND.off = false; GND.y = (f + r) / 2; GND.pitch = Math.atan2(f - r, 2 * AXLE); GND.roll = Math.atan2(L - R, 60);
 }
 function soilUnder(c) {
-  const tr = track, ca = Math.cos(c.a), sa = Math.sin(c.a); if (!tr.relief) { humpUnder(c, tr, ca, sa); return; } const i = c.cut ? nearestOn(tr, c.x, c.z, c.gy || 0).i : c.prog; if (deckUnder(c) && DCK.y > groundY(tr, c.x, c.z, i) - 2) { GND.y = DCK.y; GND.pitch = DCK.pitch; GND.roll = 0; GND.off = false; c.onDeck = true; return; } GND.y = groundY(tr, c.x, c.z, i); GND.off = !c.cut && tr.open[GP.i] === 1 && Math.abs(GP.lat) > tr.half[GP.i] + 8; GND.pitch = GND.roll = 0; if (c.cut && GND.y < 1) return;
-  if (GND.off) { GND.y = 0; return; } const lim = tr.half[GP.i] + 7, at = (u, w) => { const x = c.x + ca * u - sa * w, z = c.z + sa * u + ca * w, y = groundY(tr, x, z, GP.i); return Math.abs(GP.lat) > lim ? GND.y : y; };
+  const tr = track, ca = Math.cos(c.a), sa = Math.sin(c.a); if (!tr.relief) { humpUnder(c, tr, ca, sa); return; } if (tr.T && c.cut) { cutUnder(c, tr, ca, sa); return; } const i = c.cut ? nearestOn(tr, c.x, c.z, c.gy || 0).i : c.prog; if (deckUnder(c) && DCK.y > groundY(tr, c.x, c.z, i) - 2) { GND.y = DCK.y; GND.pitch = DCK.pitch; GND.roll = 0; GND.off = false; c.onDeck = true; return; } GND.y = groundY(tr, c.x, c.z, i); GND.off = !c.cut && tr.open[GP.i] === 1 && Math.abs(GP.lat) > tr.half[GP.i] + 8; GND.pitch = GND.roll = 0; if (c.cut && GND.y < 1) return;
+  if (GND.off) { GND.y = landY(tr, c.x, c.z); return; } const lim = tr.half[GP.i] + 7, at = (u, w) => { const x = c.x + ca * u - sa * w, z = c.z + sa * u + ca * w, y = groundY(tr, x, z, GP.i); return Math.abs(GP.lat) > lim ? GND.y : y; };
   const f = at(AXLE, 0), r = at(-AXLE, 0), R = at(0, 30), L = at(0, -30); GND.y = (f + r) / 2; GND.pitch = Math.atan2(f - r, 2 * AXLE); GND.roll = Math.atan2(L - R, 60);
 }
 /* Le sol de l'arène : plat, sauf sur les bosses. Les quatre roues donnent la pente et le dévers, quel que soit le sens où on les prend. */
@@ -509,7 +513,7 @@ function humpUnder(c, tr, ca, sa) {
 function stepVertical(c, dt) {
   const was = c.ramp, up = c.air; groundUnder(c);
   if (was && !c.ramp && !up) {                  // on quitte un tremplin en bois par le haut : on décolle
-    const va = c.vx * was.ca + c.vz * was.sa; if ((c.x - was.x) * was.ca + (c.z - was.z) * was.sa > was.len && va > 120) { c.vy = va * was.h / was.len * 1.2 + 55; c.y = Math.max(c.y, was.h); c.gy0 = null; c.air = c.jumped = true; c.airT = 0; stats.jumps++; if (c.human) sfx.jump(); }
+    const va = c.vx * was.ca + c.vz * was.sa; if ((c.x - was.x) * was.ca + (c.z - was.z) * was.sa > was.len && va > 120) { c.vy = va * was.h / was.len * 1.2 + 55; c.y = Math.max(c.y, was.h + (was.y || 0)); c.gy0 = null; c.air = c.jumped = true; c.airT = 0; stats.jumps++; if (c.human) sfx.jump(); }
   }
   const g = GND.y, vg = c.gy0 === null ? 0 : clamp((g - c.gy0) / dt, -800, 800), step = c.gy0 === null ? 0 : g - c.gy0; c.gy0 = c.gy = g;
   if (track.humps.length) {                     // bosse de terre : l'élan pris dans la montée fait décoller la voiture juste avant le sommet
@@ -519,7 +523,7 @@ function stepVertical(c, dt) {
   if (ny <= g + (c.air ? 0 : .5) && step > -16) {
     const hit = vg - c.vy; c.y = g - c.y > 16 && !c.air ? Math.min(g, c.y + 420 * dt) : g; if (c.air) { if (c.airT > .12) land(c, hit); c.vg = Math.max(-300, Math.min(vg, 60)); } c.vg += (vg - c.vg) * .25; c.vy = Math.min(c.vg, 330); c.air = false; c.airT = 0;
   } else { c.y = Math.max(ny, g); if (c.y > g + 3) { if (!c.air) { c.air = true; c.airT = 0; } } if (c.air) { c.airT += dt; if (c.airT > .3 && !c.jumped) { c.jumped = true; stats.jumps++; if (c.human) sfx.jump(); } } }
-  if (!c.cut && track.pipe[c.prog] > .4) { const a = Math.min(Math.abs(GP.lat), PIPE.R - 4), top = track.sy[c.prog] + PIPE.R + Math.sqrt(PIPE.R * PIPE.R - a * a) - 30; if (c.y > top) { c.y = top; if (c.vy > 0) c.vy *= -.25; } }      // le plafond du tuyau
+  if (!c.cut && track.pipe[c.prog] > .4) { const R = track.pr[c.prog], a = Math.min(Math.abs(GP.lat), R - 4), top = track.sy[c.prog] + R + Math.sqrt(R * R - a * a) - 30; if (c.y > top) { c.y = top; if (c.vy > 0) c.vy *= -.25; } }      // le plafond du tuyau
   if (!c.cut && track.cave[c.prog]) { const top = track.sy[c.prog] + caveRoof(track, caveOf(track, c.prog), c.prog) - 44; if (c.y > top) { c.y = top; if (c.vy > 0) c.vy *= -.25; } }      // celui du souterrain
   if (!c.air) c.jumped = false; c.pitchG = GND.pitch; c.rollG = GND.roll; c.slope = c.air ? 0 : Math.sin(GND.pitch);
 }
@@ -536,7 +540,7 @@ function wallCollide(c) {
   const tr = track; let hitV = 0, hx = 0, hz = 0, hnx = 0, hnz = 0;
   const note = (v, px, pz, nx, nz) => { if (v > hitV) { hitV = v; hx = px; hz = pz; hnx = nx; hnz = nz; } };
   const mid = trackHit(tr, c.x, c.z, tr.relief && !c.cut ? c.prog : undefined, c.gy), near = mid.mi, m0 = mid.m, lost = tr.relief && mid.m > 0, bare = lost || (tr.open[near] === 1 && mid.cut < 0);   // lost : déjà passée par-dessus le bord
-  if (lost && !c.air && c.y < 6) GND.off = true;   // bare : pas de bord ici, on peut tomber
+  if (lost && !c.air && c.y < landY(tr, c.x, c.z) + 6) GND.off = true;   // bare : pas de bord ici, on peut tomber
   const wedge = m0 > -33 && mid.mainM < 30 && !bare && !c.air && Math.hypot(c.vx, c.vz) < 260;      // à cheval sur la pointe entre la piste et un raccourci (sinon le centre n'est jamais si près du bord) : seule la piste compte, on y glisse en douceur
   const hy = wedge ? 999 : tr.relief && !c.cut && !(mid.cut >= 0 && tr.cuts[mid.cut].deck) && (tr.surf[near] === SURF.wood || tr.surf[near] === SURF.slide) ? 99 : c.gy;     // sur le bois et le toboggan, la rambarde sépare toujours la piste du raccourci voisin
   if (mid.m > -64 && !bare) for (let pass = 0; pass < 3; pass++) {      // on corrige d'abord le point le plus enfoncé, puis on revérifie
@@ -556,10 +560,10 @@ function wallCollide(c) {
   if (tip && !bare && !c.air && Math.hypot(c.vx, c.vz) < 150) {     // coincée sur une pointe : elle glisse vers la piste et se remet dans l'axe, au lieu de rester bloquée
     const t = Math.atan2(tr.tz[near], tr.tx[near]); c.x += lx / ld * 190 * STEP; c.z += lz / ld * 190 * STEP; c.a += clamp(wrapPi(t - c.a), -1, 1) * 3 * STEP; carBox(c, BA);
   }
-  for (const s of tr.solids) if (!(s.top && c.y > s.top - 4) && !(s.from && (c.x - s.x) * s.c + (c.z - s.z) * s.s < 30)) fixed(s);              // même en l'air : sinon une voiture soufflée par une explosion retombe coincée derrière le garde-corps
+  for (const s of tr.solids) if (!(tr.T && Math.abs(c.gy - s.y0) > 150) && !(s.top && c.y > s.top - 4) && !(s.from && (c.x - s.x) * s.c + (c.z - s.z) * s.s < 30)) fixed(s);              // même en l'air : sinon une voiture soufflée par une explosion retombe coincée derrière le garde-corps
   for (const r of tr.ramps) {                     // l'arrière d'un tremplin est un mur ; ses côtés écartent en douceur la voiture qui passe trop près
-    const u = (c.x - r.x) * r.ca + (c.z - r.z) * r.sa; if (r.soft && u > -80 && u < r.len + 44 && c.y < r.h && !c.ramp) { const w = -(c.x - r.x) * r.sa + (c.z - r.z) * r.ca, o = r.w / 2 + 38 - Math.abs(w); if (Math.abs(w) > r.w / 2 - 6 && o > 0) { const q = Math.min(o, 340 * STEP) * Math.sign(w); c.x -= r.sa * q; c.z += r.ca * q; } }
-    if (u < r.len + 12 || u > r.len + 80 || c.y > r.h * .6) continue;
+    const u = (c.x - r.x) * r.ca + (c.z - r.z) * r.sa; if (r.soft && u > -80 && u < r.len + 44 && c.y - r.y < r.h && !c.ramp) { const w = -(c.x - r.x) * r.sa + (c.z - r.z) * r.ca, o = r.w / 2 + 38 - Math.abs(w); if (Math.abs(w) > r.w / 2 - 6 && o > 0) { const q = Math.min(o, 340 * STEP) * Math.sign(w); c.x -= r.sa * q; c.z += r.ca * q; } }
+    if (u < r.len + 12 || u > r.len + 80 || c.y - r.y > r.h * .6) continue;
     BC.x = r.x + r.ca * (r.len - 7); BC.z = r.z + r.sa * (r.len - 7); BC.c = r.ca; BC.s = r.sa; BC.hl = 7; BC.hw = r.w / 2; fixed(BC);
   }
   if (hitV > 170 && c.y - c.gy < 30 && c.wallCd <= 0) {
@@ -595,12 +599,12 @@ function trackProgress(c, dt, go) {
   } else {
     let b = 1e18, bj = 0;
     for (let k = -6; k <= 28; k++) { const j = ((c.prog + k) % N + N) % N, dx = tr.sx[j] - c.x, dz = tr.sz[j] - c.z, d = dx * dx + dz * dz; if (d < b) { b = d; bj = j; } }
-    if (Math.sqrt(b) < tr.half[bj] + 30) np = bj; else if (!c.loop) c.offT += dt;
+    if (Math.sqrt(b) < (tr.pipe[bj] > 0 ? Math.max(tr.half[bj], tr.pr[bj] + 20) : tr.half[bj]) + 30) np = bj; else if (!c.loop) c.offT += dt;
   }
   if (np >= 0) { if (np < c.prog - N / 2) c.lap++; else if (np > c.prog + N / 2) c.lap--; c.prog = np; c.offT = 0; }
   const sp = Math.hypot(c.vx, c.vz);
   if (go && sp < (c.auto ? 48 : 60) && !c.loop) c.stuckT += dt; else c.stuckT = 0; if (sp > 220) c.revN = 0;
-  if (c.offT > 2 || (c.auto && c.revN >= 3) || (tr.relief && GND.off && !c.air && c.y < 6)) { if (c.offT <= 2 && GND.off) { stats.falls++; say(c, 'fall'); } pickUp(c, false); return; }
+  if (c.offT > 2 || (c.auto && c.revN >= 3) || (tr.relief && GND.off && !c.air && c.y < landY(tr, c.x, c.z) + 6)) { if (c.offT <= 2 && GND.off) { stats.falls++; say(c, 'fall'); } pickUp(c, false); return; }
   if (c.auto && go && !c.loop && !c.air) { const k = carKey(c); if (!(Math.abs(k - (c.runK || 0)) < 9)) { c.runK = k; c.runT = 0; } else if ((c.runT = (c.runT || 0) + dt) > 3.2) { c.runT = 0; c.aiPlan = -1; pickUp(c, false); return; } }      // elle n'avance plus depuis 3 s (pointe, coin) : la main la reprend
   wrongWay(c, dt, sp);
   if (gstate === 'race' && !c.finished) {
@@ -741,11 +745,11 @@ function stepCar(c, dt, go) {
   if (c.tube) tubeMove(c, dt); else { c.x += c.vx * dt; c.z += c.vz * dt; }
 
   lifeCar(c, dt); surpriseCar(c, dt); if (c.dead > 0) return;
-  if (c.y < 30) for (const b of tr.bumpers) {
-    if (Math.abs(b.x - c.x) + Math.abs(b.z - c.z) > 100 + b.r * 1.5 || carDist(c, b.x, b.z) >= b.r) continue;
+  for (const b of tr.bumpers) {
+    if (Math.abs(c.y - b.y) > 30 || Math.abs(b.x - c.x) + Math.abs(b.z - c.z) > 100 + b.r * 1.5 || carDist(c, b.x, b.z) >= b.r) continue;
     const nx = -OV.nx, nz = -OV.nz, over = b.r - OV.d, px = OV.px, pz = OV.pz, vn = c.vx * nx + c.vz * nz; c.x += nx * over; c.z += nz * over;
     c.spin = clamp(c.spin + ((px - c.x) * nz - (pz - c.z) * nx) * .05, -4, 4); if (vn < 0) { c.vx -= 2 * vn * nx; c.vz -= 2 * vn * nz; } c.vx += nx * 360; c.vz += nz * 360;
-    b.pulse = 1; if (b.auto !== undefined) autoHit(b, nx, nz, -vn); puff(px, 16, pz, 0xffd24a, 5, 150, 4, .3, 120, 500); damageCar(c, 1.5, px, pz); if (c.human) { b.auto !== undefined ? sfx.gomme() : sfx.boing(); shake = Math.max(shake, .1); }
+    b.pulse = 1; if (b.auto !== undefined) autoHit(b, nx, nz, -vn); puff(px, b.y + 16, pz, 0xffd24a, 5, 150, 4, .3, 120, 500); damageCar(c, 1.5, px, pz); if (c.human) { b.auto !== undefined ? sfx.gomme() : sfx.boing(); shake = Math.max(shake, .1); }
   }
   if (!c.tube && !tubeFlying(c)) wallCollide(c);
   trackProgress(c, dt, go);
@@ -843,7 +847,7 @@ function stepItems(dt, go) {
   for (let bi = 0; bi < boxes.length; bi++) {
     const b = boxes[bi]; if (b.t > 0) { b.t -= dt; b.vis.visible = false; continue; }
     b.vis.visible = true;
-    for (const c of cars) if (!c.net && c.dead <= 0 && !c.loop && (b.wall ? !!c.tube && c.tube.q === b.wall.q && Math.abs(c.tube.u - b.wall.u) < 58 && Math.abs(wrapPi(c.tube.ph - b.wall.ph)) * PIPE.R < 42 : Math.abs(c.y - b.y) < (c.tube ? 62 : 44) && carDist(c, b.x, b.z) < 15)) {
+    for (const c of cars) if (!c.net && c.dead <= 0 && !c.loop && (b.wall ? !!c.tube && c.tube.q === b.wall.q && Math.abs(c.tube.u - b.wall.u) < 58 && Math.abs(wrapPi(c.tube.ph - b.wall.ph)) * c.tube.R < 42 : Math.abs(c.y - b.y) < (c.tube ? 62 : 44) && carDist(c, b.x, b.z) < 15)) {
       takeBox(b); netEv('b', bi); if (c.human) sfx.box();
       if (!c.item && c.roul <= 0) { c.pending = rollItem(c.rank); c.roul = .8; } break;
     }

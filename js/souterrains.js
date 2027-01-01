@@ -13,7 +13,7 @@ function caveShade(tr, x, z, y) {
   return 1;
 }
 /* Clarté partout : tuyaux et souterrains. */
-const darkAt = (tr, x, z, y) => Math.min(tr.pipes.length ? pipeShade(tr, x, z) : 1, tr.caves.length ? caveShade(tr, x, z, y) : 1);
+const darkAt = (tr, x, z, y) => Math.min(tr.pipes.length ? pipeShade(tr, x, z, y) : 1, tr.caves.length ? caveShade(tr, x, z, y) : 1);
 
 /* ---------- lumière ----------
    Chaque point de la galerie calcule ce qu'il reçoit des lampes les plus proches, du jour qui entre par les bouts et des phares. aC : teinte, puis part de lumière propre (lampes, cristaux, panneaux). */

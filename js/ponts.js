@@ -4,7 +4,7 @@
 const LAND = { mat: null };
 const SPAN = { sand: 'quay', garden: 'wood', dirt: 'hang', parking: 'beton', casse: 'tole' };
 /* Matière des remblais : le même sol que le reste du terrain, mais plein (il cache ce qui est derrière). Les images sont posées par refreshTextures. */
-function landMat() { return LAND.mat || (LAND.mat = groundSoil(new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x0c0c0c, shininess: 8 }))); }
+function landMat() { return LAND.mat || (LAND.mat = hillSoil(groundSoil(new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x0c0c0c, shininess: 8 })))); }
 function landTextures() {
   const L = landMat(), g = groundMat; L.map = g.map; L.normalMap = g.normalMap; L.normalScale.copy(g.normalScale); L.color.copy(g.color); L.userData.rn = g.userData.rn; for (const k in L.userData.u) L.userData.u[k].value = g.userData.u[k].value; L.needsUpdate = true;
 }
@@ -13,12 +13,14 @@ function spans(tr, test) {
   const out = []; for (const [i0, n] of runsOf(tr, test)) { let s = 0; for (let k = 0; k < n; k++) if (tr.lip[(i0 + k) % tr.N]) { out.push([(i0 + s) % tr.N, k - s]); s = k + 1; } out.push([(i0 + s) % tr.N, n - s]); } return out.filter(q => q[1] > 1);
 }
 /* Largeur du talus au point i : 0 sur le plat et sur les ponts. */
-function talusAt(tr, i) { if (tr.sy[i] < -.5) return 34; if (tr.pipe[i] > .5 || tr.pipe[(i + 12) % tr.N] >= 1 || tr.pipe[(i - 12 + tr.N) % tr.N] >= 1) return PIPE.R + 215 - tr.half[i]; return tr.relief && (tr.surf[i] === SURF.dirt || tr.surf[i] === SURF.sand) ? tr.sy[i] / tr.talus : 0; }
+function talusAt(tr, i) { if (tr.T) return 0; if (tr.sy[i] < -.5) return 34; if (tr.pipe[i] > .5 || tr.pipe[(i + 12) % tr.N] >= 1 || tr.pipe[(i - 12 + tr.N) % tr.N] >= 1) return PIPE.R + 215 - tr.half[i]; return tr.relief && (tr.surf[i] === SURF.dirt || tr.surf[i] === SURF.sand) ? tr.sy[i] / tr.talus : 0; }
 
 function buildLand(tr) {
-  const kind = tr.def.key === 'parking' ? 'road' : tr.def.key === 'garden' ? 'pale' : 'dirt', vLen = tr.L / (2 * Math.round(tr.L / 560)), N = tr.N, dirt = i => tr.surf[i] === SURF.dirt;
-  const mat = rutMat(new THREE.MeshPhongMaterial({ specular: 0x101010, shininess: 10, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), kind, tr.L); mat.userData.ownMap = true; roadMesh = null;
-  for (const [i0, n] of spans(tr, i => dirt(i) && tr.pipe[i] < 1 && !tr.cave[i] && (tr.sy[i] < -.5 || !onStreet(tr, tr.sx[i], tr.sz[i])))) { const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => [[-tr.rd[i], .7, 0], [tr.rd[i], .7, 1]], vLen), mat), false); m.renderOrder = -3; worldGroup.add(m); roadMesh = roadMesh || m; }
+  const kind = tr.def.key === 'garden' ? 'pale' : 'dirt', vLen = tr.L / (2 * Math.round(tr.L / 560)), N = tr.N, dirt = i => tr.surf[i] === SURF.dirt;
+  roadMesh = null; LAND.roads = [];
+  for (const tar of [0, 1]) { const mine = i => (tr.tar[i] ? 1 : 0) === tar; if (!Array.from({ length: N }, (_, i) => i).some(mine)) continue; const mat = rutMat(new THREE.MeshPhongMaterial({ specular: 0x101010, shininess: 10, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), tar ? 'road' : kind, tr.L); mat.userData.ownMap = true; LAND.roads.push([mat, tar]);
+  for (const [i0, n] of spans(tr, i => dirt(i) && mine(i) && tr.pipe[i] < 1 && !tr.cave[i] && (tr.sy[i] < -.5 || !onStreet(tr, tr.sx[i], tr.sz[i])))) { const m = own(new THREE.Mesh(ribbon(tr, i0, n, i => [[-tr.rd[i], .7, 0], [tr.rd[i], .7, 1]], vLen), mat), false); m.renderOrder = -3; worldGroup.add(m); roadMesh = roadMesh || m; } }
+  if (tr.T) { buildHills(tr); buildSpans(tr); return; }
   // remblais et dunes : une coupe en trapèze, un peu bosselée
   const ends = []; for (const [a0, a] of spans(tr, i => dirt(i) && tr.sy[i] > .6)) {
     const i0 = (a0 - 1 + N) % N, n = a + 1, g = ribbon(tr, i0, n, i => { const y = tr.sy[i], o = y / tr.talus, w = tr.half[i] + 10, b = y > 20 ? (Math.sin(i * .37) + Math.sin(i * .93 + 1) * .6) * Math.min(9, y * .08) : 0; return [[-w - o - 8 - b, -y - 2, 0], [-w - o * .5 - b * .6, -y * .52 - b, 0], [-w, -1.6, 0], [w, -1.6, 0], [w + o * .5 + b * .6, -y * .52 + b, 0], [w + o + 8 + b, -y - 2, 0]]; }, 100), P = g.attributes.position, U = g.attributes.uv;
@@ -57,7 +59,7 @@ const TINTS = { quay: [0xffffff, 0xf3ead8, 0xe6d8bf, 0xfff8ea, 0xdccbb0], wood: 
 function buildSpans(tr) {
   const st = SPAN[tr.def.key], stone = st === 'beton', plate = st === 'tole', T = TINTS[st], R = seeded(880 + tr.index), N = tr.N, step = tr.L / N, g = worldGroup, m = briMats(), W = tintBatch(stone ? 190 : plate ? 150 : undefined), PT = tintBatch(60), ST = tintBatch(60), RO = ropeBatch(), tint = () => T[Math.floor(R() * T.length)];
   const joint = (x, z, y) => tr.decks.some(c => { for (let j = c.j0; j < Math.min(c.M, c.j1 + 9); j++) if (Math.hypot(c.sx[j] - x, c.sz[j] - z) < c.half + 12 && Math.abs(c.sy[Math.min(j, c.j1)] - y) < 48) return true; return false; });      // là où une planche rejoint le pont, pas de garde-corps
-  for (const [i0, n] of runsOf(tr, i => tr.surf[i] === SURF.wood)) {
+  for (const [i0, n] of spans(tr, i => tr.surf[i] === SURF.wood)) {
     const at = q => (i0 + Math.floor(q) + N) % N, P = (q, w, h) => { const i = at(q), j = (i + 1) % N, f = q - Math.floor(q), L = A => A[i] + (A[j] - A[i]) * f; return [L(tr.sx) - L(tr.tz) * w, L(tr.sy) + h, L(tr.sz) + L(tr.tx) * w]; }, hw = q => tr.half[at(q)], dir = q => Math.atan2(tr.tz[at(q)], tr.tx[at(q)]);
     // une pièce qui suit la courbe du tablier : de q0 à q1 en longueur, de w0 à w1 en largeur, de h0 à h1 en hauteur
     const bar = (B, q0, q1, w0, w1, h0, h1, hex, sd) => { if (w0 > w1) [w0, w1] = [w1, w0]; const f = (q, h) => [P(q, w0, h), P(q, w1, h)], [a0, b0] = f(q0, h0), [a1, b1] = f(q0, h1), [d0, c0] = f(q1, h0), [d1, c1] = f(q1, h1); for (const Q of [[a1, b1, c1, d1], [a0, d0, c0, b0], [c0, d0, d1, c1], [a0, b0, b1, a1], [b0, c0, c1, b1], [d0, a0, a1, d1]]) B.face(Q, hex, sd); };
@@ -79,9 +81,9 @@ function buildSpans(tr) {
     } }
     // pieds
     for (let q = 12; q < n - 3; q += stone ? 26 : 24) {
-      const y = tr.sy[at(q)], a = dir(q), w = hw(q) - (stone ? 26 : 14), L = [-1, 1].map(s => P(q, s * w, 0)), ok = L.map(p => y > 40 && freeGround(tr, p[0], p[2], 27, y)); if (y > 40) { const p = P(q, 0, 0); W.add(p[0], y - (stone ? 38 : 34), p[2], stone ? 46 : 18, stone ? 30 : 18, 2 * hw(q) + 16, a, 0, 0, stone ? T[0] : 0xc7a27a, R()); }
-      L.forEach((p, k) => { if (!ok[k]) return; const h = y - (stone ? 50 : 40); if (h < 6) return; if (stone) { const o = own(new THREE.Mesh(new THREE.CylinderGeometry(23, 25, h, 20), LAND.pile || (LAND.pile = real('beton.jpg', '#a9a49a'))), true); o.position.set(p[0], h / 2, p[2]); g.add(o); const o2 = own(new THREE.Mesh(new THREE.CylinderGeometry(24.6, 25.6, Math.min(46, h * .5), 20, 1, true), LAND.haz || (LAND.haz = hazardMat())), false); o2.position.set(p[0], Math.min(46, h * .5) / 2, p[2]); g.add(o2); } else W.add(p[0], h / 2, p[2], 19, h, 19, a + (R() - .5) * .06, 0, 0, st === 'quay' ? 0xb79d7a : 0xc9a47c, R()); });
-      if (!stone && ok[0] && ok[1] && y > 96) { const p = P(q, 0, 0), H = y - 74, l2 = Math.hypot(2 * w, H); for (const s of [-1, 1]) W.add(p[0], H / 2 + 22, p[2], 9, 12, l2, a, 0, s * Math.atan2(H, 2 * w), 0xb8946c, R()); }
+      const y = tr.sy[at(q)], a = dir(q), w = hw(q) - (stone ? 26 : 14), L = [-1, 1].map(s => P(q, s * w, 0)), G = L.map(p => soilY(tr, p[0], p[2])), lo = Math.min(...G), ok = L.map((p, k) => y - G[k] > 40 && freeGround(tr, p[0], p[2], 27, y)); if (y - lo > 40) { const p = P(q, 0, 0); W.add(p[0], y - (stone ? 38 : 34), p[2], stone ? 46 : 18, stone ? 30 : 18, 2 * hw(q) + 16, a, 0, 0, stone ? T[0] : 0xc7a27a, R()); }
+      L.forEach((p, k) => { if (!ok[k]) return; const b = G[k] - (tr.T ? 14 : 0), h = y - b - (stone ? 50 : 40); if (h < 6) return; if (stone) { const o = own(new THREE.Mesh(new THREE.CylinderGeometry(23, 25, h, 20), LAND.pile || (LAND.pile = real('beton.jpg', '#a9a49a'))), true); o.position.set(p[0], b + h / 2, p[2]); g.add(o); const o2 = own(new THREE.Mesh(new THREE.CylinderGeometry(24.6, 25.6, Math.min(46, h * .5), 20, 1, true), LAND.haz || (LAND.haz = hazardMat())), false); o2.position.set(p[0], b + Math.min(46, h * .5) / 2, p[2]); g.add(o2); } else W.add(p[0], b + h / 2, p[2], 19, h, 19, a + (R() - .5) * .06, 0, 0, st === 'quay' ? 0xb79d7a : 0xc9a47c, R()); });
+      if (!stone && ok[0] && ok[1] && y - lo > 96) { const p = P(q, 0, 0), H = Math.min(y - lo - 74, 420), l2 = Math.hypot(2 * w, H); for (const s of [-1, 1]) W.add(p[0], y - 52 - H / 2, p[2], 9, 12, l2, a, 0, s * Math.atan2(H, 2 * w), 0xb8946c, R()); }
     }
     if (st === 'hang') hangCables(tr, P, hw, n, edge, W, RO, R, dir);
     if (stone) for (let q = 10; q < n - 12; q += 26) bar(PT, q, q + 11, -5, 5, .5, 1, 0xdedbd0, 0);

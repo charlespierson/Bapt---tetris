@@ -44,8 +44,8 @@ function jetModel(j) {
 }
 /* La mer : une nappe dont le bord avance et recule, plus foncée au large, et un ruban d'écume. */
 const SEAX = [-26000, -9000, -3000, -900], SEAZ = [[0, .9, .2], [34, 1.6, .42], [90, 2.8, .6], [180, 5, .74], [300, 8, .85], [480, 11, .93], [900, 13, .97], [2400, 14, 1], [7000, 14, 1], [30000, 14, 1]];
-for (let x = -300; x <= WW + 300; x += 100) SEAX.push(x); SEAX.push(WW + 900, WW + 3000, WW + 9000, WW + 26000);
 function buildSea(tr) {
+  SEAX.length = 4; for (let x = -300; x <= WW + 300; x += 100) SEAX.push(x); SEAX.push(WW + 900, WW + 3000, WW + 9000, WW + 26000);
   const n = SEAX.length, m = SEAZ.length, pos = new Float32Array(n * m * 3), uv = new Float32Array(n * m * 2), col = new Float32Array(n * m * 4), nor = new Float32Array(n * m * 3), idx = [], c0 = new THREE.Color(0x86b0a0), c1 = new THREE.Color(0x2f7f8c), c2 = new THREE.Color(0x1b5674);
   for (let b = 0; b < m; b++) for (let a = 0; a < n; a++) { const i = b * n + a, f = Math.min(1, SEAZ[b][0] / 900); _c.copy(c0).lerp(c1, Math.min(1, f * 2.6)).lerp(c2, Math.max(0, f * 1.4 - .4)); col.set([_c.r, _c.g, _c.b, SEAZ[b][2]], i * 4); nor[i * 3 + 1] = 1; if (a < n - 1 && b < m - 1) idx.push(i, i + n, i + 1, i + 1, i + n, i + n + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);

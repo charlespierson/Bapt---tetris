@@ -170,17 +170,24 @@ function itemIcon(c, it, s) {
 function outlined(c, txt, x, y, size, col) { c.font = `800 ${Math.round(size)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = size * .11; c.lineJoin = 'round'; c.strokeStyle = 'rgba(15,18,30,.8)'; c.strokeText(txt, x, y); c.fillStyle = col; c.fillText(txt, x, y); }
 /* Petit plan du circuit vu de dessus (sert aussi d'aperçu des décors dans le menu). */
 function paintMini(x, tr, flat) {
-  const th = tr.def.theme, line = (sx, sz, n, closed) => { x.beginPath(); x.moveTo(sx[0], sz[0]); for (let i = 1; i < n; i++) x.lineTo(sx[i], sz[i]); if (closed) x.closePath(); x.stroke(); };
+  const WW = tr.W, WH = tr.H, th = tr.def.theme, line = (sx, sz, n, closed) => { x.beginPath(); x.moveTo(sx[0], sz[0]); for (let i = 1; i < n; i++) x.lineTo(sx[i], sz[i]); if (closed) x.closePath(); x.stroke(); };
   x.lineJoin = 'round'; x.lineCap = 'butt';
-  if (flat) { x.fillStyle = 'rgba(15,18,30,.55)'; { const B = miniBox(tr); rr(x, B.x, B.z, B.w, B.h, .033 * B.w); x.fill(); if (tr.arena) { const Y = tr.LY; x.fillStyle = 'rgba(255,255,255,.18)'; x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 60; if (Y.round) rr(x, Y.cx - Y.rx, Y.cz - Y.rz, 2 * Y.rx, 2 * Y.rz, Y.round); else { x.beginPath(); x.ellipse(Y.cx, Y.cz, Y.rx, Y.rz, 0, 0, TAU); } x.fill(); x.stroke(); x.fillStyle = '#ffb21f'; for (const b of tr.bumpers) { x.beginPath(); x.arc(b.x, b.z, Math.max(46, b.r), 0, TAU); x.fill(); } return; } } x.strokeStyle = '#ffb21f'; x.lineWidth = 120; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 180; line(tr.sx, tr.sz, tr.N, true); return; }
+  if (flat) { x.fillStyle = 'rgba(15,18,30,.55)'; { const B = miniBox(tr); rr(x, B.x, B.z, B.w, B.h, .033 * B.w); x.fill(); if (tr.arena) { const Y = tr.LY; x.fillStyle = 'rgba(255,255,255,.18)'; x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 60; if (Y.round) rr(x, Y.cx - Y.rx, Y.cz - Y.rz, 2 * Y.rx, 2 * Y.rz, Y.round); else { x.beginPath(); x.ellipse(Y.cx, Y.cz, Y.rx, Y.rz, 0, 0, TAU); } x.fill(); x.stroke(); x.fillStyle = '#ffb21f'; for (const b of tr.bumpers) { x.beginPath(); x.arc(b.x, b.z, Math.max(46, b.r), 0, TAU); x.fill(); } return; } } x.strokeStyle = '#ffb21f'; x.lineWidth = 120; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); paintLap(x, tr, 180 * miniBox(tr).w / 9000); return; }
   x.fillStyle = th.ground; x.fillRect(0, 0, WW, WH); const gi = IMG.ground[tr.index]; if (gi) { const q = WW / 5; for (let a = 0; a < 5; a++) for (let b = 0; b * q < WH; b++) x.drawImage(gi, a * q, b * q, q, q); }
-  x.strokeStyle = '#ffb21f'; x.lineWidth = 240; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); if (tr.street) { const S = tr.street, xc = (S.x0 + S.x1) / 2; x.fillStyle = '#b3b0a7'; x.fillRect(S.x0, 0, S.x1 - S.x0, WH); x.fillStyle = '#54575e'; x.fillRect(S.x0 + S.walk, 0, S.x1 - S.x0 - 2 * S.walk, WH); x.fillStyle = '#f4f3ec'; for (let z = 60; z < WH; z += 420) x.fillRect(xc - 22, z, 44, 210); }
+  x.strokeStyle = '#ffb21f'; x.lineWidth = 240; for (const cu of tr.cuts) line(cu.sx, cu.sz, cu.M, false); if (tr.street) { const S = tr.street, xc = (S.x0 + S.x1) / 2; x.fillStyle = '#b3b0a7'; const z0 = S.from || 0, z1 = S.end || WH; x.fillRect(S.x0, z0, S.x1 - S.x0, z1 - z0); x.fillStyle = '#54575e'; x.fillRect(S.x0 + S.walk, z0, S.x1 - S.x0 - 2 * S.walk, z1 - z0); x.fillStyle = '#f4f3ec'; for (let z = z0 + 60; z < z1 - 200; z += 420) x.fillRect(xc - 22, z, 44, 210); }
   x.strokeStyle = th.kerbDark; x.lineWidth = 440; line(tr.sx, tr.sz, tr.N, true); x.strokeStyle = th.road; x.lineWidth = 370; line(tr.sx, tr.sz, tr.N, true);
   x.fillStyle = '#fff'; x.fillRect(tr.sx[0] - 26, tr.sz[0] - 185, 52, 370);
 }
-function miniBox(tr) { if (!tr.arena) return { x: 0, z: 0, w: WW, h: WH }; const Y = tr.LY, w = Math.max(2 * Y.rx + 300, (2 * Y.rz + 260) * WW / WH), h = w * WH / WW; return { x: Y.cx - w / 2, z: Y.cz - h / 2, w, h }; }
+/* Le tour de piste : les tunnels en gris, le reste en blanc ; là où la piste passe sur elle-même, celle du dessus se détache. */
+function paintLap(x, tr, w) {
+  const run = (i0, n, css, l) => { x.beginPath(); x.moveTo(tr.sx[i0], tr.sz[i0]); for (let k = 1; k <= n; k++) { const i = (i0 + k) % tr.N; x.lineTo(tr.sx[i], tr.sz[i]); } x.strokeStyle = css; x.lineWidth = l; x.stroke(); }, L = []; for (let i = 0; i < tr.N; i += 12) { let y = 0; for (let k = 0; k <= 12; k++) y += tr.sy[(i + k) % tr.N] / 13; L.push([y, i, tr.pipe[(i + 6) % tr.N] > .9]); }
+  L.sort((a, b) => a[0] - b[0]); x.lineCap = 'round'; for (let k = 0; k < L.length; k++) { const [y, i, tun] = L[k]; if (tr.T) run(i, 12, 'rgba(15,18,30,.5)', w * 1.5); run(i, 13, tun ? '#8f97a8' : '#f4f5f8', w); }
+}
+function miniBox(tr) { const WW = tr.W, WH = tr.H; if (!tr.arena) return tr.T ? { x: 120, z: 120, w: WW - 240, h: WH - 240 } : { x: 0, z: 0, w: WW, h: WH }; const Y = tr.LY, w = Math.max(2 * Y.rx + 300, (2 * Y.rz + 260) * WW / WH), h = w * WH / WW; return { x: Y.cx - w / 2, z: Y.cz - h / 2, w, h }; }
+/* Taille de la mini-carte : jamais plus haute que le quart de l'écran. */
+function miniSize(V, pw) { const B = miniBox(track), beside = V.w > 560, r = B.h / B.w, w = Math.min(beside ? clamp(V.w * .19, 84, 168) : pw, clamp(V.h * .26, 74, 130) / r); return [w, w * r]; }
 function drawMini(c, V, P) {
-  const beside = V.w > 560, w = beside ? clamp(V.w * .19, 84, 168) : P.w, h = w * WH / WW, x0 = beside ? P.x - 8 - w : P.x, y0 = beside ? P.y : P.y + P.h + 7, B = miniBox(track), k = w / B.w, key = Math.round(w * dpr);
+  const beside = V.w > 560, B = miniBox(track), [w, h] = miniSize(V, P.w), x0 = beside ? P.x - 8 - w : P.x + P.w - w, y0 = beside ? P.y : P.y + P.h + 7, k = w / B.w, key = Math.round(w * dpr);
   let m = miniCache[key]; if (!m) { m = miniCache[key] = document.createElement('canvas'); m.width = key; m.height = Math.round(h * dpr); const x = m.getContext('2d'); x.scale(key / B.w, key / B.w); x.translate(-B.x, -B.z); paintMini(x, track, true); }
   c.drawImage(m, x0, y0, w, h);
   for (const g of wrenches) { const x = x0 + (g.x - B.x) * k, y = y0 + (g.z - B.z) * k; c.fillStyle = '#0b3d22'; c.fillRect(x - 4.5, y - 4.5, 9, 9); c.fillStyle = '#3df08c'; c.fillRect(x - 3.5, y - 3.5, 7, 7); c.fillStyle = '#e0242f'; c.fillRect(x - 1, y - 3.5, 2, 7); }      // les cadeaux de réparation
@@ -238,7 +245,7 @@ function drawRank(c, V, car, u) {
     const yy = y + top + rh * (i + .5) + 1 * u, q = 5 * u, xx = x + 14 * u, s = i ? 1 : -1; c.globalAlpha = g ? 1 : .35; c.fillStyle = i ? '#ff9c7a' : '#8fe3a8'; c.beginPath(); c.moveTo(xx - q, yy - s * q * .8); c.lineTo(xx + q, yy - s * q * .8); c.lineTo(xx, yy + s * q); c.closePath(); c.fill();
     if (g) { c.fillStyle = g.col; c.beginPath(); c.arc(xx + 17 * u, yy, 5 * u, 0, TAU); c.fill(); c.lineWidth = 1.4; c.strokeStyle = '#fff'; c.stroke(); } c.fillStyle = '#fff'; c.font = `800 ${Math.round(fs)}px ${FONT}`; c.textAlign = 'right'; c.fillText(g ? g.txt : '–', x + w - 11 * u, yy + 1); c.globalAlpha = 1;
   });
-  V.top = y + h + (V.w > 560 ? 0 : 7 + w * WH / WW); return { x, y, w, h };
+  V.top = y + h + (V.w > 560 ? 0 : 7 + miniSize(V, w)[1]); return { x, y, w, h };
 }
 /* Traits de vitesse sur les bords de l'écran : ils laissent toujours la voiture et la route bien visibles. */
 function drawSpeed(c, V, car) {

@@ -52,3 +52,7 @@ Repérage du visage, relief et découpage de la silhouette : modèles MediaPipe 
 - Glace, gradins du haut et leurs reflets (`t7/`), fête foraine de nuit, plancher d'acier, auvent rayé et leurs reflets (`t8/`) : images générées par IA pour ce jeu (Higgsfield), puis redressées, raccordées et réduites.
 - `js/gens/tampon.js` : autotamponneuse imaginaire, image puis modèle 3D générés par IA pour ce jeu (Higgsfield), allégé et repeint avec `scripts/casse/casse.mjs`. Aucune marque ni modèle réel.
 - Balustrades, vitres, sièges, charpentes, écran géant, piliers et enseignes : dessinés par `js/salles.js`.
+
+# Nouveaux tracés : rues, falaises, haies et conteneurs
+
+- Façades de brique, de crépi et de verre, vitrines, étages, haie taillée et conteneurs (`mat/facade-*`, `mat/vitrines.jpg`, `mat/etage*`, `mat/haie*`, `mat/conteneur*`) : images générées par IA pour ce jeu (Higgsfield), puis redressées, raccordées et réduites ; les reliefs (`_n.jpg`) en sont calculés. Aucune marque, aucune enseigne ni lieu réel.
