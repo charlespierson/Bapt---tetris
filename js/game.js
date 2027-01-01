@@ -5,7 +5,7 @@ let LAPS = 3, humanKey = null, lastBeep = 0, giftT = [], onRaceEnd = null;
 let missiles = [], mines = [], oils = [], boxes = [], wrenches = [], props = [], booms = [];
 /* Commandes d'un joueur : kl/kr/kb = clavier, tl/tr/tb = boutons tactiles, fire = objet, boost = boost,
    sm/sa = joystick en direction absolue (vue de dessus), rel/sx = joystick en volant (vue poursuite). */
-const input = [0, 1].map(() => ({ kl: false, kr: false, kb: false, tl: false, tr: false, tb: false, fire: false, boost: false, sa: 0, sm: 0, rel: false, sx: 0, assist: true }));
+const input = [0, 1].map(() => ({ kl: false, kr: false, kb: false, tl: false, tr: false, tb: false, fire: false, boost: false, sa: 0, sm: 0, rel: false, sx: 0, px: 0, assist: true }));
 const carVis = [];
 /* Niveau des ordinateurs. pow : puissance ; lo, hi : élastique (ils ralentissent un peu quand on est loin derrière, accélèrent quand on est loin devant) ; gauge : vitesse de recharge du boost ;
    err : temps moyen entre deux fautes ; save : envie de garder son boost pour un raccourci ; aim : promptitude à se servir des objets ; hurt : dégâts reçus. */
@@ -229,7 +229,7 @@ function stepGifts(dt) {
   }
 }
 /* Une voiture mise en miettes compte pour celle qui l'a touchée en dernier. */
-function creditKo(c, lost) { c.kos++; if (!(lost && powMoment(c, lost))) say(c, 'ko'); if (MODE === 'arena' && c.pl && !c.net) { c.score += 200; c.gauge = Math.min(1, c.gauge + .35); } }
+function creditKo(c, lost) { c.kos++; if (!(lost && powMoment(c, lost))) say(c, 'ko'); criWin(c, lost); if (MODE === 'arena' && c.pl && !c.net) { c.score += 200; c.gauge = Math.min(1, c.gauge + .35); } }
 function toss(c, nx, nz, push, up) {
   if (c.parked) return;
   c.tossT = simTime; c.flipA = null; c.flip = 0;
@@ -663,7 +663,7 @@ function stepCar(c, dt, go) {
       c.steerH = steer;
     } else {
       let active;
-      if (i.rel) { c.steerH += (i.sx - c.steerH) * Math.min(1, dt * 14); active = Math.abs(i.sx) > .12; }   // volant : braquage proportionnel au déplacement du pouce
+      if (i.rel || i.px) { const sx = i.rel ? i.sx : i.px; c.steerH += (sx - c.steerH) * Math.min(1, dt * 14); active = Math.abs(sx) > .12; }   // volant : braquage proportionnel au déplacement du pouce
       else {
         // flèches, zones tactiles et clavier : le braquage monte progressivement (petites touches = petites corrections) et revient vite au centre
         const raw = ((i.kr || i.tr) ? 1 : 0) - ((i.kl || i.tl) ? 1 : 0), up = raw !== 0 && raw * c.steerH >= 0;

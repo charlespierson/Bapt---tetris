@@ -41,7 +41,7 @@ function powMoment(by, c) {
   const V = views.find(v => v.p >= 0 && cars[v.ci] === by); if (!V || !by.pl || by.out) return false;
   const now = performance.now() / 1000; POW.combo = POW.lastBy === by.id && now - POW.at < 11 ? POW.combo + 1 : 1; POW.lastBy = by.id; POW.at = now;
   const top = PSET[V.p] && PSET[V.p].cam === 'top', far = Math.hypot(by.x - c.x, by.z - c.z) > 2300, roof = track.relief && overhead(track, c.x, c.z, c.gy), cine = !NET.on && !POW.on && gstate === 'race' && by.dead <= 0 && !by.loop && !by.carry && !far && !roof && !top && now - POW.end > 3;
-  if (V.pow) powDrop(V); const n = Math.min(3 + POW.combo - 1, 5), asp = V.w / V.h, K = V.pow = Object.assign(powWord(n, asp < 1.2), { t: 0, T: cine ? POW_T : 1.5, cine, x: c.x, z: c.z, gy: c.gy, i: c.prog, n: POW.combo, who: carName(c), col: c.color.css, V });
+  if (V.pow) powDrop(V); const n = Math.min(3 + POW.combo - 1, 5), asp = V.w / V.h, K = V.pow = Object.assign(powWord(n, asp < 1.2), { t: 0, T: cine ? POW_T : 1.5, cine, x: c.x, z: c.z, gy: c.gy, i: c.prog, n: POW.combo, by, who: carName(c), col: c.color.css, V });
   if (cine) {
     POW.on = K; const cam = V.cam.position, a = Math.atan2(cam.z - c.z, cam.x - c.x); K.want = asp < 1.2 ? 330 : 300; let best = -1; K.a0 = a; K.dir = 1;
     for (const s of [1, -1]) { K.dir = s; let m = 1e9; for (let t = .1; t < POW_T; t += .4) m = Math.min(m, powRoom(K, powAngle(K, t), K.want)); if (m > best) { best = m; K.pick = s; } } K.dir = K.pick; K.r = Math.min(K.want, Math.hypot(cam.x - c.x, cam.z - c.z)); K.from = { p: V.cam.position.clone(), q: V.cam.quaternion.clone(), f: V.cam.fov };
@@ -73,7 +73,7 @@ function powCamera(V, dt) {
     if (t < b) { K.from.p.lerp(_pp, 0); cam.position.copy(K.from.p).lerp(_pp, k); cam.quaternion.copy(K.from.q).slerp(_pq, k); cam.fov = K.from.f + (fov - K.from.f) * k; }
     else { cam.position.lerp(_pp, k); cam.quaternion.slerp(_pq, k); cam.fov += (fov - cam.fov) * k; }
     if (V.flip && t >= .2 && t < b) cam.rotateZ(Math.PI); cam.updateProjectionMatrix(); if (K.shk > 0) { K.shk -= dt; const s = K.shk * 26; cam.position.x += rnd(s); cam.position.y += rnd(s); cam.position.z += rnd(s); }
-    if (k > .5) { V.fx = K.x; V.fz = K.z; V.fy = K.gy; V.sb = 520; V.focus = [90, K.r + 330, .7, .8]; V.lens = 1.25; V.blur = 0; } if (t < .3 || t > b) V.cut = true;
+    if (k > .5) { V.fx = K.x; V.fz = K.z; V.fy = K.gy; V.sb = 520; V.focus = [K.face ? 34 : 90, K.r + 330, .7, .8]; V.lens = 1.25; V.blur = 0; } if (t < .3 || t > b) V.cut = true;
   }
   powLetters(V, K, dt);
 }

@@ -1,6 +1,7 @@
 package com.minibolides.app;
 
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.Window;
 import android.view.WindowManager;
 import androidx.activity.EdgeToEdge;
@@ -16,6 +17,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // Mises à jour du jeu : si une version plus récente que celle de l'APK a été téléchargée, c'est elle qui démarre.
         registerPlugin(MajPlugin.class);
+        registerPlugin(TouchesPlugin.class);
         String jeu = MajPlugin.choisir(this);
         if (jeu != null) {
             bridgeBuilder.setServerPath(new ServerPath(ServerPath.PathType.BASE_PATH, jeu));
@@ -28,6 +30,12 @@ public class MainActivity extends BridgeActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         enterImmersiveMode();
+    }
+
+    // Les boutons choisis par le joueur (volume, gâchettes…) passent au jeu avant le téléphone.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return TouchesPlugin.passer(event) || super.dispatchKeyEvent(event);
     }
 
     @Override

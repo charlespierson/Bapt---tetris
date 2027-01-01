@@ -316,7 +316,8 @@ function settingsRows(p) {
       <div class="field"><div class="label">${T('assist')}</div>${seg('assist', [['on', T('aOn'), T('aOnSub')], ['off', T('aOff')]])}</div>
       <div class="field"><div class="label">${T('side')}</div>${seg('side', [['left', T('left')], ['right', T('right')]])}</div>
       <div class="field"><div class="label">${T('size')}</div><div class="seg"><button type="button" data-p="${p}" data-act="size-">−</button><span class="val">${Math.round(s.size * 100)} %</span><button type="button" data-p="${p}" data-act="size+">+</button></div></div>
-      <div class="field"><div class="label">${T('cam')}</div>${seg('cam', [['near', T('near')], ['far', T('far')], ['top', T('top')]])}</div>`;
+      <div class="field"><div class="label">${T('cam')}</div>${seg('cam', [['near', T('near')], ['far', T('far')], ['top', T('top')]])}</div>
+      <div class="field"><div class="label">${T('tcL')}</div><button type="button" class="ghost" data-touches="${p}">${tcSum(p) ? esc(tcSum(p)) : T('tcGo')}</button></div>`;
 }
 function setupCard(p) {
   const small = humans === 2 && CH / 2 < 250;
@@ -450,11 +451,11 @@ let lastTs = 0, simAcc = 0;
 function frame(ts) {
   const raw = (ts - lastTs) / 1000 || 0, dt = Math.min(.066, raw); lastTs = ts; const slow = paused ? 1 : timeScale(dt); simAcc += dt * slow * SPD; const sdt = dt * SPD * slow, most = Math.ceil(8 * SPD);
   if (WAIT.on && !waitFrame()) { netFrame(dt); simAcc = 0; requestAnimationFrame(frame); return; }
-  if (paused) {                                  // image figée ; on ne la redessine que si l'écran a tourné
+  if (paused) { padFrame();                     // image figée ; on ne la redessine que si l'écran a tourné
     simAcc = 0; const s = CW + 'x' + CH + 'x' + dpr; if (paused !== s) { if (paused !== true) { hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH); for (const V of views) { const car = viewCar(V); if (!car) continue; placeCamera(V, car, PSET[V.p].cam, 1e-4, false); renderView(V, CH, false); drawViewHud(V); } } paused = s; } requestAnimationFrame(frame); return;
   }
   if (garageOpen && webglOk) { netFrame(dt); hctx.setTransform(dpr, 0, 0, dpr, 0, 0); hctx.clearRect(0, 0, CW, CH); engineSound([], false); stageFrame(dt); simAcc = 0; requestAnimationFrame(frame); return; }
-  netFrame(dt); if (NET.dirty) { NET.dirty = false; if (cardKind === 'lobby' || cardKind === 'wait') renderCards(cardKind); }
+  keyFrame(); netFrame(dt); if (NET.dirty) { NET.dirty = false; if (cardKind === 'lobby' || cardKind === 'wait') renderCards(cardKind); }
   if (gstate === 'countdown' && !NET.on && countT > 2.9 && !gridReady()) countT = 3; if (WARM.q.length && gstate !== 'race' && !WAIT.on) warmStep(5);
   let n = 0; while (simAcc >= STEP && n < most) { update(STEP); simAcc -= STEP; n++; } if (n === most) simAcc = 0;
   // au ralenti, la simulation avance par à-coups : on dessine chaque voiture là où elle est entre deux pas
