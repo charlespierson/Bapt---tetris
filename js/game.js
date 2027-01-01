@@ -173,6 +173,7 @@ function showHit(c, px, pz, force) {
 }
 /* Retourne true si le coup a porté (false : bouclier, invulnérabilité...). */
 function damageCar(c, amt, px, pz, by) {
+  if (c.parked) return false;                     // la voiture de l'accueil : rien ne la touche, sinon elle resterait figée en l'air
   if (by && by !== c) { c.lastBy = by; c.lastByT = simTime; }
   if (c.net || c.dead > 0 || c.inv > 0 || c.loop) return false;   // une voiture distante ne subit de dégâts que sur l'appareil de son joueur
   if (c.uA === 0) { if (amt >= 2) showHit(c, px, pz, Math.min(.35, amt / 30)); return false; }      // incassable : des étincelles, et c'est tout
@@ -187,7 +188,7 @@ function damageCar(c, amt, px, pz, by) {
 }
 /* Usure : les petits coups répétés (gravier, atterrissages, frottements) abîment aussi, sans éclat ni choc à l'écran. */
 function wearCar(c, amt, zone) {
-  if (c.uA === 0 || c.net || c.dead > 0 || c.inv > 0 || c.shield > 0 || c.loop || gstate !== 'race' || c.finished) return; if (!c.pl) amt *= lvl().hurt;
+  if (c.parked || c.uA === 0 || c.net || c.dead > 0 || c.inv > 0 || c.shield > 0 || c.loop || gstate !== 'race' || c.finished) return; if (!c.pl) amt *= lvl().hurt;
   amt *= c.uA; c.hp = Math.max(9, c.hp - amt); if (zone !== undefined) c.zone[zone] = Math.min(1, c.zone[zone] + amt * .02); checkWing(c); const st = c.hp < 24 ? 3 : c.hp < 48 ? 2 : c.hp < 72 ? 1 : 0; while (c.stage < st && c.dead <= 0) { c.stage++; applyStage(c, c.stage); }
 }
 function wreck(c) {
@@ -230,6 +231,7 @@ function stepGifts(dt) {
 /* Une voiture mise en miettes compte pour celle qui l'a touchée en dernier. */
 function creditKo(c, lost) { c.kos++; if (!(lost && powMoment(c, lost))) say(c, 'ko'); if (MODE === 'arena' && c.pl && !c.net) { c.score += 200; c.gauge = Math.min(1, c.gauge + .35); } }
 function toss(c, nx, nz, push, up) {
+  if (c.parked) return;
   c.tossT = simTime; c.flipA = null; c.flip = 0;
   c.vx += nx * push; c.vz += nz * push; c.vy = Math.max(c.vy, up); c.y = Math.max(c.y, 2); c.air = true;
   c.spin += rnd(10); c.tumbleRate = (Math.random() < .5 ? -1 : 1) * (7 + Math.random() * 5);
@@ -899,7 +901,7 @@ function update(dt) {
   const hs = cars.filter(c => c.pl && !c.finished);
   humanKey = hs.length ? hs.reduce((s, c) => s + carKey(c), 0) / hs.length : null;
   stepLife(dt); stepDog(dt);
-  for (const c of cars) if (c.parked) { c.vx = c.vz = 0; } else if (c.net) { if (!c.out) stepRemote(c, dt); else if (c.carry) stepCarry(c, dt); } else { onCut = c.cut ? c.cut.k : -1; runCar(c, dt, go); onCut = -1; }
+  for (const c of cars) if (c.parked) { c.vx = c.vz = c.vy = 0; c.y = c.gy; c.air = false; c.tumble = c.flip = 0; } else if (c.net) { if (!c.out) stepRemote(c, dt); else if (c.carry) stepCarry(c, dt); } else { onCut = c.cut ? c.cut.k : -1; runCar(c, dt, go); onCut = -1; }
   if (sudden() && !suddenSaid) { suddenSaid = true; tell('sudden'); sfx.wrong(); }
   if (gstate === 'race') { for (const c of cars) if (!c.net) closePass(c); stepCoins(dt); if (MODE === 'elim') stepElim(dt); if (MODE === 'time') ghostTick(dt); } if (news && (news.t -= dt / SPD) <= 0) news = null;
   stepAutos(dt); carCollisions(); stepProps(dt); stepMissiles(dt); stepItems(dt, go);
