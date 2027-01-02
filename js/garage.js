@@ -101,7 +101,7 @@ const lng = a => a[lang === 'en' ? 1 : 0];
 /* L'effet d'une pièce en quelques mots, par rapport à la pièce de série. Pour la vitesse, en km/h du compteur : KMH est la vitesse de croisière de la voiture de série, en « Normale ». */
 const KMH = 179;
 function effectOf(k, i) {
-  const f = KITS[k].items[i][3]; if (f && f.full) return T('g_full'); if (!f) return KITS[k].items.some(q => q[3]) ? T('g_stock') : T('g_style'); const N = { p: 'g_p', h: 'g_h', l: 'g_l', a: 'g_a', b: 'g_b', w: 'g_w', s: 'g_s' }, pc = (v, s) => (v > 0 ? '+' : '−') + Math.round(Math.abs(v) * 1000) / 10 + ' %', o = [];
+  const f = KITS[k].items[i][3]; if (f && f.full) return T('g_full'); if (!f) return KITS[k].items.some(q => q[3]) ? T('g_stock') : T('g_style'); const N = { p: 'g_p', h: 'g_h', l: 'g_l', a: 'g_a', b: 'g_b', w: 'g_w', s: 'g_s' }, pc = (v, s) => (v > 0 ? '+' : '−') + Math.round(Math.abs(v) * 1000) / 10 + (lang === 'en' ? '%' : ' %'), o = [];
   if (f.h && f.h === f.l) o.push(T('g_grip') + ' ' + pc(f.h - 1)); else for (const q of ['h', 'l']) if (f[q] && f[q] !== 1) o.push(T(N[q]) + ' ' + pc(f[q] - 1)); if (f.p) { const v = Math.round(KMH * (f.p - 1)); if (v) o.unshift((v > 0 ? '+' : '−') + Math.abs(v) + ' km/h'); } if (f.a) o.push(T('g_a') + ' ' + pc(f.a - 1)); if (f.b) o.push(T('g_b') + ' ' + pc(f.b - 1)); if (f.w) o.push(T('g_w') + ' ' + pc(f.w)); if (f.s) o.push(T('g_s') + ' ' + pc(f.s)); return o.join(' · ').replace(/(\d)\.(\d)/g, lang === 'fr' ? '$1,$2' : '$1.$2');
 }
 function pickPart(i, quiet) {

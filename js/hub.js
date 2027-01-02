@@ -33,6 +33,7 @@ const TXT = {
     help2: 'In the air, steer to do a barrel roll, or press the down arrow for a backflip: tricks give points and energy. The jammer, the dead battery and the giant hand target the car just ahead; the shield protects you from them.' },
 };
 const Tn = (k, o) => T(k).replace(/\{(\w)\}/g, (m, q) => o[q] === undefined ? m : o[q]);
+const colon = () => lang === 'en' ? ': ' : ' : ';      // l'anglais ne met pas d'espace avant les deux-points
 const secs = v => String(v).replace('.', T('sec'));
 
 /* ---------- choix du mode ---------- */
@@ -66,8 +67,8 @@ function dayText(D) { return Tn('g_' + D.kind, { n: secs(D.n || D.lives), l: T('
 function modeInfo() {
   let h = uiMode === 'day' ? '' : T('d_' + uiMode); if (uiMode === 'arena' && THEMES[arenaPick].info) h += ' <b>' + THEMES[arenaPick].info[lang] + '</b>';
   if (uiMode === 'cup') h += '<b>' + (cupLive() && cup.r ? Tn('cupNext', { a: cup.r + 1, b: TRACK_ORDER.length, t: THEMES[TRACK_ORDER[cup.r]].name[lang] }) + ' · ' + Tn('cupPts', { p: cup.pts[0], r: ord(cupRank().indexOf(0) + 1) }) + `</b> <button type="button" class="link in" id="cup-reset">${T('cupReset')}</button>` : Tn('cupNew', { t: THEMES[TRACK_ORDER[0]].name[lang] }) + '</b>');
-  if (uiMode === 'time') { const b = bestOf(trackPick, speedSet), M = medalTimes(trackPick), f = t => fmt(t, SPEEDS[speedSet]); h += '<b>' + (b ? T('record') + ' : ' + f(b.t) + (medalOf(trackPick, b.t) ? ' · ' + T('medal' + medalOf(trackPick, b.t)) : '') : T('noRecord')) + '</b> ' + Tn('medals', { a: f(M[2]), b: f(M[1]), c: f(M[0]) }); }
-  if (uiMode === 'day') { const n = dayStreak(); h = `<b>${T('dayGoal')} : ${dayText(dailyOf(dayKey()))}.</b> ` + (dayDone() ? T('dayDone') : Tn('dayPrize', { n: 120 + 20 * Math.min(5, n) })) + (n > 1 ? ' ' + Tn('dayStreak', { n }) + '.' : ''); }
+  if (uiMode === 'time') { const b = bestOf(trackPick, speedSet), M = medalTimes(trackPick), f = t => fmt(t, SPEEDS[speedSet]); h += '<b>' + (b ? T('record') + colon() + f(b.t) + (medalOf(trackPick, b.t) ? ' · ' + T('medal' + medalOf(trackPick, b.t)) : '') : T('noRecord')) + '</b> ' + Tn('medals', { a: f(M[2]), b: f(M[1]), c: f(M[0]) }); }
+  if (uiMode === 'day') { const n = dayStreak(); h = `<b>${T('dayGoal')}${colon()}${dayText(dailyOf(dayKey()))}.</b> ` + (dayDone() ? T('dayDone') : Tn('dayPrize', { n: 120 + 20 * Math.min(5, n) })) + (n > 1 ? ' ' + Tn('dayStreak', { n }) + '.' : ''); }
   if (uiMode === 'day' || uiMode === 'cup') { const k = wxPlan(uiMode, wxSet); if (!THEMES[menuTrack()].salle) h += ' ' + wxTag(k) + wxTip(k); }
   return h;
 }
@@ -104,9 +105,9 @@ function resultCard(p) {
   const li = (c, a, b, d) => `<li${c === me ? ' class="me"' : ''}><span class="pos">${a}</span>${carChip(c)}<span class="who">${b}</span><span class="time">${d}</span></li>`;
   let title = pos === 1 ? T('win') : ord(pos), rows, go = T('again');
   if (K.mode === 'time') { rows = me.laps.map((t, i) => `<li${t === best ? ' class="me"' : ''}><span class="pos">${i + 1}</span><span class="who">${Tn('lapN', { n: i + 1 })}</span><span class="time">${fmt(t)}</span></li>`).join(''); const n = medalOf(trackIdx, best); title = (GHOST.isNew ? T('newRecord') : T('bestLap')) + ' ' + fmt(best) + (n ? ` <span class="med m${n}">${T('medal' + n)}</span>` : ''); }
-  else if (K.cup) { const C = K.cup; title = C.end ? (C.order[0] === 0 ? T('champion') : T('cupEnd') + ' : ' + ord(C.order.indexOf(0) + 1)) : `${pos === 1 ? T('win') : ord(pos)} <small>${C.r + 1}/${TRACK_ORDER.length}</small>`; rows = C.order.map((k, i) => li(cars[k], ord(i + 1), esc(carName(cars[k])), `<em>+${C.got[k]}</em> ${C.pts[k]} ${T('pts')}`)).join(''); go = C.end ? T('newCup') : T('nextRace'); }
+  else if (K.cup) { const C = K.cup; title = C.end ? (C.order[0] === 0 ? T('champion') : T('cupEnd') + colon() + ord(C.order.indexOf(0) + 1)) : `${pos === 1 ? T('win') : ord(pos)} <small>${C.r + 1}/${TRACK_ORDER.length}</small>`; rows = C.order.map((k, i) => li(cars[k], ord(i + 1), esc(carName(cars[k])), `<em>+${C.got[k]}</em> ${C.pts[k]} ${T('pts')}`)).join(''); go = C.end ? T('newCup') : T('nextRace'); }
   else { if (pos === 1 && K.mode !== 'race') title = T('lastOne'); rows = lastSorted.map((c, i) => li(c, ord(i + 1), esc(carName(c)), K.mode === 'arena' ? c.kos + ' ' + T('gn_kos') : K.mode === 'elim' ? (i ? c.out ? Tn('outLap', { n: 4 - i }) : DOTS : T('winner')) : c.finished ? fmt(c.time) : DOTS)).join(''); }
-  if (K.day) title = K.day.won ? T('dayOk') : T('dayKo'); const goal = K.day && DAY ? `<div class="wait left">${T('dayGoal')} : ${dayText(DAY)}.${DAY.kind === 'tricks' ? ` ${me.score} ${T('points')}.` : DAY.kind === 'coins' ? ` ${me.coins}/${DAY.n}.` : ''}</div>` : '';
+  if (K.day) title = K.day.won ? T('dayOk') : T('dayKo'); const goal = K.day && DAY ? `<div class="wait left">${T('dayGoal')}${colon()}${dayText(DAY)}.${DAY.kind === 'tricks' ? ` ${me.score} ${T('points')}.` : DAY.kind === 'coins' ? ` ${me.coins}/${DAY.n}.` : ''}</div>` : '';
   const btns = NET.on ? (NET.host ? `<button type="button" class="go" data-act="again">${T('again')}</button>` : `<div class="wait grow">${T('onWaitHost')}</div>`) + `<button type="button" class="ghost" data-act="menu">${T('leave')}</button>`
     : `<button type="button" class="go" data-act="again">${go}</button><button type="button" class="ghost" data-act="setup">${T('settings')}</button><button type="button" class="ghost" data-act="menu">${T('menu')}</button>`;
   return `<div class="card"><div class="chead"><span class="dot" style="background:${me.color.css}"></span><b>${title}</b></div>${goal}<ol class="rank">${rows}</ol>${gainsRow(K.gains[p])}<div class="row">${btns}</div></div>`;

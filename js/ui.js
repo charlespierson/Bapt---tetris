@@ -36,7 +36,7 @@ const I18N = {
     e_net: 'Le serveur qui met les joueurs en relation ne répond pas. Vérifie ta connexion internet, puis réessaie.', e_preview: 'Le jeu en ligne ne marche pas dans l\'aperçu sur claude.ai : utilise l\'appli ou l\'adresse web du jeu.',
     install: 'Installer l\'appli', iosHint: 'Pour installer le jeu sur iPhone ou iPad : dans Safari, touche le bouton Partager, puis « Sur l\'écran d\'accueil ».',
     win: 'ROI DE LA PISTE !', again: 'Rejouer', settings: 'Réglages', sndOn: 'Son : oui', sndOff: 'Son : non', nogl: 'Ce navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec une version récente de Chrome ou de Safari.' },
-  en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', sec: '.', players: 'Players', p1: '1 player', p2: '2 face to face', decor: 'Scenery', language: 'Language', gfx: 'Picture', gfxPhoto: 'Photo', gfxFast: 'Fast', next: 'Continue',
+  en: { sub: 'Radio-controlled buggies: 4 cars, anything goes', laps: 'Laps', sec: '.', players: 'Players', p1: '1 player', p2: '2 players', decor: 'Scenery', language: 'Language', gfx: 'Picture', gfxPhoto: 'Photo', gfxFast: 'Fast', next: 'Continue',
     help: 'To steer, press the left or right side of your screen. The boost gauge fills by itself, and twice as fast if you stay off the walls. The fuller it is, the stronger the boost. Hold a tight turn: the car drifts and charges a turbo, released when you straighten up. A shortcut costs 50%, 75% or 100% of the gauge: with enough gauge you fly through it, otherwise you go slower. On straights the car builds up speed; tuck in behind another car to use its slipstream. Gravel slows you down before you reach the wall. "?" crates give an item, green gifts repair the car and put its bodywork back. Follow a car through a puddle and you get splashed: water runs down your screen.',
     keys: 'Keyboard: P1 ← → steer, ↑ boost, Space item, ↓ reverse · P2 A D, W, E, S.',
     player: 'Player', cpu: 'CPU', ctrl: 'Controls', arrows: 'Arrows ◀ ▶', arrowsSub: 'beginner', stick: 'Wheel', stickSub: 'expert', side: 'Boost', left: 'On the right', right: 'On the left', assist: 'Assist', aOn: 'On', aOnSub: 'keeps you on track', aOff: 'Off', size: 'Size', cam: 'Camera', near: 'Close', far: 'Far', top: 'Top',
@@ -362,7 +362,7 @@ function renderCards(kind) {
 function fmt(t, sp) { t /= sp || SPD; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); }
 function applyLang() {
   document.documentElement.lang = lang; document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T(el.dataset.t); }); if (cardKind) renderCards(cardKind);
-  $('lang-fr').setAttribute('aria-pressed', lang === 'fr'); $('lang-en').setAttribute('aria-pressed', lang === 'en');
+  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang)); $('lang-home').setAttribute('aria-label', T('language'));
   paintSnd(); THEMES.forEach(q => { if (q.label) q.label.textContent = q.name[lang]; }); refreshMenu(); majPaint();
 }
 function refreshPlayers() {
@@ -444,7 +444,8 @@ $('on-join').onclick = () => { const code = codeTyped(); if (!codeGood(code)) { 
 $('on-code').addEventListener('input', () => { const c = codeTyped(); if (codeGood(c)) $('on-code').value = c; onMsg(c.length === 5 && !codeGood(c) ? T('e_code') : ''); codeCheck(); });
 $('on-code').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('on-join').click(); }); codeCheck();
 for (const k of ['photo', 'fast']) $('gfx-' + k).onclick = () => setGfx(k);
-for (const l of ['fr', 'en']) $('lang-' + l).onclick = () => { lang = l; try { localStorage.setItem('mb-lang', l); } catch (e) {} applyLang(); };
+// la langue se choisit sur l'accueil ou dans les options ; sans choix, c'est celle du téléphone
+document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('mb-lang', lang); } catch (e) {} applyLang(); }; });
 
 /* ---------- boucle principale ---------- */
 let lastTs = 0, simAcc = 0;
